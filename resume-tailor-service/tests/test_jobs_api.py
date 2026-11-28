@@ -11,7 +11,6 @@ from app import (
     jobs,
     people_store,
     session_store,
-    sheets,
 )
 from app.models import (
     Application,
@@ -184,48 +183,12 @@ def test_sensitive_answer_is_saved_as_needing_input(monkeypatch, tmp_path):
     assert answer["clarification"]
 
 
-def test_sheet_import_upserts_one_dossier_with_two_events(monkeypatch, tmp_path):
-    client = _client(monkeypatch, tmp_path)
-    monkeypatch.setattr(
-        sheets,
-        "fetch_applications",
-        lambda: [
-            Application(
-                company="Acme",
-                role="SWE",
-                status="applied",
-                job_url="https://example.com/1",
-                timestamp="2026-07-23T10:00:00Z",
-            ),
-            Application(
-                company="Acme",
-                role="SWE",
-                status="interview",
-                job_url="https://example.com/1",
-                timestamp="2026-07-24T10:00:00Z",
-            ),
-        ],
-    )
-    response = client.post("/api/jobs/import-sheet")
-    assert response.status_code == 200
-    assert response.json()["created_jobs"] == 1
-    assert len(response.json()["job_ids"]) == 1
-    detail = client.get(f"/api/jobs/{response.json()['job_ids'][0]}").json()
-    assert detail["status"] == "interview"
-    assert len([event for event in detail["activities"] if event["kind"] == "sheet"]) == 2
-
-    repeated = client.post("/api/jobs/import-sheet")
-    assert repeated.status_code == 200
-    assert repeated.json()["created_jobs"] == 0
-    assert repeated.json()["updated_jobs"] == 0
-
-
 def test_invalid_job_id_is_rejected(monkeypatch, tmp_path):
     client = _client(monkeypatch, tmp_path)
     assert client.get("/api/jobs/%2e%2e").status_code in (400, 404)
 
 
-def test_sheet_import_backfills_jd_from_tailored_metadata(monkeypatch, tmp_path):
+def test_from_application_backfills_jd_from_tailored_metadata(monkeypatch, tmp_path):
     client = _client(monkeypatch, tmp_path)
     output = tmp_path / "output" / "acme-swe-resume"
     output.mkdir(parents=True)
@@ -255,13 +218,16 @@ def test_sheet_import_backfills_jd_from_tailored_metadata(monkeypatch, tmp_path)
         json.dumps(meta.model_dump()),
         encoding="utf-8",
     )
-    monkeypatch.setattr(
-        sheets,
-        "fetch_applications",
-        lambda: [Application(company="Acme", role="SWE", status="applied")],
-    )
-    imported = client.post("/api/jobs/import-sheet").json()
-    detail = client.get(f"/api/jobs/{imported['job_ids'][0]}").json()
+    imported = client.post(
+        "/api/jobs/from-application",
+        json=Application(
+            company="Acme",
+            role="SWE",
+            status="applied",
+            tailored_resume_id="acme-swe-resume",
+        ).model_dump(),
+    ).json()
+    detail = client.get(f"/api/jobs/{imported['id']}").json()
     assert detail["tailored_resume_id"] == "acme-swe-resume"
     assert detail["jd_text"].startswith("Complete job description")
 

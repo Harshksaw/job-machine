@@ -309,3 +309,31 @@ def test_attempts_record_the_prompt_version(monkeypatch, tmp_path):
 
     [attempt] = store.list_attempts(run_id)
     assert attempt.prompt_version == "abc123def456"
+
+
+def test_running_step_names_the_adapter_trying_it():
+    from app.pipeline.fake import FakeAdapter
+    from app.pipeline.models import AdapterResult
+    from pydantic import BaseModel
+
+    class Fit(BaseModel):
+        score: int
+
+    seen = []
+
+    class Watching(FakeAdapter):
+        def invoke(self, step, ctx, errors):
+            seen.append((self.name, store.get_run(ctx.run.id).steps["fit_score"].adapter))
+            return super().invoke(step, ctx, errors)
+
+    down = Watching("down", [AdapterResult(outcome="unavailable", error="offline")])
+    up = Watching("up", [AdapterResult(outcome="ok", output={"score": 7})])
+    pipeline = Pipeline("p", (StepSpec("fit_score", "agent", capability="reason", schema=Fit,
+                                       finish=lambda parsed, ctx: StepResult(output=parsed.model_dump())),))
+    job = _job()
+    run_id = store.create_run(job.id, "p", pipeline.order).id
+
+    runner.run(run_id, pipeline, owner="w", resolve_chain=lambda step: [down, up])
+
+    assert seen == [("down", "down"), ("up", "up")]
+    assert store.get_run(run_id).steps["fit_score"].adapter == "up"

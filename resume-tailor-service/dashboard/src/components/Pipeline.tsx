@@ -30,6 +30,7 @@ import type {
   PipelineStats,
   PipelineWorkerStatus,
 } from "../types";
+import LiveBoard from "./LiveBoard";
 
 const HEADING = "flex items-center gap-2 border-b border-zinc-600 pb-2 text-sm font-semibold text-zinc-100";
 const STATUSES = [
@@ -258,6 +259,8 @@ export default function Pipeline() {
           </p>
         )}
       </section>
+
+      <LiveBoard adapters={adapters.filter((adapter) => adapter.enabled).map((adapter) => adapter.name)} onOpenRun={(id) => void open(id)} />
 
       <section className="grid gap-4 xl:grid-cols-2">
         <div className="jm-panel p-4" aria-label="Runs">

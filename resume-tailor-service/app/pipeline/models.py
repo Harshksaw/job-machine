@@ -34,6 +34,8 @@ class StepState(BaseModel):
     status: StepStatus = "pending"
     output: dict | None = None
     error: str = ""
+    # The adapter on the step now, or the one that finished it ("" for code steps).
+    adapter: str = ""
     started_at: str = ""
     finished_at: str = ""
 

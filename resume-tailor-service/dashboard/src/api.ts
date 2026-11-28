@@ -4,6 +4,7 @@
 import { formatApiDetail } from "./lib/agents";
 import type {
   AdapterStatus,
+  LiveSnapshot,
   ApplicationAnswerInput,
   FollowUpNudge,
   JobActivityInput,
@@ -620,6 +621,10 @@ export function resetPipelineConfig(): Promise<PipelineConfig> {
 
 export function listPipelineAdapters(): Promise<AdapterStatus[]> {
   return pipelineRequest("/api/pipeline/adapters", {}, "Failed to load adapters.");
+}
+
+export function getPipelineLive(): Promise<LiveSnapshot> {
+  return pipelineRequest("/api/pipeline/live", {}, "Failed to load the live board.");
 }
 
 export function listPipelineSteps(): Promise<PipelineStep[]> {

@@ -178,12 +178,11 @@ def test_tailor_returns_500_on_compile_failure(monkeypatch):
 
 
 def test_dashboard_router_is_mounted():
-    """GET /api/applications must resolve to the router (not 404). With no
-    sheet configured it fails as a 502, which still proves it is mounted."""
+    """GET /api/resume-bank must resolve to the dashboard router (not 404)."""
     from fastapi.testclient import TestClient
     from app.main import app
-    resp = TestClient(app).get("/api/applications")
-    assert resp.status_code != 404
+    resp = TestClient(app).get("/api/resume-bank")
+    assert resp.status_code == 200
 
 
 def test_static_index_served_at_root():

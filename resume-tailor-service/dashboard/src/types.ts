@@ -322,6 +322,8 @@ export interface PipelineStepState {
   status: PipelineStepStatus;
   output: Record<string, unknown> | null;
   error: string;
+  /** the adapter on the step now, or the one that finished it; empty for code steps */
+  adapter: string;
   started_at: string;
   finished_at: string;
 }
@@ -430,4 +432,20 @@ export interface PipelineFunnel {
   harvest: { run_at: string; fetched: number; kept: number; dropped: number } | null;
   events: Record<string, number>;
   tree: FunnelNode[];
+}
+
+export interface LiveStep {
+  run_id: string;
+  job_id: string;
+  company: string;
+  role: string;
+  pipeline: string;
+  step: string;
+  adapter: string;
+  started_at: string;
+}
+
+export interface LiveSnapshot {
+  running: LiveStep[];
+  queued: number;
 }

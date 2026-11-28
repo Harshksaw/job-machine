@@ -54,9 +54,8 @@ class Application(BaseModel):
 
     Every cell arrives as free-form spreadsheet text, so all sheet-sourced
     fields are plain strings defaulting to "" (missing/blank cells normalize to
-    "" in ``sheets.fetch_applications``). ``tailored_resume_id`` is filled in by
-    the dashboard join (output dir name) and is None when no tailored resume
-    matches.
+    "" when the application is built). ``tailored_resume_id`` is the output dir
+    name of the matching tailored resume, or None when none matches.
     """
 
     company: str = ""
@@ -485,9 +484,3 @@ class GeneratedAnswer(BaseModel):
     needs_user_input: bool = False
     clarification: str = ""
 
-
-class SheetImportResult(BaseModel):
-    imported_rows: int
-    created_jobs: int
-    updated_jobs: int
-    job_ids: list[str] = Field(default_factory=list)

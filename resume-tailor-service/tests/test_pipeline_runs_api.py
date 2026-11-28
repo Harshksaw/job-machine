@@ -226,3 +226,27 @@ def test_packet_runs_by_filter_pick_matching_dossiers(client):
     both = client.post("/api/pipeline/runs", json={"pipeline": "packet", "job_ids": [high], "filter": {"status": "ready"}},
                        headers=HEADERS)
     assert both.status_code == 422
+
+
+def test_live_lists_running_steps_with_their_adapter_and_the_queue(client):
+    job = job_store.add_job(JobWorkspaceInput(company="Acme", role="Backend Engineer"))
+    other = job_store.add_job(JobWorkspaceInput(company="Beta", role="Backend Engineer"))
+    running = store.create_run(job.id, "packet", ["fetch_jd", "fit_score"])
+    store.create_run(other.id, "packet", ["fetch_jd", "fit_score"])
+    store.start_run(running.id)
+    store.update_step(running.id, "fetch_jd", status="done", finished_at="2026-11-27T10:00:00+00:00")
+    store.update_step(running.id, "fit_score", status="running", adapter="gemini",
+                      started_at="2026-11-27T10:00:05+00:00")
+
+    live = client.get("/api/pipeline/live").json()
+
+    assert live["queued"] == 1
+    assert live["running"] == [{
+        "run_id": running.id, "job_id": job.id, "company": "Acme", "role": "Backend Engineer",
+        "pipeline": "packet", "step": "fit_score", "adapter": "gemini",
+        "started_at": "2026-11-27T10:00:05+00:00",
+    }]
+
+
+def test_live_is_empty_when_nothing_runs(client):
+    assert client.get("/api/pipeline/live").json() == {"running": [], "queued": 0}

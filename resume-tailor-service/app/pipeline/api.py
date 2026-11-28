@@ -220,6 +220,31 @@ def get_runs(job_id: str | None = None, pipeline: str | None = None, status: str
     ]
 
 
+@router.get("/live")
+def get_live() -> dict:
+    """The steps running now, each with the adapter on it, and how many runs wait. The
+    dashboard groups them into one lane per adapter."""
+    running: list[dict] = []
+    queued = 0
+    for run in store.list_runs():
+        if run.status == "queued":
+            queued += 1
+            continue
+        if run.status != "running":
+            continue
+        job = None if run.job_id.startswith("task:") else job_store.get_job(run.job_id)
+        for name in run.order:
+            state = run.steps[name]
+            if state.status == "running":
+                running.append({
+                    "run_id": run.id, "job_id": run.job_id,
+                    "company": job.company if job else "", "role": job.role if job else run.job_id,
+                    "pipeline": run.pipeline, "step": name, "adapter": state.adapter,
+                    "started_at": state.started_at,
+                })
+    return {"running": running, "queued": queued}
+
+
 @router.get("/runs/{run_id}")
 def get_run(run_id: str) -> dict:
     run = store.get_run(run_id)

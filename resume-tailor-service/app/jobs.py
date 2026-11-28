@@ -8,16 +8,14 @@ from pathlib import Path
 
 from fastapi import APIRouter, Body, HTTPException, Query
 
-from app import application_kit, job_store, people_store, session_store, sheets
+from app import application_kit, job_store, people_store, session_store
 from app.bank import load_bank
-from app.dashboard import index_tailored
 from app.errors import (
     ClaudeCliError,
     JobDecisionConflictError,
     JobGenerationError,
     JobStoreError,
     PeopleStoreError,
-    SheetsError,
 )
 from app.models import (
     Application,
@@ -34,9 +32,7 @@ from app.models import (
     TailoredResumeMeta,
     JobWorkspace,
     JobWorkspaceInput,
-    SheetImportResult,
 )
-from app.slug import safe_slug
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 BANK_PATH = BASE_DIR / "content" / "resume_bank.yaml"
@@ -198,50 +194,6 @@ def create_from_application(
 def capture_job(data: JobCaptureInput) -> JobWorkspace:
     job, _ = job_store.capture_job(data)
     return job
-
-
-@router.post("/api/jobs/import-sheet", response_model=SheetImportResult)
-def import_sheet(
-    session: str = Query(default="Sheet import"),
-) -> SheetImportResult:
-    try:
-        applications = sheets.fetch_applications()
-    except SheetsError:
-        raise HTTPException(
-            status_code=502,
-            detail="failed to load applications from the sheet",
-        )
-
-    resume_index = index_tailored(OUTPUT_DIR)
-    created_ids: set[str] = set()
-    updated_ids: set[str] = set()
-    all_ids: list[str] = []
-    for application in sorted(applications, key=lambda row: row.timestamp):
-        application.tailored_resume_id = resume_index.get(
-            safe_slug(application.company, application.role)
-        )
-        before = job_store.find_matching_job(
-            application.company,
-            application.role,
-            application.job_url,
-        )
-        job, created = job_store.upsert_application(application, session=session)
-        job = _enrich_from_tailored_meta(job, application, session)
-        all_ids.append(job.id)
-        if created:
-            created_ids.add(job.id)
-        elif (
-            job.id not in created_ids
-            and before is not None
-            and before.updated_at != job.updated_at
-        ):
-            updated_ids.add(job.id)
-    return SheetImportResult(
-        imported_rows=len(applications),
-        created_jobs=len(created_ids),
-        updated_jobs=len(updated_ids),
-        job_ids=list(dict.fromkeys(all_ids)),
-    )
 
 
 @router.get("/api/jobs/{job_id}", response_model=JobWorkspace)

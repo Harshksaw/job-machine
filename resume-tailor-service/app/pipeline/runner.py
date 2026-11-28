@@ -256,7 +256,7 @@ def _execute(run_id: str, step: StepSpec, resolve_chain: Chain, stop: threading.
         if step.when is not None and not step.when(ctx):
             store.update_step(run_id, step.name, owner=owner, status="skipped", finished_at=now_iso())
             return
-        store.update_step(run_id, step.name, owner=owner, status="running", started_at=now_iso(), error="")
+        store.update_step(run_id, step.name, owner=owner, status="running", started_at=now_iso(), error="", adapter="")
         if step.kind == "agent":
             result = _run_agent(step, ctx, resolve_chain, stop, owner)
         else:
@@ -361,6 +361,7 @@ def _run_agent(step: StepSpec, ctx: StepContext, resolve_chain: Chain,
         errors: list[str] = []
         for _ in range(2):
             _check_interrupt(ctx.run.id, stop or threading.Event(), owner)
+            store.update_step(ctx.run.id, step.name, owner=owner, adapter=adapter.name)
             started, t0 = now_iso(), time.monotonic()
             try:
                 result = adapter.invoke(step, ctx, errors)
