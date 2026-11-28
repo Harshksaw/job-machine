@@ -102,22 +102,55 @@ def _links(links: list[dict] | None) -> list[dict]:
 
 
 _FONT = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"
-_BUTTON = ("display:inline-block;margin:4px 8px 4px 0;padding:8px 14px;border:1px solid #d1d5db;"
-           "border-radius:6px;color:#1d4ed8;text-decoration:none;font-weight:600;font-size:14px")
+_ACCENT = "#2563eb"
+_BUTTON = ("display:inline-block;margin:4px 8px 4px 0;padding:9px 16px;border-radius:6px;"
+           "text-decoration:none;font-weight:600;font-size:14px;")
+_BOLD = re.compile(r"\*\*(.+?)\*\*")
+
+
+def _inline(text: str) -> str:
+    """Escape, then turn **bold** into a strong tag and keep single line breaks."""
+    safe = html_lib.escape(text)
+    return _BOLD.sub(r'<strong style="color:#111827">\1</strong>', safe).replace("\n", "<br>")
+
+
+def _plain(text: str) -> str:
+    """The same body as plain text: no bold markers, no callout arrows."""
+    return _BOLD.sub(r"\1", re.sub(r"(?m)^> ?", "", text))
 
 
 def render_html(body: str, links: list[dict]) -> str:
-    """The body as light HTML: paragraphs, then a row of link buttons. No images, no
-    tracking pixel, inline styles only, so it reads as a personal note in every client."""
-    paragraphs = "".join(
-        f'<p style="margin:0 0 14px">{html_lib.escape(block).replace(chr(10), "<br>")}</p>'
-        for block in re.split(r"\n\s*\n", body) if block.strip())
+    """The body as light HTML on a white card with one accent color.
+
+    Markup in the body, all optional: `**bold**`, a paragraph starting with `> ` is
+    highlighted (use it for the one question you want answered), and a paragraph
+    starting with `P.S.` is set small and muted. No images, scripts or tracking pixel,
+    inline styles only, and an explicit white card so dark mode clients stay readable."""
+    blocks = []
+    for block in re.split(r"\n\s*\n", body):
+        block = block.strip()
+        if not block:
+            continue
+        if block.startswith(">"):
+            text = _inline(re.sub(r"(?m)^> ?", "", block))
+            blocks.append(f'<p style="margin:0 0 16px;padding:12px 16px;background:#eff6ff;'
+                          f'border-left:4px solid {_ACCENT};border-radius:0 8px 8px 0;color:#1e3a8a;'
+                          f'font-weight:600">{text}</p>')
+        elif block.startswith("P.S."):
+            blocks.append(f'<p style="margin:20px 0 0;padding-top:14px;border-top:1px solid #e5e7eb;'
+                          f'font-size:13px;color:#6b7280">{_inline(block)}</p>')
+        else:
+            blocks.append(f'<p style="margin:0 0 16px">{_inline(block)}</p>')
     buttons = "".join(
-        f'<a href="{html_lib.escape(link["url"], quote=True)}" style="{_BUTTON}">{html_lib.escape(link["label"])}</a>'
-        for link in links)
-    row = f'<div style="margin:6px 0 4px">{buttons}</div>' if buttons else ""
-    return (f'<div style="font-family:{_FONT};font-size:15px;line-height:1.6;color:#1f2937;'
-            f'max-width:560px">{paragraphs}{row}</div>')
+        f'<a href="{html_lib.escape(link["url"], quote=True)}" style="{_BUTTON}'
+        + (f'background:{_ACCENT};color:#ffffff;border:1px solid {_ACCENT}"' if i == 0
+           else f'background:#ffffff;color:{_ACCENT};border:1px solid #bfdbfe"')
+        + f'>{html_lib.escape(link["label"])}</a>'
+        for i, link in enumerate(links))
+    row = f'<div style="margin:4px 0 0">{buttons}</div>' if buttons else ""
+    return (f'<div style="background:#ffffff;border:1px solid #e5e7eb;border-top:4px solid {_ACCENT};'
+            f'border-radius:10px;padding:22px 26px;max-width:560px;font-family:{_FONT};font-size:15px;'
+            f'line-height:1.65;color:#1f2937">{"".join(blocks)}{row}</div>')
 
 
 def _attachment(path: str) -> tuple[Path, bytes]:
@@ -155,7 +188,7 @@ def build(to: str | list[str], subject: str, body: str, attachments: list[str] |
         message["Cc"] = ", ".join(copies)
     message["Subject"] = subject
     buttons = _links(links)
-    plain = body + "".join(f"\n\n{link['label']}: {link['url']}" for link in buttons[:1]) \
+    plain = _plain(body) + "".join(f"\n\n{link['label']}: {link['url']}" for link in buttons[:1]) \
         + "".join(f"\n{link['label']}: {link['url']}" for link in buttons[1:])
     message.set_content(plain)
     message.add_alternative(render_html(body, buttons), subtype="html")

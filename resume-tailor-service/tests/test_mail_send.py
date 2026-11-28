@@ -176,6 +176,16 @@ def test_html_escapes_the_body_and_keeps_paragraphs():
     assert "&lt;b&gt;there&lt;/b&gt;" in page and "<br>" in page and page.count("<p ") == 2
 
 
+def test_callout_bold_and_ps_render_and_the_plain_text_is_clean(sandbox):
+    body = "Hi,\n\nThis is **the point**.\n\n> Which one is it?\n\nP.S. No tracking pixel."
+    page = send.render_html(body, LINKS[:1])
+    assert "<strong" in page and "border-left:4px" in page and "font-size:13px" in page
+    assert page.index("background:#2563eb") < page.index("GitHub")  # first button is filled
+    message, _ = send.build(**ARGS | {"body": body}, links=LINKS)
+    plain = next(p for p in message.walk() if p.get_content_type() == "text/plain").get_content()
+    assert "**" not in plain and "> " not in plain and "Which one is it?" in plain
+
+
 def test_links_change_the_confirm_token_and_are_validated():
     base = send.preview(**ARGS)["confirm_token"]
     assert send.preview(**ARGS, links=LINKS)["confirm_token"] != base
