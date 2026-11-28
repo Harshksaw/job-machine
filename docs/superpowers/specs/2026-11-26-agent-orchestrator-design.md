@@ -419,3 +419,64 @@ Harsh's direction: keep configuration separate, and settable from the dashboard.
   `feat/agent-orchestrator` in the worktree `../job-machine-orchestrator`. Nothing is
   wired into the live service (`app/main.py` lifespan, Overview button) until M6, and
   manual smoke runs use another port (8421) with `PIPELINE_WORKERS=0`.
+
+## 14. Live board, batch trigger and treemap (added 2026-11-27)
+
+Harsh's direction: trigger agent form work in batches from the UI, see live which agent
+is on which process and how long each job's steps take, and see jobs as a treemap of the
+classification hierarchy.
+
+### 14.1 What exists on `feat/agent-orchestrator`
+
+- Pipeline tab (`Pipeline.tsx`): worker status, runs list, per run step timeline (start
+  and end times, retry from a step, cancel), stats per step and adapter, adapter health.
+  Selected run refreshes every 5s.
+- Flow tab (`Flow.tsx`, `/api/pipeline/funnel`): Source, region tier, stage, top 10 jobs,
+  as an expandable table tree.
+- Batch API: `POST /api/pipeline/runs` takes job ids or a filter.
+
+### 14.2 Gaps
+
+1. No batch trigger in the UI: the only buttons enqueue scheduled tasks (`mail_sync`,
+   `liveness_sweep`, `remote_boards`, `ats_watchlist`), not dossier runs or form fills.
+2. No live board: the run list is a table; nothing shows agent against step across all
+   running jobs at once.
+3. Timeline is a text list with start and end times, with no duration bars.
+4. No treemap; the Flow tree is a table.
+
+### 14.3 Design
+
+**Batch trigger.** A "Run batch" panel on the Pipeline tab. Pick a pipeline (research,
+kit, form_fields, answers), then select jobs by filter (tier, stage, min fit, limit) or by
+ticking rows from the Flow tree or treemap. Show the count and a dry run list before
+`POST /runs`. Form filling stops at `packet_ready`; the Send click stays Harsh's (AGENTS.md
+rule). A batch is capped by the Settings `workers` and per adapter `max_parallel`.
+
+**Live board.** A swimlane view, one lane per adapter (claude, gemini, cursor, opencode,
+sdk...), each lane listing its running attempts: job, step, elapsed. Idle and unhealthy
+lanes are visible. Data comes from a new `GET /api/pipeline/live` returning running
+attempts (`adapter`, `step`, `job_id`, `started_at`) plus queue depth; the page polls
+every 3s while any run is active, otherwise every 30s.
+
+**Per job timeline.** In run detail, replace the step list with a Gantt strip: one bar
+per step attempt, width by duration, colored by status, labeled with the adapter, retries
+stacked. A batch level view stacks these strips for the selected runs on a shared time axis.
+
+**Treemap.** A Flow tab toggle "Table / Treemap". Hierarchy: Source, region tier, stage,
+job. Rectangle area is job count (jobs as leaves, equal weight; optional size by fit
+score). Color is stage (terminal good, review, ineligible, in progress). Click a node to
+zoom in; a leaf opens the dossier; Shift click ticks leaves into the batch panel. Layout is
+a squarified treemap computed client side from the existing `/funnel` tree; no new
+backend. Respect the `since` and `until` filter already on the Flow tab.
+
+### 14.4 Build order
+
+| Step | Content | Done when |
+|---|---|---|
+| V1 | Treemap toggle on Flow, client only, tests for the layout function | Treemap matches table counts for the same range |
+| V2 | `GET /live` and the swimlane board | A running batch shows each adapter's current step |
+| V3 | Gantt timeline in run detail | Durations match the attempt ledger |
+| V4 | Batch panel with filter, selection from treemap, dry run, enqueue | A 20 job batch starts from the UI |
+
+Rebuild `app/static` with `npm run build` and commit the assets with each step. Nothing
+here is live until the dashboard checkout switches to `feat/agent-orchestrator`.
