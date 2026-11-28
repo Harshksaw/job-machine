@@ -767,3 +767,90 @@ export function getPipelineFunnel(since = "", until = ""): Promise<PipelineFunne
   const suffix = query.toString() ? `?${query}` : "";
   return pipelineRequest(`/api/pipeline/funnel${suffix}`, {}, "Failed to load the flow counts.");
 }
+
+// Outbox: email drafts reviewed on screen, sent with the token of the previewed content.
+export interface MailLink {
+  label: string;
+  url: string;
+}
+
+export interface MailDraftInput {
+  to: string[];
+  subject: string;
+  body: string;
+  cc: string[];
+  attachments: string[];
+  links: MailLink[];
+  job_id: string;
+  person_id: string;
+  note: string;
+}
+
+export interface MailDraft extends MailDraftInput {
+  id: string;
+  status: "draft" | "sent";
+  created_at: string;
+  updated_at: string;
+  sent_at: string | null;
+  gmail_id: string;
+}
+
+export interface MailPreview {
+  to: string[];
+  cc: string[];
+  subject: string;
+  body: string;
+  links: MailLink[];
+  attachments: { name: string; bytes: number }[];
+  confirm_token: string;
+  already_sent: boolean;
+  sendable: boolean;
+  draft_status: string;
+  html: string;
+}
+
+export interface MailAttachment {
+  name: string;
+  path: string;
+  bytes: number;
+}
+
+export function listMailDrafts(): Promise<MailDraft[]> {
+  return pipelineRequest("/api/pipeline/mail/drafts", {}, "Failed to load email drafts.");
+}
+
+export function listMailAttachments(): Promise<MailAttachment[]> {
+  return pipelineRequest("/api/pipeline/mail/attachments", {}, "Failed to load attachments.");
+}
+
+export function saveMailDraft(body: MailDraftInput, id?: string): Promise<MailDraft> {
+  return pipelineRequest(
+    id ? `/api/pipeline/mail/drafts/${encodeURIComponent(id)}` : "/api/pipeline/mail/drafts",
+    { method: id ? "PUT" : "POST", headers: DASHBOARD_WRITE, body: JSON.stringify(body) },
+    "Failed to save the draft.",
+  );
+}
+
+export async function deleteMailDraft(id: string): Promise<void> {
+  const res = await apiFetch(`/api/pipeline/mail/drafts/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: DASHBOARD_WRITE,
+  });
+  if (!res.ok) throw new ApiError(await errorMessage(res, "Failed to delete the draft."), res.status);
+}
+
+export function previewMailDraft(id: string): Promise<MailPreview> {
+  return pipelineRequest(
+    `/api/pipeline/mail/drafts/${encodeURIComponent(id)}/preview`,
+    { method: "POST", headers: DASHBOARD_WRITE },
+    "Failed to preview the draft.",
+  );
+}
+
+export function sendMailDraft(id: string, confirmToken: string): Promise<{ sent: boolean; gmail_id: string }> {
+  return pipelineRequest(
+    `/api/pipeline/mail/drafts/${encodeURIComponent(id)}/send`,
+    { method: "POST", headers: DASHBOARD_WRITE, body: JSON.stringify({ confirm_token: confirmToken }) },
+    "Failed to send the email.",
+  );
+}

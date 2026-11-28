@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from app import job_store
 from app.llm import DIRECT_STEPS
+from app.mail import drafts as mail_drafts
 from app.mail import send as mail_send
 from app.mail import store as mail_store
 from app.mail.gmail import GmailError, GmailNotConfigured
@@ -343,6 +344,102 @@ def post_mail_send(data: MailSendRequest, x_job_machine: str | None = Header(def
         raise HTTPException(status_code=503, detail=str(error)) from error
     except GmailError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
+
+
+# --- Outbox: drafts the dashboard shows for review, then sends on one click ------------
+
+
+def _draft_or_404(draft_id: str) -> mail_drafts.MailDraft:
+    draft = mail_drafts.get_draft(draft_id)
+    if draft is None:
+        raise HTTPException(status_code=404, detail="draft not found")
+    return draft
+
+
+def _links(draft: mail_drafts.MailDraft) -> list[dict]:
+    return [link.model_dump() for link in draft.links]
+
+
+@router.get("/mail/drafts")
+def get_mail_drafts(status: str = "") -> list[dict]:
+    return [d.model_dump() for d in mail_drafts.list_drafts(status)]
+
+
+@router.get("/mail/attachments")
+def get_mail_attachments() -> list[dict]:
+    """Files that may be attached: the allowed folders, one level, documents only."""
+    out = []
+    for root in mail_send.attachment_dirs():
+        if root.is_dir():
+            for path in sorted(root.iterdir()):
+                if path.is_file() and path.suffix.lower() in {".pdf", ".doc", ".docx", ".txt", ".rtf"}:
+                    out.append({"name": path.name, "path": str(path), "bytes": path.stat().st_size})
+    return out
+
+
+@router.post("/mail/drafts", status_code=201)
+def post_mail_draft(data: mail_drafts.DraftInput, x_job_machine: str | None = Header(default=None)) -> dict:
+    _require_dashboard(x_job_machine)
+    return mail_drafts.add_draft(data).model_dump()
+
+
+@router.put("/mail/drafts/{draft_id}")
+def put_mail_draft(draft_id: str, data: mail_drafts.DraftInput,
+                   x_job_machine: str | None = Header(default=None)) -> dict:
+    _require_dashboard(x_job_machine)
+    try:
+        draft = mail_drafts.update_draft(draft_id, data)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    if draft is None:
+        raise HTTPException(status_code=404, detail="draft not found")
+    return draft.model_dump()
+
+
+@router.delete("/mail/drafts/{draft_id}", status_code=204)
+def delete_mail_draft(draft_id: str, x_job_machine: str | None = Header(default=None)) -> Response:
+    _require_dashboard(x_job_machine)
+    if not mail_drafts.delete_draft(draft_id):
+        raise HTTPException(status_code=404, detail="draft not found")
+    return Response(status_code=204)
+
+
+@router.post("/mail/drafts/{draft_id}/preview")
+def post_mail_draft_preview(draft_id: str, x_job_machine: str | None = Header(default=None)) -> dict:
+    """Exactly what this draft would send, rendered, with the token that approves it."""
+    _require_dashboard(x_job_machine)
+    draft = _draft_or_404(draft_id)
+    try:
+        facts = mail_send.preview(draft.to, draft.subject, draft.body, draft.attachments, draft.cc, _links(draft))
+    except mail_send.SendRefused as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {**facts, "draft_status": draft.status,
+            "html": mail_send.render_html(facts["body"], facts["links"])}
+
+
+class DraftSendRequest(BaseModel):
+    confirm_token: str
+
+
+@router.post("/mail/drafts/{draft_id}/send")
+def post_mail_draft_send(draft_id: str, data: DraftSendRequest,
+                         x_job_machine: str | None = Header(default=None)) -> dict:
+    """Send the draft. Needs the token of the preview Harsh just looked at."""
+    _require_dashboard(x_job_machine)
+    draft = _draft_or_404(draft_id)
+    if draft.status == "sent":
+        raise HTTPException(status_code=409, detail="this draft was already sent")
+    try:
+        result = mail_send.send(draft.to, draft.subject, draft.body, draft.attachments, draft.cc,
+                                _links(draft), confirm_token=data.confirm_token, job_id=draft.job_id)
+    except mail_send.SendRefused as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except GmailNotConfigured as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except GmailError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    mail_drafts.mark_sent(draft_id, result["gmail_id"])
+    return result
 
 
 # --- retry, cancel, stats (M6) ---------------------------------------------------------

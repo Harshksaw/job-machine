@@ -4,6 +4,7 @@ import type { Person, PersonInput } from "../types";
 import { createPerson, updatePerson, deletePerson } from "../api";
 import { PERSON_STATUSES, STATUS_LABEL, STATUS_STYLE, statusRank, safeHref, toPersonInput } from "../lib/people";
 import PersonForm from "./PersonForm";
+import Outbox from "./Outbox";
 
 interface Props {
   people: Person[];
@@ -18,6 +19,7 @@ export default function People({ people, companies, onChanged }: Props) {
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [view, setView] = useState<"people" | "outbox">("people");
 
   const queuedCount = useMemo(() => people.filter((p) => p.status === "queued").length, [people]);
 
@@ -72,8 +74,25 @@ export default function People({ people, companies, onChanged }: Props) {
 
   const chip = "inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-xs text-zinc-300 hover:border-teal-700 hover:text-teal-200";
 
+  const tab = (id: "people" | "outbox", label: string) => (
+    <button type="button" onClick={() => setView(id)} aria-pressed={view === id}
+      className={`rounded-md px-3 py-1.5 text-sm ${view === id ? "bg-raised text-zinc-100" : "text-zinc-400 hover:text-zinc-100"}`}>
+      {label}
+    </button>
+  );
+
+  if (view === "outbox") {
+    return (
+      <div className="space-y-3">
+        <div className="flex gap-1">{tab("people", "People")}{tab("outbox", "Outbox")}</div>
+        <Outbox people={people} onChanged={onChanged} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
+      <div className="flex gap-1">{tab("people", "People")}{tab("outbox", "Outbox")}</div>
       {error && (
         <p role="alert" className="rounded-lg border border-rose-700 bg-rose-950/40 px-3 py-2 text-sm text-rose-200">
           {error}
