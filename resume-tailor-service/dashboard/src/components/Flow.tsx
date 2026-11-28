@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, GitFork, RefreshCw } from "lucide-react";
 import { ApiError, PipelineError, getPipelineFunnel } from "../api";
+import Treemap from "./Treemap";
 import { flowSteps, presetRange, visibleRows, type RangePreset } from "../lib/flow";
 import type { FunnelNode, PipelineFunnel } from "../types";
 
@@ -47,6 +48,7 @@ export default function Flow({ onOpenDossier }: { onOpenDossier: (jobId: string)
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [view, setView] = useState<"table" | "treemap">("table");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -161,7 +163,29 @@ export default function Flow({ onOpenDossier }: { onOpenDossier: (jobId: string)
       </section>
 
       <section className="jm-panel p-4" aria-label="Counts by source">
-        <h3 className={HEADING}>Counts by source, region and stage</h3>
+        <h3 className={HEADING}>
+          Counts by source, region and stage
+          <span className="ml-auto flex gap-1" role="group" aria-label="View">
+            {(["table", "treemap"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={view === value}
+                className={`h-7 px-2 text-xs ${view === value ? "jm-btn-secondary" : "jm-btn-ghost"}`}
+                onClick={() => setView(value)}
+              >
+                {value === "table" ? "Table" : "Treemap"}
+              </button>
+            ))}
+          </span>
+        </h3>
+        {view === "treemap" && funnel && (
+          <div className="mt-3">
+            <Treemap tree={funnel.tree} onOpenDossier={onOpenDossier} />
+          </div>
+        )}
+        {view === "table" && (
+        <>
         <p className="mt-2 text-xs text-zinc-500">
           Click a row to open it. Under each stage are its top jobs by fit; click one to open the dossier.
         </p>
@@ -231,6 +255,8 @@ export default function Flow({ onOpenDossier }: { onOpenDossier: (jobId: string)
             })}
           </tbody>
         </table>
+        </>
+        )}
       </section>
     </div>
   );
