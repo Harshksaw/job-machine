@@ -637,6 +637,19 @@ def claim_pipeline_job(job_id: str, session: str, *, filling: bool) -> JobWorksp
             if event.title.lower().startswith("claimed by") and event.session != session:
                 when = _activity_time(event)
                 if when and when > cutoff:
+                    # A completed workflow must not block its next stage or a
+                    # later workflow for the same dossier. Claims remain useful
+                    # while an assignment is active or after an interruption.
+                    prior_session = event.session or ""
+                    if prior_session.startswith("Workflow "):
+                        prior_id = prior_session.removeprefix("Workflow ")
+                        workflow_file = BASE_DIR / "data" / "workflows" / f"{prior_id}.json"
+                        try:
+                            prior_run = json.loads(workflow_file.read_text())
+                        except (OSError, json.JSONDecodeError):
+                            prior_run = {}
+                        if prior_run.get("status") == "completed":
+                            continue
                     raise ValueError(event.title)
         claim = JobActivityInput(title=f"Claimed by {session}", session=session)
         updated = job.model_copy(update={"activities": [*job.activities, _activity(claim)], "updated_at": _now()})
