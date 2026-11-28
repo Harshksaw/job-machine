@@ -250,3 +250,36 @@ def test_live_lists_running_steps_with_their_adapter_and_the_queue(client):
 
 def test_live_is_empty_when_nothing_runs(client):
     assert client.get("/api/pipeline/live").json() == {"running": [], "queued": 0}
+
+
+def _scored(company, fit):
+    job = job_store.add_job(JobWorkspaceInput(company=company, role="Backend Engineer", fit_score=fit))
+    return job
+
+
+def test_dry_run_previews_the_filter_without_queueing(client):
+    high, mid = _scored("Acme", 9), _scored("Beta", 7)
+    _scored("Gamma", 4)
+    busy = store.create_run(mid.id, "packet", ["fetch_jd"])
+
+    body = {"pipeline": "packet", "filter": {"min_fit": 6, "limit": 10}, "dry_run": True}
+    preview = client.post("/api/pipeline/runs", json=body, headers=HEADERS)
+
+    assert preview.status_code == 200
+    data = preview.json()
+    assert [row["job_id"] for row in data["would_queue"]] == [high.id]
+    assert data["would_queue"][0]["company"] == "Acme" and data["would_queue"][0]["fit_score"] == 9
+    assert [row["job_id"] for row in data["skipped"]] == [mid.id]
+    assert [run.id for run in store.list_runs()] == [busy.id]
+
+
+def test_dry_run_still_needs_the_header_and_a_selection(client):
+    assert client.post("/api/pipeline/runs", json={"pipeline": "packet", "job_ids": ["x"], "dry_run": True}).status_code == 403
+    empty = client.post("/api/pipeline/runs", json={"pipeline": "packet", "dry_run": True}, headers=HEADERS)
+    assert empty.status_code == 422
+
+
+def test_dry_run_is_refused_for_task_pipelines_and_queues_nothing(client):
+    refused = client.post("/api/pipeline/runs", json={"pipeline": "mail_sync", "dry_run": True}, headers=HEADERS)
+    assert refused.status_code == 422
+    assert store.list_runs() == []

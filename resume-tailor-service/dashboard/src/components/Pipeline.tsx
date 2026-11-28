@@ -30,6 +30,7 @@ import type {
   PipelineStats,
   PipelineWorkerStatus,
 } from "../types";
+import BatchPanel from "./BatchPanel";
 import Gantt from "./Gantt";
 import LiveBoard from "./LiveBoard";
 
@@ -261,6 +262,8 @@ export default function Pipeline() {
           </p>
         )}
       </section>
+
+      <BatchPanel onQueued={() => void load()} />
 
       <LiveBoard adapters={adapters.filter((adapter) => adapter.enabled).map((adapter) => adapter.name)} onOpenRun={(id) => void open(id)} />
 

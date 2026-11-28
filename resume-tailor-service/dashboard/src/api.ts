@@ -1,9 +1,11 @@
 // Same-origin API client. The service is local-only and unauthenticated, so
 // requests are plain fetch with no Authorization header.
 
+import type { BatchFilter } from "./lib/batch";
 import { formatApiDetail } from "./lib/agents";
 import type {
   AdapterStatus,
+  BatchPreview,
   LiveSnapshot,
   ApplicationAnswerInput,
   FollowUpNudge,
@@ -671,6 +673,19 @@ export function enqueuePipelineRuns(pipeline: string, jobIds: string[] = []): Pr
     { method: "POST", headers: DASHBOARD_WRITE, body: JSON.stringify({ pipeline, job_ids: jobIds }) },
     "Failed to queue the run."
   );
+}
+
+export function previewPacketBatch(filter: BatchFilter): Promise<BatchPreview> {
+  return pipelineRequest(
+    "/api/pipeline/runs",
+    { method: "POST", headers: DASHBOARD_WRITE, body: JSON.stringify({ pipeline: "packet", filter, dry_run: true }) },
+    "Failed to preview the batch."
+  );
+}
+
+/** Queue packet runs for exactly these dossiers (the previewed list), not a fresh filter. */
+export function enqueuePacketBatch(jobIds: string[]): Promise<PipelineEnqueueResult> {
+  return enqueuePipelineRuns("packet", jobIds);
 }
 
 export function retryPipelineRun(id: string, step?: string): Promise<{ run: PipelineRunDetail; reset: string[] }> {

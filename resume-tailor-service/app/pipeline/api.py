@@ -16,7 +16,7 @@ from __future__ import annotations
 import time
 import uuid
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from app import job_store
@@ -150,6 +150,14 @@ class RunRequest(BaseModel):
     pipeline: str
     job_ids: list[str] = Field(default_factory=list, max_length=MAX_ENQUEUE)
     filter: RunFilter | None = None
+    # Packet runs only: report what would be queued and what would be skipped, queue nothing.
+    dry_run: bool = False
+
+
+def _preview_row(job_id: str) -> dict:
+    job = job_store.get_job(job_id)
+    return {"job_id": job_id, "company": job.company, "role": job.role, "fit_score": job.fit_score,
+            "status": job.status}
 
 
 def _filtered(rule: RunFilter) -> list[str]:
@@ -171,11 +179,15 @@ def _packet_order() -> list[str]:
 
 
 @router.post("/runs", status_code=201)
-def post_runs(data: RunRequest, x_job_machine: str | None = Header(default=None)) -> dict:
+def post_runs(data: RunRequest, response: Response, x_job_machine: str | None = Header(default=None)) -> dict:
     """Queue runs. A task pipeline (mail_sync, liveness_sweep, remote_boards,
     ats_watchlist) gets one run and refuses a second while one is queued or running;
     `packet` gets one run per dossier id, skipping a dossier that already has one."""
     _require_dashboard(x_job_machine)
+    if data.dry_run:
+        if data.pipeline in tasks.TASK_BUILDERS:
+            raise HTTPException(status_code=422, detail="dry_run applies to packet runs only")
+        response.status_code = 200
     if data.pipeline in tasks.TASK_BUILDERS:
         queued, active = tasks.enqueue_if_idle(data.pipeline)
         if active is not None:
@@ -189,12 +201,18 @@ def post_runs(data: RunRequest, x_job_machine: str | None = Header(default=None)
     if data.filter is not None:
         data.job_ids = _filtered(data.filter)
         if not data.job_ids:
-            return {"queued": [], "skipped": []}
+            return {"would_queue": [], "skipped": []} if data.dry_run else {"queued": [], "skipped": []}
     if not data.job_ids:
         raise HTTPException(status_code=422, detail="packet runs need job_ids or a filter")
     missing = [job_id for job_id in data.job_ids if job_store.get_job(job_id) is None]
     if missing:
         raise HTTPException(status_code=404, detail=f"no dossier {', '.join(missing)}")
+    if data.dry_run:
+        would_queue, would_skip = [], []
+        for job_id in dict.fromkeys(data.job_ids):
+            busy = any(run.pipeline == "packet" and run.status in ("queued", "running") for run in store.list_runs(job_id))
+            (would_skip if busy else would_queue).append(_preview_row(job_id))
+        return {"would_queue": would_queue, "skipped": would_skip}
     queued, skipped = [], []
     for job_id in dict.fromkeys(data.job_ids):
         if any(run.pipeline == "packet" and run.status in ("queued", "running") for run in store.list_runs(job_id)):

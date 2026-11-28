@@ -392,6 +392,19 @@ export interface PipelineEnqueueResult {
   skipped: string[];
 }
 
+export interface BatchPreviewRow {
+  job_id: string;
+  company: string;
+  role: string;
+  fit_score: number | null;
+  status: string;
+}
+
+export interface BatchPreview {
+  would_queue: BatchPreviewRow[];
+  skipped: BatchPreviewRow[];
+}
+
 // GET /api/pipeline/funnel, the Flow tab.
 export type FunnelNodeKind = "source" | "tier" | "dropped" | "reason" | "stage" | "job";
 
