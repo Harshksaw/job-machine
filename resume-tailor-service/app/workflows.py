@@ -96,7 +96,8 @@ def route():
     result = subprocess.run([sys.executable, str(meter), "route", "heavy"], cwd=agent_runs.REPO,
                             capture_output=True, timeout=540, check=True)
     selection = json.loads(result.stdout)
-    return list(dict.fromkeys([selection["tool"], *selection.get("fallbacks", []), "opencode", "gemini"]))
+    fallbacks = [selection["tool"], *selection.get("fallbacks", [])]
+    return list(dict.fromkeys(["opencode", *fallbacks, "codex", "gemini"]))
 
 
 def worker_dossier(job_id, session=None, *, filling=False):
