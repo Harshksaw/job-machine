@@ -849,3 +849,12 @@ needs the header `X-Job-Machine: dashboard`, and the API is loopback only.
 - **Superseded, not deleted yet:** the `research-job`, `score-new` and `triage-filter`
   prompts in `app/agent_runs.py` and the `score` lane of `scripts/cursor_queue.py` still
   work but are marked superseded. They go once the pipeline has run cleanly for a week.
+
+## Dossier status: use the API, never `data/jobs.json`
+
+`resume-tailor-service/data/jobs.json` is a stale file. The live dossiers are in the local
+Postgres database behind `GET /api/jobs` (and `GET /api/jobs/{id}`). On 2026-11-28 the file
+showed 104 `ready` dossiers while the API showed 11, and 675 dossiers had a different
+status. Picking roles, emails or assignments from the file sent three emails to roles
+already marked skipped. Always read status, `next_action` and the `decision` activities
+from the API before acting on a dossier.
