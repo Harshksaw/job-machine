@@ -707,6 +707,15 @@ export function previewPacketBatch(filter: BatchFilter): Promise<BatchPreview> {
   );
 }
 
+/** Preview a hand picked list of dossiers (ticked on the treemap): which would queue, which already have a run. */
+export function previewPacketJobs(jobIds: string[]): Promise<BatchPreview> {
+  return pipelineRequest(
+    "/api/pipeline/runs",
+    { method: "POST", headers: DASHBOARD_WRITE, body: JSON.stringify({ pipeline: "packet", job_ids: jobIds, dry_run: true }) },
+    "Failed to preview the batch."
+  );
+}
+
 /** Queue packet runs for exactly these dossiers (the previewed list), not a fresh filter. */
 export function enqueuePacketBatch(jobIds: string[]): Promise<PipelineEnqueueResult> {
   return enqueuePipelineRuns("packet", jobIds);

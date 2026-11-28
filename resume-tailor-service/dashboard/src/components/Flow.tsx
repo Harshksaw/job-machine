@@ -41,7 +41,15 @@ function Extra({ node }: { node: FunnelNode }) {
   return bits.length ? <span className="text-xs text-zinc-500">{bits.join(" · ")}</span> : null;
 }
 
-export default function Flow({ onOpenDossier }: { onOpenDossier: (jobId: string) => void }) {
+export default function Flow({
+  onOpenDossier,
+  selected,
+  onToggle,
+}: {
+  onOpenDossier: (jobId: string) => void;
+  selected: string[];
+  onToggle: (ids: string[]) => void;
+}) {
   const [funnel, setFunnel] = useState<PipelineFunnel | null>(null);
   const [since, setSince] = useState("");
   const [until, setUntil] = useState("");
@@ -181,7 +189,7 @@ export default function Flow({ onOpenDossier }: { onOpenDossier: (jobId: string)
         </h3>
         {view === "treemap" && funnel && (
           <div className="mt-3">
-            <Treemap tree={funnel.tree} onOpenDossier={onOpenDossier} />
+            <Treemap tree={funnel.tree} onOpenDossier={onOpenDossier} selected={selected} onToggle={onToggle} />
           </div>
         )}
         {view === "table" && (

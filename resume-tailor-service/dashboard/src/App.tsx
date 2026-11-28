@@ -22,6 +22,7 @@ import Search from "./components/Search";
 import Settings from "./components/Settings";
 import Pipeline from "./components/Pipeline";
 import Flow from "./components/Flow";
+import { toggleIds } from "./lib/selection";
 
 type View = "inbox" | "workspace" | "board" | "people" | "search" | "pipeline" | "flow" | "settings";
 
@@ -57,6 +58,8 @@ export default function App() {
   const [people, setPeople] = useState<Person[]>([]);
   const [workspaceFocusId, setWorkspaceFocusId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Dossiers ticked on the Flow treemap, queued from the Pipeline tab.
+  const [batchIds, setBatchIds] = useState<string[]>([]);
 
   const loadJobs = useCallback(async () => {
     try {
@@ -238,9 +241,9 @@ export default function App() {
           ) : view === "search" ? (
             <Search onJobsChanged={() => void loadJobs()} onOpenDossier={openDossier} />
           ) : view === "pipeline" ? (
-            <Pipeline />
+            <Pipeline batchIds={batchIds} onClearBatch={() => setBatchIds([])} />
           ) : view === "flow" ? (
-            <Flow onOpenDossier={openDossier} />
+            <Flow onOpenDossier={openDossier} selected={batchIds} onToggle={(ids) => setBatchIds((current) => toggleIds(current, ids))} />
           ) : view === "settings" ? (
             <Settings />
           ) : view === "board" ? (

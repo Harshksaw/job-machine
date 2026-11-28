@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Layers } from "lucide-react";
-import { ApiError, PipelineError, enqueuePacketBatch, previewPacketBatch } from "../api";
+import { ApiError, PipelineError, enqueuePacketBatch, previewPacketBatch, previewPacketJobs } from "../api";
 import { MAX_BATCH, batchFilter, queueLabel, type BatchForm } from "../lib/batch";
 import type { BatchPreview } from "../types";
 
@@ -15,12 +15,26 @@ function errorText(error: unknown): string {
 
 /** Pick dossiers by status and fit, preview exactly which would run and which already
  * have a run, then queue that list. The preview queues nothing. */
-export default function BatchPanel({ onQueued }: { onQueued: () => void }) {
+export default function BatchPanel({
+  selected,
+  onClearSelected,
+  onQueued,
+}: {
+  /** dossier ids ticked on the Flow treemap; when any, they replace the filter */
+  selected: string[];
+  onClearSelected: () => void;
+  onQueued: () => void;
+}) {
   const [form, setForm] = useState<BatchForm>({ status: "", minFit: "6", limit: "10" });
   const [preview, setPreview] = useState<BatchPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  // A preview of the old picks must not stay on screen after the picks change.
+  useEffect(() => {
+    setPreview(null);
+  }, [selected]);
 
   const change = (patch: Partial<BatchForm>) => {
     setForm((current) => ({ ...current, ...patch }));
@@ -51,6 +65,15 @@ export default function BatchPanel({ onQueued }: { onQueued: () => void }) {
         Picks dossiers, highest fit first (never applied, skipped or archived ones unless you pick that status), and runs the packet pipeline on each: fetch, eligibility, fit, kit and form answers. It
         stops at packet ready; nothing is sent.
       </p>
+      {selected.length > 0 && (
+        <p className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-teal-800 bg-teal-950/40 px-3 py-2 text-xs text-teal-100">
+          {selected.length} {selected.length === 1 ? "dossier" : "dossiers"} picked on the Flow treemap. The filter below is ignored
+          until you clear them.
+          <button type="button" className="jm-btn-ghost ml-auto h-6 px-2 text-xs" onClick={() => { onClearSelected(); setPreview(null); }}>
+            Clear picks
+          </button>
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="text-xs text-zinc-400">
           Status
@@ -74,7 +97,11 @@ export default function BatchPanel({ onQueued }: { onQueued: () => void }) {
           type="button"
           className="jm-btn-secondary h-8 px-3 text-xs"
           disabled={busy}
-          onClick={() => void run(async () => setPreview(await previewPacketBatch(batchFilter(form))))}
+          onClick={() =>
+            void run(async () =>
+              setPreview(selected.length > 0 ? await previewPacketJobs(selected) : await previewPacketBatch(batchFilter(form))),
+            )
+          }
         >
           Preview
         </button>
@@ -87,6 +114,7 @@ export default function BatchPanel({ onQueued }: { onQueued: () => void }) {
               const result = await enqueuePacketBatch(preview!.would_queue.map((row) => row.job_id));
               setNotice(`Queued ${result.queued.length} ${result.queued.length === 1 ? "run" : "runs"}${result.skipped.length ? `, skipped ${result.skipped.length}` : ""}.`);
               setPreview(null);
+              if (selected.length > 0) onClearSelected();
               onQueued();
             })
           }

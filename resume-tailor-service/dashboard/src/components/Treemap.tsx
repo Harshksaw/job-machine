@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { dossierIds } from "../lib/selection";
 import { squarify, treemapItems } from "../lib/treemap";
 import type { FunnelNode } from "../types";
 
@@ -35,9 +36,14 @@ function descend(nodes: FunnelNode[], path: string[]): { nodes: FunnelNode[]; pa
 export default function Treemap({
   tree,
   onOpenDossier,
+  selected,
+  onToggle,
 }: {
   tree: FunnelNode[];
   onOpenDossier: (jobId: string) => void;
+  /** dossier ids ticked for a batch */
+  selected: string[];
+  onToggle: (ids: string[]) => void;
 }) {
   const [path, setPath] = useState<string[]>([]);
   const { nodes, parent } = useMemo(() => descend(tree, path), [tree, path]);
@@ -57,8 +63,12 @@ export default function Treemap({
     return out;
   }, [tree, path]);
 
-  const open = (key: string, node: FunnelNode | null) => {
+  const open = (key: string, node: FunnelNode | null, shift: boolean) => {
     if (!node) return;
+    if (shift) {
+      onToggle(dossierIds(node));
+      return;
+    }
     if (node.kind === "job") {
       if (node.job?.dossier) onOpenDossier(node.job.id);
       return;
@@ -94,12 +104,14 @@ export default function Treemap({
             const node = tile.node;
             const clickable = node !== null && (node.children.length > 0 || (node.kind === "job" && node.job?.dossier));
             const key = node ? node.key : "";
+            const ids = node ? dossierIds(node) : [];
+            const ticked = ids.filter((id) => selected.includes(id)).length;
             return (
               <button
                 key={tile.id}
                 type="button"
-                disabled={!clickable}
-                className={`absolute flex flex-col items-start justify-start overflow-hidden border p-1.5 text-left text-xs ${tileTone(node)} ${clickable ? "cursor-pointer" : "cursor-default"}`}
+                disabled={!clickable && ids.length === 0}
+                className={`absolute flex flex-col items-start justify-start overflow-hidden border p-1.5 text-left text-xs ${tileTone(node)} ${clickable ? "cursor-pointer" : "cursor-default"} ${ticked > 0 ? "ring-2 ring-inset ring-teal-300" : ""}`}
                 style={{
                   left: `${tile.x}%`,
                   top: `${(tile.y / FRAME.h) * 100}%`,
@@ -107,17 +119,22 @@ export default function Treemap({
                   height: `${(tile.h / FRAME.h) * 100}%`,
                 }}
                 title={node?.kind === "job" && node.job ? `${node.job.company}, ${node.job.role} (${node.job.status})` : `${tile.label}: ${tile.value}`}
-                onClick={() => open(key, node)}
+                onClick={(event) => open(key, node, event.shiftKey)}
               >
                 <span className="w-full truncate font-medium">{tile.label}</span>
                 {node?.kind !== "job" && <span className="tabular-nums opacity-80">{tile.value}</span>}
+                {ticked > 0 && (
+                  <span className="mt-auto rounded bg-teal-300 px-1 text-[10px] font-semibold text-zinc-900">
+                    {node?.kind === "job" ? "picked" : `${ticked} picked`}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
       )}
       <p className="mt-2 text-xs text-zinc-500">
-        Area is the number of listings. Click a tile to zoom in, a job to open its dossier. Teal is moving on or done, amber
+        Area is the number of listings. Click a tile to zoom in, a job to open its dossier. Shift click a tile to pick its listed dossiers for a batch. Teal is moving on or done, amber
         is kept for review, red is stopped.
       </p>
     </div>

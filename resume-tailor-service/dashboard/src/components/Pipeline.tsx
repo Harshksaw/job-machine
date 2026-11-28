@@ -153,7 +153,7 @@ function RunDetail({
   );
 }
 
-export default function Pipeline() {
+export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[]; onClearBatch: () => void }) {
   const [runs, setRuns] = useState<PipelineRunSummary[]>([]);
   const [selected, setSelected] = useState<PipelineRunDetail | null>(null);
   const [stats, setStats] = useState<PipelineStats | null>(null);
@@ -263,7 +263,7 @@ export default function Pipeline() {
         )}
       </section>
 
-      <BatchPanel onQueued={() => void load()} />
+      <BatchPanel selected={batchIds} onClearSelected={onClearBatch} onQueued={() => void load()} />
 
       <LiveBoard adapters={adapters.filter((adapter) => adapter.enabled).map((adapter) => adapter.name)} onOpenRun={(id) => void open(id)} />
 
