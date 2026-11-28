@@ -48,7 +48,7 @@ export default function BatchPanel({ onQueued }: { onQueued: () => void }) {
         <Layers className="h-4 w-4 text-teal-300" aria-hidden /> Run a batch of dossiers
       </h3>
       <p className="mt-2 text-xs text-zinc-400">
-        Picks dossiers, highest fit first, and runs the packet pipeline on each: fetch, eligibility, fit, kit and form answers. It
+        Picks dossiers, highest fit first (never applied, skipped or archived ones unless you pick that status), and runs the packet pipeline on each: fetch, eligibility, fit, kit and form answers. It
         stops at packet ready; nothing is sent.
       </p>
       <div className="mt-3 flex flex-wrap items-end gap-3">
@@ -57,7 +57,7 @@ export default function BatchPanel({ onQueued }: { onQueued: () => void }) {
           <select className="jm-input mt-1 h-8 w-36 py-0 text-xs" value={form.status} onChange={(e) => change({ status: e.target.value })}>
             {STATUSES.map((value) => (
               <option key={value} value={value}>
-                {value || "any"}
+                {value || "any open"}
               </option>
             ))}
           </select>

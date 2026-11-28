@@ -283,3 +283,21 @@ def test_dry_run_is_refused_for_task_pipelines_and_queues_nothing(client):
     refused = client.post("/api/pipeline/runs", json={"pipeline": "mail_sync", "dry_run": True}, headers=HEADERS)
     assert refused.status_code == 422
     assert store.list_runs() == []
+
+
+def test_an_open_status_filter_leaves_out_finished_dossiers(client):
+    live = _scored("Acme", 9)
+    for status, company in (("archived", "Old"), ("skipped", "Passed"), ("applied", "Done"), ("rejected", "No")):
+        job_store.add_job(JobWorkspaceInput(company=company, role="Backend Engineer", fit_score=10, status=status))
+
+    body = {"pipeline": "packet", "filter": {"limit": 10}, "dry_run": True}
+    preview = client.post("/api/pipeline/runs", json=body, headers=HEADERS).json()
+
+    assert [row["job_id"] for row in preview["would_queue"]] == [live.id]
+
+
+def test_an_explicit_status_still_picks_that_status(client):
+    job = job_store.add_job(JobWorkspaceInput(company="Old", role="Backend Engineer", fit_score=10, status="archived"))
+    body = {"pipeline": "packet", "filter": {"status": "archived"}, "dry_run": True}
+    preview = client.post("/api/pipeline/runs", json=body, headers=HEADERS).json()
+    assert [row["job_id"] for row in preview["would_queue"]] == [job.id]

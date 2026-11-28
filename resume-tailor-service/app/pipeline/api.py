@@ -160,12 +160,17 @@ def _preview_row(job_id: str) -> dict:
             "status": job.status}
 
 
+# Dossiers a person has acted on or closed; an open status filter never picks these.
+SETTLED_STATUSES = frozenset({"applying", "applied", "outreach", "interview", "offer", "rejected", "skipped", "archived"})
+
+
 def _filtered(rule: RunFilter) -> list[str]:
-    """Dossier ids matching the filter, highest fit first. Dossiers that already have a
-    queued or running packet run count toward the limit and are reported as skipped."""
+    """Dossier ids matching the filter, highest fit first. With no status, only open
+    dossiers qualify (not SETTLED_STATUSES). Dossiers that already have a queued or
+    running packet run count toward the limit and are reported as skipped."""
     rows = [
         summary for summary in job_store.list_summaries()
-        if (not rule.status or summary.status == rule.status)
+        if (summary.status == rule.status if rule.status else summary.status not in SETTLED_STATUSES)
         and (rule.min_fit is None or (summary.fit_score or 0) >= rule.min_fit)
     ]
     rows.sort(key=lambda summary: (-(summary.fit_score or 0), summary.created_at))
