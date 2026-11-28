@@ -141,19 +141,22 @@ def build_server(api: Api | None = None) -> MCPServer:
 
     @server.tool()
     def preview_email(to: list[str], subject: str, body: str, attachments: list[str] | None = None,
-                      cc: list[str] | None = None, job_id: str = "") -> dict:
+                      cc: list[str] | None = None, links: list[dict[str, str]] | None = None,
+                      job_id: str = "") -> dict:
         """Check an email and return exactly what would be sent, with a `confirm_token`.
         Sends nothing. Show the preview to Harsh; only his approval allows `send_email`.
         Attachments are paths under resume-tailor-service/data/ (or GMAIL_ATTACH_DIRS).
-        Dashes and hyphenated words are refused (house style)."""
+        `links` is up to 4 `{label, url}` buttons (https only). The mail goes out as light HTML with
+        a plain text fallback. Dashes and hyphenated words are refused (house style)."""
         return api.request("POST", "/api/pipeline/mail/send/preview", headers=_WRITE_HEADERS,
                            json={"to": to, "subject": subject, "body": body, "cc": cc or [],
-                                 "attachments": attachments or [], "job_id": job_id})
+                                 "attachments": attachments or [], "links": links or [],
+                                 "job_id": job_id})
 
     @server.tool()
     def send_email(to: list[str], subject: str, body: str, confirm_token: str,
                    attachments: list[str] | None = None, cc: list[str] | None = None,
-                   job_id: str = "", allow_repeat: bool = False) -> dict:
+                   links: list[dict[str, str]] | None = None, job_id: str = "", allow_repeat: bool = False) -> dict:
         """SENDS a real email. `confirm_token` must come from `preview_email` of this exact
         message and Harsh must have approved that preview; an edit makes it stale. With
         `job_id` the send is logged on the dossier. Refuses a repeat of the same subject to
@@ -162,8 +165,8 @@ def build_server(api: Api | None = None) -> MCPServer:
             raise ToolError("confirm_token is required; call preview_email first")
         return api.request("POST", "/api/pipeline/mail/send", headers=_WRITE_HEADERS,
                            json={"to": to, "subject": subject, "body": body, "cc": cc or [],
-                                 "attachments": attachments or [], "job_id": job_id,
-                                 "allow_repeat": allow_repeat, "confirm_token": confirm_token})
+                                 "attachments": attachments or [], "links": links or [],
+                                 "job_id": job_id, "allow_repeat": allow_repeat, "confirm_token": confirm_token})
 
     # The name spec 13.3 uses, for clients built against the spec.
     server.tool(name="search_mail", description="Same as search_mail_events: stored mail sync results, "

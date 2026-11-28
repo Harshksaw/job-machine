@@ -301,12 +301,18 @@ def get_mail_events(company: str = "", outcome: str = "", status: str = "", sinc
     return mail_store.list_events(company=company, outcome=outcome, status=status, since=since, q=q, limit=limit)
 
 
+class MailLink(BaseModel):
+    label: str
+    url: str
+
+
 class MailSendRequest(BaseModel):
     to: list[str]
     subject: str
     body: str
     cc: list[str] = Field(default_factory=list)
     attachments: list[str] = Field(default_factory=list)
+    links: list[MailLink] = Field(default_factory=list)
     job_id: str = ""
     allow_repeat: bool = False
     confirm_token: str = ""
@@ -318,7 +324,7 @@ def post_mail_send_preview(data: MailSendRequest, x_job_machine: str | None = He
     _require_dashboard(x_job_machine)
     try:
         return mail_send.preview(data.to, data.subject, data.body, data.attachments, data.cc,
-                                 allow_repeat=data.allow_repeat)
+                                 [link.model_dump() for link in data.links], allow_repeat=data.allow_repeat)
     except mail_send.SendRefused as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -329,7 +335,7 @@ def post_mail_send(data: MailSendRequest, x_job_machine: str | None = Header(def
     _require_dashboard(x_job_machine)
     try:
         return mail_send.send(data.to, data.subject, data.body, data.attachments, data.cc,
-                              confirm_token=data.confirm_token, job_id=data.job_id,
+                              [link.model_dump() for link in data.links], confirm_token=data.confirm_token, job_id=data.job_id,
                               allow_repeat=data.allow_repeat)
     except mail_send.SendRefused as error:
         raise HTTPException(status_code=422, detail=str(error)) from error

@@ -1,5 +1,6 @@
 import base64
 import email
+import email.policy
 import json
 
 import pytest
@@ -149,3 +150,37 @@ def test_routes_guard_header_and_map_errors(monkeypatch):
     monkeypatch.setattr(send.HttpPost, "__call__", no_token)
     missing = client.post("/api/pipeline/mail/send", json={**body, "confirm_token": token}, headers=guard)
     assert missing.status_code == 503
+
+
+LINKS = [{"label": "GitHub", "url": "https://github.com/example"},
+         {"label": "Portfolio", "url": "https://example.com/work?a=1&b=2"}]
+
+
+def test_message_is_html_with_plain_fallback_buttons_and_attachment(sandbox):
+    post = FakePost()
+    path = str(sandbox / "resume.pdf")
+    token = send.preview(**ARGS, attachments=[path], links=LINKS)["confirm_token"]
+    send.send(**ARGS, attachments=[path], links=LINKS, confirm_token=token, post=post)
+    message = email.message_from_bytes(base64.urlsafe_b64decode(post.calls[0][1]["raw"]), policy=email.policy.default)
+    assert message.get_content_type() == "multipart/mixed"
+    plain = next(p for p in message.walk() if p.get_content_type() == "text/plain").get_content()
+    page = next(p for p in message.walk() if p.get_content_type() == "text/html").get_content()
+    assert "GitHub: https://github.com/example" in plain and "Portfolio: https://example.com/work?a=1&b=2" in plain
+    assert 'href="https://github.com/example"' in page and "a=1&amp;b=2" in page
+    assert "<img" not in page and "<script" not in page
+    assert [p.get_filename() for p in message.walk() if p.get_filename()] == ["resume.pdf"]
+
+
+def test_html_escapes_the_body_and_keeps_paragraphs():
+    page = send.render_html("Hi <b>there</b>\nsecond line\n\nNew paragraph", [])
+    assert "&lt;b&gt;there&lt;/b&gt;" in page and "<br>" in page and page.count("<p ") == 2
+
+
+def test_links_change_the_confirm_token_and_are_validated():
+    base = send.preview(**ARGS)["confirm_token"]
+    assert send.preview(**ARGS, links=LINKS)["confirm_token"] != base
+    for bad in ([{"label": "x", "url": "http://insecure.com"}], [{"label": "", "url": "https://a.com"}],
+                [{"label": "x", "url": "javascript:alert(1)"}], [{"label": "Full-stack work", "url": "https://a.com"}],
+                [{"label": str(i), "url": "https://a.com"} for i in range(5)]):
+        with pytest.raises(send.SendRefused):
+            send.preview(**ARGS, links=bad)

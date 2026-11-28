@@ -1,4 +1,4 @@
-"""Send email with attachments through Gmail, behind a preview and a confirm token.
+"""Send email (HTML with a plain text fallback, link buttons, attachments) through Gmail, behind a preview and a confirm token.
 
 Separate from `gmail.py` on purpose: that module stays read only for mail sync. Sending
 has its own scope (`gmail.send`), its own token file and its own consent run
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html as html_lib
 import json
 import mimetypes
 import os
@@ -34,6 +35,7 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlparse
 
 import httpx
 
@@ -43,6 +45,7 @@ from app.mail.gmail import API, DATA_DIR, GmailError, GmailNotConfigured, save_t
 SEND_SCOPES = ["https://www.googleapis.com/auth/gmail.send"]
 MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024  # Gmail's limit is 25 MB for the whole message
 MAX_RECIPIENTS = 5
+MAX_LINKS = 4
 _ADDRESS = re.compile(r"[^@\s<>,;]+@[^@\s<>,;]+\.[A-Za-z]{2,}")
 
 Post = Callable[[str, dict], dict]
@@ -84,6 +87,39 @@ def _house_style(label: str, text: str) -> None:
         raise SendRefused(f"{label} has a hyphenated word; write it as one word or two")
 
 
+def _links(links: list[dict] | None) -> list[dict]:
+    out = []
+    for item in links or []:
+        label, url = str(item.get("label", "")).strip(), str(item.get("url", "")).strip()
+        parsed = urlparse(url)
+        if not label or parsed.scheme != "https" or not parsed.netloc or " " in url:
+            raise SendRefused(f"link {item!r} needs a label and a full https URL")
+        _house_style("link label", label)
+        out.append({"label": label, "url": url})
+    if len(out) > MAX_LINKS:
+        raise SendRefused(f"more than {MAX_LINKS} links")
+    return out
+
+
+_FONT = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"
+_BUTTON = ("display:inline-block;margin:4px 8px 4px 0;padding:8px 14px;border:1px solid #d1d5db;"
+           "border-radius:6px;color:#1d4ed8;text-decoration:none;font-weight:600;font-size:14px")
+
+
+def render_html(body: str, links: list[dict]) -> str:
+    """The body as light HTML: paragraphs, then a row of link buttons. No images, no
+    tracking pixel, inline styles only, so it reads as a personal note in every client."""
+    paragraphs = "".join(
+        f'<p style="margin:0 0 14px">{html_lib.escape(block).replace(chr(10), "<br>")}</p>'
+        for block in re.split(r"\n\s*\n", body) if block.strip())
+    buttons = "".join(
+        f'<a href="{html_lib.escape(link["url"], quote=True)}" style="{_BUTTON}">{html_lib.escape(link["label"])}</a>'
+        for link in links)
+    row = f'<div style="margin:6px 0 4px">{buttons}</div>' if buttons else ""
+    return (f'<div style="font-family:{_FONT};font-size:15px;line-height:1.6;color:#1f2937;'
+            f'max-width:560px">{paragraphs}{row}</div>')
+
+
 def _attachment(path: str) -> tuple[Path, bytes]:
     resolved = Path(path).expanduser().resolve()
     if not any(resolved.is_relative_to(root) for root in attachment_dirs()):
@@ -97,7 +133,7 @@ def _attachment(path: str) -> tuple[Path, bytes]:
 
 
 def build(to: str | list[str], subject: str, body: str, attachments: list[str] | None = None,
-          cc: str | list[str] = "") -> tuple[EmailMessage, dict]:
+          cc: str | list[str] = "", links: list[dict] | None = None) -> tuple[EmailMessage, dict]:
     """Validate and assemble the message. Returns it with the facts a preview shows."""
     recipients = _addresses(to, "to")
     copies = _addresses(cc, "cc")
@@ -118,9 +154,13 @@ def build(to: str | list[str], subject: str, body: str, attachments: list[str] |
     if copies:
         message["Cc"] = ", ".join(copies)
     message["Subject"] = subject
-    message.set_content(body)
+    buttons = _links(links)
+    plain = body + "".join(f"\n\n{link['label']}: {link['url']}" for link in buttons[:1]) \
+        + "".join(f"\n{link['label']}: {link['url']}" for link in buttons[1:])
+    message.set_content(plain)
+    message.add_alternative(render_html(body, buttons), subtype="html")
 
-    digest = hashlib.sha256(json.dumps([recipients, copies, subject, body]).encode())
+    digest = hashlib.sha256(json.dumps([recipients, copies, subject, body, buttons]).encode())
     files = []
     for path in attachments or []:
         resolved, data = _attachment(path)
@@ -130,7 +170,7 @@ def build(to: str | list[str], subject: str, body: str, attachments: list[str] |
         digest.update(hashlib.sha256(data).digest())
         files.append({"name": resolved.name, "bytes": len(data)})
     facts = {"to": recipients, "cc": copies, "subject": subject, "body": body, "attachments": files,
-             "confirm_token": digest.hexdigest()[:24]}
+             "links": buttons, "confirm_token": digest.hexdigest()[:24]}
     return message, facts
 
 
@@ -166,18 +206,18 @@ def _log_sent(facts: dict, message_id: str, job_id: str) -> None:
 
 
 def preview(to: str | list[str], subject: str, body: str, attachments: list[str] | None = None,
-            cc: str | list[str] = "", *, allow_repeat: bool = False) -> dict:
+            cc: str | list[str] = "", links: list[dict] | None = None, *, allow_repeat: bool = False) -> dict:
     """What would be sent, and the token that approves exactly that. Sends nothing."""
-    _, facts = build(to, subject, body, attachments, cc)
+    _, facts = build(to, subject, body, attachments, cc, links)
     facts["already_sent"] = _sent_before(facts["to"], facts["subject"])
     facts["sendable"] = allow_repeat or not facts["already_sent"]
     return facts
 
 
 def send(to: str | list[str], subject: str, body: str, attachments: list[str] | None = None,
-         cc: str | list[str] = "", *, confirm_token: str = "", job_id: str = "",
+         cc: str | list[str] = "", links: list[dict] | None = None, *, confirm_token: str = "", job_id: str = "",
          allow_repeat: bool = False, post: Post | None = None) -> dict:
-    message, facts = build(to, subject, body, attachments, cc)
+    message, facts = build(to, subject, body, attachments, cc, links)
     if not confirm_token or confirm_token != facts["confirm_token"]:
         raise SendRefused("confirm_token missing or stale; run a preview and have Harsh approve it")
     if _sent_before(facts["to"], facts["subject"]) and not allow_repeat:

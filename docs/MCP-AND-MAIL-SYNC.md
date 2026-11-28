@@ -104,7 +104,7 @@ One time, by Harsh: add the scope `.../auth/gmail.send` to the OAuth consent scr
 
 Two steps, so an unreviewed message never goes out (AGENTS.md rule 3):
 
-1. `preview_email(to, subject, body, attachments, cc, job_id)` (`POST /api/pipeline/mail/send/preview`)
+1. `preview_email(to, subject, body, attachments, cc, links, job_id)` (`POST /api/pipeline/mail/send/preview`)
    checks the message and returns what would be sent plus a `confirm_token`. It sends nothing.
 2. Show the preview to Harsh. Only after he approves, `send_email(..., confirm_token)`
    (`POST /api/pipeline/mail/send`). The token hashes recipients, subject, body and the
@@ -115,3 +115,9 @@ an attachment outside `data/` (add folders with `GMAIL_ATTACH_DIRS`) or over 15 
 than 5 recipients, and a repeat of the same subject to the same recipient unless
 `allow_repeat`. Each send is appended to `data/sent_mail.jsonl`, and with `job_id` it is
 logged on the dossier as an `email_sent` activity.
+
+Format: every email is `multipart/alternative` (plain text plus light HTML), with the
+attachments on top. `links` is up to 4 `{label, url}` pairs, https only, rendered as a row
+of simple buttons in the HTML and as `label: url` lines in the plain text. No images,
+scripts or tracking pixels, on purpose: heavy designed mail looks like marketing and gets
+filtered. Link labels follow the same house style as the body.
