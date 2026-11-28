@@ -328,6 +328,7 @@ export default function JobDetail({
           <JobOverview
             jobId={job.id}
             draft={draft}
+            dirty={dirty}
             onChange={change}
             onPeopleChanged={onPeopleChanged}
           />

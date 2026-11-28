@@ -18,7 +18,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 LOG_DIR = REPO / "logs" / "agents"
-_EXTRA_PATHS = [str(Path.home() / ".local/bin")] + ["/opt/homebrew/bin", "/usr/local/bin"]
+_EXTRA_PATHS = [str(Path.home() / ".local/bin"), str(Path.home() / ".opencode/bin")] + ["/opt/homebrew/bin", "/usr/local/bin"]
 
 _PREAMBLE = (
     "You are working in the job machine repo. Read AGENTS.md and docs/AGENT-PLAYBOOK.md "
@@ -83,6 +83,27 @@ TASKS: dict[str, dict] = {
 # of TASKS so the Search tab does not offer them without a job.
 _JOB_ID = re.compile(r"[0-9a-f]{32}")
 JOB_TASKS: dict[str, dict] = {
+    "fill-application": {
+        "label": "Fill application",
+        "prompt": (
+            "Read AGENTS.md, docs/AGENT-PLAYBOOK.md and docs/BACKLOG-RUN-PROMPT.md first. "
+            "Work on exactly this dossier: http://127.0.0.1:8420/api/jobs/{job_id}. "
+            "Never write to, regenerate or delete resume.pdf. Never submit an application or send outreach. "
+            "Before working, GET the dossier and check for an applied status or event and any fresh "
+            "claim by another agent; stop if found. Claim it with a dossier activity, then search Gmail "
+            "for an application confirmation or rejection for this company before filling anything. "
+            "If Gmail is unavailable, or an application or rejection is found, stop and record the result. "
+            "Check company and role duplicates, eligibility and fit. Fit below 6 stays active for review. "
+            "Generate the evidence backed kit first; stop if it fails. Follow the per dossier loop in "
+            "docs/BACKLOG-RUN-PROMPT.md, and the validated answer flow in AGENTS.md. Never bypass "
+            "needs_user_input. Use the original resume.pdf. Run ego-browser skill first, then use one "
+            "new named Ego Lite TaskSpace for this job and report its spaceId in the dossier. "
+            "Read the actual form and fill supported fields only. Never click final Submit or Apply. "
+            "Record every field and value, blanks and blockers as a dossier activity, and save free text "
+            "answers. Hand off the filled TaskSpace to Harsh and do not close or reuse it. If blocked, "
+            "record exactly why and close the space if it was not handed off. End with the result."
+        ),
+    },
     "research-job": {
         "label": "Research this job",
         "prompt": (
@@ -201,18 +222,33 @@ def start(tool: str, task: str, job_id: str | None = None) -> dict:
     if task in JOB_TASKS:
         if not job_id or not _JOB_ID.fullmatch(job_id):
             raise ValueError(f"task {task!r} needs a dossier id (32 lowercase hex characters)")
+        if task == "fill-application":
+            from app import job_store
+            job = job_store.get_job(job_id)
+            if job is None:
+                raise ValueError("dossier not found")
+            if job.status in {"applied", "outreach", "interview", "offer", "rejected", "skipped", "archived"} or any(a.kind == "applied" for a in job.activities):
+                raise ValueError("this dossier is already applied or closed")
+            if job.fit_score is None or job.fit_score < 6:
+                raise ValueError("a saved fit score of at least 6 is required")
         prompt = JOB_TASKS[task]["prompt"].format(job_id=job_id)
     elif task in TASKS:
         prompt = TASKS[task]["prompt"]
         job_id = None
     else:
         raise ValueError(f"unknown task {task!r}; use one of: {', '.join([*TASKS, *JOB_TASKS])}")
+    proc, log_path = launch(tool, task, job_id, prompt)
+    _watchdog(proc, log_path)
+    return {"pid": proc.pid, "tool": tool, "task": task, "job_id": job_id, "log": log_path.name}
+
+
+def launch(tool: str, task: str, job_id: str | None, prompt: str):
     # launchd starts the service with a minimal PATH, so look in the usual install dirs.
     binary = shutil.which(TOOLS[tool][0], path=os.pathsep.join([*_EXTRA_PATHS, os.environ.get("PATH", "")]))
     if binary is None:
         raise ValueError(f"{TOOLS[tool][0]} is not installed or not on PATH")
     LOG_DIR.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     log_path = LOG_DIR / f"{stamp}-{tool}-{task}{'-' + job_id if job_id else ''}.log"
     with open(log_path, "w") as log:
         proc = subprocess.Popen(
@@ -220,8 +256,7 @@ def start(tool: str, task: str, job_id: str | None = None) -> dict:
             cwd=REPO, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
             start_new_session=True, env=_tool_env(tool),
         )
-    _watchdog(proc, log_path)
-    return {"pid": proc.pid, "tool": tool, "task": task, "job_id": job_id, "log": log_path.name}
+    return proc, log_path
 
 
 def recent(limit: int = 10) -> list[dict]:

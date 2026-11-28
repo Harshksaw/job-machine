@@ -546,3 +546,27 @@ export function checkConnection(id: string): Promise<ConnectionResult> {
 export function getTelemetry(): Promise<TelemetrySummary> {
   return jsonRequest("/api/system/telemetry", {}, "Failed to load telemetry.");
 }
+
+export interface Workflow {
+  id: string;
+  job_id: string;
+  company: string;
+  role: string;
+  goal: "research" | "prepare";
+  stage: string;
+  tool: string;
+  status: string;
+  detail: string;
+  updated: string;
+  log?: string;
+  quiet_minutes?: number;
+  events: { at: string; stage: string; tool: string; detail: string }[];
+}
+
+export function startWorkflow(job_id: string, goal: Workflow["goal"], retry?: string): Promise<Workflow> {
+  return jsonRequest("/api/workflows", { ...DASHBOARD_POST, body: JSON.stringify({ job_id, goal, retry }) });
+}
+
+export function listWorkflows(): Promise<Workflow[]> {
+  return jsonRequest("/api/workflows");
+}

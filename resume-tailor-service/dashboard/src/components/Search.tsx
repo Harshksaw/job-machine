@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import Workflows from "./Workflows";
 import { Bot, Play, Search as SearchIcon } from "lucide-react";
 import {
   dismissResearch,
@@ -90,6 +91,7 @@ export default function Search({ onJobsChanged, onOpenDossier }: Props) {
 
   return (
     <div className="h-full space-y-4 overflow-y-auto">
+      <Workflows onOpenDossier={onOpenDossier} />
       <section className="jm-panel space-y-3 p-4">
         <div className="flex flex-wrap items-baseline gap-3">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">

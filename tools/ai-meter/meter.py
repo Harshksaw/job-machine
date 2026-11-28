@@ -177,7 +177,9 @@ def main(argv: list[str]) -> int:
     if command == "route" and len(argv) > 2:
         choice = pick(argv[2], state, policy)
         tool = policy["tools"][choice["tool"]]
-        print(json.dumps({**choice, "command": tool["command"], "note": tool.get("note", "")}, indent=2))
+        fallbacks = [name for name in policy["routes"][argv[2]]
+                     if name != choice["tool"] and _over(name, state, policy) is None]
+        print(json.dumps({**choice, "fallbacks": fallbacks, "command": tool["command"], "note": tool.get("note", "")}, indent=2))
         return 0
     print(__doc__)
     return 2

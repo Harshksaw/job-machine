@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from app import agent_runs, fantastic, job_store, research_store
+from app import agent_runs, fantastic, job_store, research_store, workflows
 from app.models import JobCaptureInput
 
 router = APIRouter()
@@ -73,6 +75,40 @@ def run_agent(data: AgentRequest, x_job_machine: str | None = Header(default=Non
 @router.get("/api/agents/runs")
 def runs() -> list[dict]:
     return agent_runs.recent()
+
+
+class WorkflowClaim(BaseModel):
+    session: str = Field(pattern=r"^Workflow [0-9a-f]{32}$")
+    filling: bool
+
+
+@router.post("/api/jobs/{job_id}/workflow-claim")
+def claim_workflow(job_id: str, data: WorkflowClaim, x_job_machine: str | None = Header(default=None)):
+    _require_dashboard(x_job_machine)
+    try:
+        return job_store.claim_pipeline_job(job_id, data.session, filling=data.filling)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+
+class WorkflowRequest(BaseModel):
+    job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    goal: Literal["research", "prepare"] = "research"
+    retry: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+
+
+@router.post("/api/workflows")
+def start_workflow(data: WorkflowRequest, x_job_machine: str | None = Header(default=None)) -> dict:
+    _require_dashboard(x_job_machine)
+    try:
+        return workflows.start(data.job_id, data.goal, data.retry)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+
+@router.get("/api/workflows")
+def list_workflows() -> list[dict]:
+    return workflows.recent()
 
 
 class ResearchItem(BaseModel):

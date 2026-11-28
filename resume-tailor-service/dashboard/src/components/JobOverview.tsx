@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ExternalLink, Search, Target } from "lucide-react";
-import { startAgent } from "../api";
+import { startAgent, startWorkflow } from "../api";
 import type { JobWorkspaceInput } from "../types";
 import JobPeople from "./JobPeople";
 
@@ -12,15 +12,37 @@ interface Props {
     value: JobWorkspaceInput[K]
   ) => void;
   onPeopleChanged?: () => void;
+  dirty: boolean;
 }
 
 const field = "jm-input mt-1";
 const label = "text-sm font-medium text-zinc-300";
 
-export default function JobOverview({ jobId, draft, onChange, onPeopleChanged }: Props) {
+export default function JobOverview({ jobId, draft, onChange, onPeopleChanged, dirty }: Props) {
   const analysis = draft.fit_analysis;
   const [researchMessage, setResearchMessage] = useState("");
   const [researching, setResearching] = useState(false);
+  const [fillTool, setFillTool] = useState("workflow");
+  const [fillMessage, setFillMessage] = useState("");
+  const [startingFill, setStartingFill] = useState(false);
+
+  const fillApplication = async () => {
+    setStartingFill(true);
+    setFillMessage("");
+    try {
+      if (fillTool === "workflow") {
+        const run = await startWorkflow(jobId, "prepare");
+        setFillMessage(`Assignment ${run.status}. Follow its progress in Search > Workflows.`);
+        return;
+      }
+      const started = await startAgent(fillTool, "fill-application", jobId);
+      setFillMessage(`Started. Follow the run in Search > Agents and check this dossier's activity for the handoff. Log: logs/agents/${started.log}`);
+    } catch (error) {
+      setFillMessage(error instanceof Error ? error.message : "Failed to start the application.");
+    } finally {
+      setStartingFill(false);
+    }
+  };
 
   const research = async () => {
     setResearching(true);
@@ -39,6 +61,26 @@ export default function JobOverview({ jobId, draft, onChange, onPeopleChanged }:
 
   return (
     <div className="divide-y divide-zinc-800">
+      <section className="space-y-3 px-4 py-5 lg:px-6">
+        <h3 className="text-sm font-semibold text-zinc-100">Fill this application</h3>
+        <p className="text-xs text-zinc-400">The agent checks this job, fills supported fields, and hands the form to you. It does not submit.</p>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className={label}>Agent
+            <select className={`${field} block`} value={fillTool} onChange={(event) => setFillTool(event.target.value)}>
+              <option value="workflow">Automatic pipeline</option>
+              <option value="opencode">OpenCode</option>
+              <option value="cursor">Cursor</option>
+              <option value="codex">Codex</option>
+              <option value="antigravity">Antigravity</option>
+            </select>
+          </label>
+          <button type="button" className="jm-btn-primary" disabled={startingFill || dirty} onClick={() => void fillApplication()}>
+            {startingFill ? "Starting..." : "Start filling"}
+          </button>
+        </div>
+        {dirty && <p className="text-xs text-amber-300">Save your dossier changes before starting.</p>}
+        {fillMessage && <p role="status" className="text-xs text-zinc-400">{fillMessage}</p>}
+      </section>
       <section className="space-y-3 px-4 py-5 lg:px-6">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold text-zinc-100">Research brief</h3>

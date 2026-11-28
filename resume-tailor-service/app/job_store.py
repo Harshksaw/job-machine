@@ -12,7 +12,7 @@ import json
 import os
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
@@ -485,6 +485,27 @@ def apply_decision(
 def delete_job(job_id: str) -> bool:
     with _transaction() as tx:
         return tx.delete(job_id)
+
+
+def claim_pipeline_job(job_id: str, session: str, *, filling: bool) -> JobWorkspace:
+    with _transaction() as tx:
+        job = _parse(tx.get(job_id))
+        if job is None:
+            raise ValueError("Dossier no longer exists")
+        if job.status not in _PRE_SUBMISSION_STATUSES or any(a.kind == "applied" for a in job.activities):
+            raise ValueError("Dossier is closed or already applied")
+        if filling and (job.fit_score or 0) < 6:
+            raise ValueError("Application needs a saved fit score of at least 6")
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=2)
+        for event in reversed(job.activities):
+            if event.title.lower().startswith("claimed by") and event.session != session:
+                when = _activity_time(event)
+                if when and when > cutoff:
+                    raise ValueError(event.title)
+        claim = JobActivityInput(title=f"Claimed by {session}", session=session)
+        updated = job.model_copy(update={"activities": [*job.activities, _activity(claim)], "updated_at": _now()})
+        _put(tx, updated)
+        return updated
 
 
 def add_activity(job_id: str, data: JobActivityInput) -> JobWorkspace | None:

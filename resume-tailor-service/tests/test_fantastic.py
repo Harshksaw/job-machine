@@ -131,6 +131,26 @@ def test_job_research_needs_a_real_job_id(job_id):
 
 def test_job_tasks_are_not_listed_as_bulk_tasks():
     assert "research-job" not in agent_runs.TASKS
+    assert "fill-application" not in agent_runs.TASKS
+
+
+def test_fill_application_checks_saved_dossier(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    started = _fake_start(monkeypatch, tmp_path)
+    job_id = "93bd70fa0de747a398ed4af6cd6c45dc"
+    job = SimpleNamespace(status="ready", fit_score=7, activities=[])
+    monkeypatch.setattr(job_store, "get_job", lambda _: job)
+    agent_runs.start("opencode", "fill-application", job_id)
+    prompt = started["cmd"][-1]
+    assert job_id in prompt and "Never submit" in prompt and "Gmail" in prompt
+    job.fit_score = 5
+    with pytest.raises(ValueError, match="fit score"):
+        agent_runs.start("opencode", "fill-application", job_id)
+    job.fit_score = 7
+    job.activities = [SimpleNamespace(kind="applied")]
+    with pytest.raises(ValueError, match="already applied"):
+        agent_runs.start("opencode", "fill-application", job_id)
 
 
 def test_runs_are_killed_after_the_time_limit(monkeypatch, tmp_path):

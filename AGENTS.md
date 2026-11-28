@@ -25,7 +25,7 @@ two files disagree, the owning file below wins.
 | Personal answers: address, salary numbers, exact work status, DOB, French, start date | `docs/PERSONAL-ANSWERS.md` | **no, gitignored** |
 | Operating techniques, ATS JD fetches, per-site gotchas, known-broken lanes | `docs/AGENT-PLAYBOOK.md` | yes, committed |
 | Dashboard (system of record: Inbox + dossiers) | `http://127.0.0.1:8420/` | local only |
-| Live queue state: applied, blocked, in flight | newest `SESSION-HANDOFF-*.md` (current: `SESSION-HANDOFF-2026-11-25.md`) | **no, gitignored** |
+| Live queue state: applied, blocked, in flight | newest `SESSION-HANDOFF-*.md` (current: `SESSION-HANDOFF-2026-11-26.md`) | **no, gitignored** |
 | Browser profile setup and CDP wiring | `docs/BROWSER_PROFILE.md` | yes, committed |
 | Service internals, endpoints, persistence | `docs/ARCHITECTURE.md`, `resume-tailor-service/README.md` | yes, committed |
 
@@ -82,8 +82,8 @@ street address, DOB, salary figure, or ATS confirmation code into a committed fi
 6. One-line summary per company as you go. Otherwise do not ask permission between
    listings.
 7. Never leave a browser action only in chat. The dossier event must be written before
-   moving to the next listing. Sheet logging is additionally required after submissions,
-   outreach, replies, interviews, and rejections.
+   moving to the next listing. The dossier store is the only log; do not write to the Google
+   Sheet (retired 2026-11-27).
 8. Never re-send an application. Before every submit, check the dossier store for the same
    company+role already at `applied` and stop if one exists. This is a hard gate, not a
    printed warning. See the dedupe section of `docs/AGENT-PLAYBOOK.md` for how to match.
@@ -118,8 +118,8 @@ only**. ZipRecruiter is also standing, but live-browser only (see the playbook).
 **Remote boards (added 2026-11-06):** Himalayas, Remotive, Jobicy, Working Nomads, and
 Remote OK, harvested with `resume-tailor-service/scripts/remote_boards.py`. It filters to
 engineering roles below senior that a Canada-based candidate can hold remotely and dedupes
-against the dossier store. A remote role limited to US, UK or Australian residents is no longer a skip (since
-2026-11-25): with fit 7 or higher it is **Tier A2**, second priority after roles open to Canada.
+against the dossier store. A remote role limited to US, UK, Europe or Australian residents is no longer a skip (since
+2026-11-25, updated 2026-11-26): with fit 7 or higher it is **Tier A2**, second priority after roles open to Canada.
 Answer its forms honestly: authorized in that country No, sponsorship Yes. The
 board is for discovery; apply on the employer's own ATS when the listing links to one. YC's site
 mechanics (URL shape, apply-button selectors, dedupe key) are unverified until an agent
@@ -231,18 +231,10 @@ what changed against the original. This is the only artifact gated this way.
 Include `job_id`, `job_url`, and `session` in the `POST /tailor` body so the PDF
 attaches to the dossier and the artifact is logged. Details in `docs/AGENT-PLAYBOOK.md`.
 
-## Sheet logging (MANDATORY after external actions)
+## Sheet logging (retired 2026-11-27)
 
-Open as a URL in the browser, URL-encode values, and confirm `{"ok":true}` in the
-response. `curl` hits a Google sign-in wall, so it must go through the browser's Google
-session.
-
-```
-https://script.google.com/macros/s/AKfycbz4hpb7VnQIsHEiOyN6wa-7R254QOdo3n0QK-pNw7gJ52a3BbKltIx0pY1PqYkfD2SJLA/exec?company=&role=&source=&jobUrl=&status=&fit=&people=&hooks=&outreach=&notes=
-```
-
-Statuses: `applied` | `people-mined` | `outreach-sent` | `outreach-queued` | `replied` |
-`interview` | `rejected`
+Do not log to the Google Sheet. Harsh dropped it: the dossier store and dashboard hold the
+full record, and the webhook no longer opens from the browser.
 
 ---
 
