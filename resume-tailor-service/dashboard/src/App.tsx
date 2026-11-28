@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Activity as ActivityIcon,
   BriefcaseBusiness,
   Columns3,
   Eye,
@@ -7,6 +8,7 @@ import {
   GitFork,
   Inbox as InboxIcon,
   List,
+  Radio,
   RefreshCw,
   Search as SearchIcon,
   Settings as SettingsIcon,
@@ -25,10 +27,11 @@ import Search from "./components/Search";
 import Settings from "./components/Settings";
 import Pipeline from "./components/Pipeline";
 import Flow from "./components/Flow";
+import Activity from "./components/Activity";
 import { toggleIds } from "./lib/selection";
 
-type View = "inbox" | "workspace" | "board" | "people" | "search" | "pipeline" | "flow" | "settings";
-type NavGroup = "inbox" | "jobs" | "people" | "search" | "automation" | "settings";
+type View = "inbox" | "workspace" | "board" | "people" | "search" | "pipeline" | "flow" | "activity" | "settings";
+type NavGroup = "inbox" | "jobs" | "people" | "search" | "automation" | "activity" | "settings";
 
 const CLOSED = new Set(["rejected", "skipped", "archived"]);
 
@@ -40,6 +43,7 @@ function viewFromHash(): View {
     head === "search" ||
     head === "pipeline" ||
     head === "flow" ||
+    head === "activity" ||
     head === "settings"
     ? head
     : "inbox";
@@ -157,6 +161,7 @@ export default function App() {
     { group: "people", target: "people", label: "People", icon: Users, count: counts.people },
     { group: "search", target: "search", label: "Discover", icon: SearchIcon, count: 0 },
     { group: "automation", target: "pipeline", label: "Automation", icon: Workflow, count: 0 },
+    { group: "activity", target: "activity", label: "Live", icon: Radio, count: 0 },
   ];
 
   return (
@@ -267,6 +272,15 @@ export default function App() {
                 <GitFork className="h-3.5 w-3.5" aria-hidden />
                 Flow
               </button>
+              <button
+                type="button"
+                onClick={() => go("activity")}
+                aria-pressed={view === "activity"}
+                className="jm-tab h-7 px-2 text-xs"
+              >
+                <ActivityIcon className="h-3.5 w-3.5" aria-hidden />
+                Activity
+              </button>
             </div>
           )}
 
@@ -343,6 +357,8 @@ export default function App() {
             selected={batchIds}
             onToggle={(ids) => setBatchIds((current) => toggleIds(current, ids))}
           />
+        ) : view === "activity" ? (
+          <Activity onOpenDossier={openDossier} onOpenPipeline={() => go("pipeline")} />
         ) : view === "settings" ? (
           <Settings />
         ) : (

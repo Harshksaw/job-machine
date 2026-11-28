@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity as ActivityIcon, Bot, Gauge, ListChecks, RefreshCw, ScrollText } from "lucide-react";
 import {
   getSystemStats,
+  listPipelineAdapters,
   listSessionEvents,
   listWorkflows,
   startWorkflow,
@@ -10,6 +11,7 @@ import {
   type Workflow,
 } from "../api";
 import { ago, groupWorkflows, runningByTool, usageBar, type UsageBar } from "../lib/activity";
+import LiveBoard from "./LiveBoard";
 
 const POLL_MS = 5_000;
 const AUTO_KEY = "jm-activity-auto";
@@ -65,9 +67,9 @@ function readAuto(): boolean {
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  ok: "bg-emerald-950/400/15 text-emerald-300",
-  idle: "bg-zinc-700/60 text-zinc-300",
-  blocked: "bg-amber-950/400/15 text-amber-300",
+  ok: "bg-emerald-950/60 text-emerald-300 border border-emerald-700/60",
+  idle: "bg-zinc-800 text-zinc-300 border border-zinc-700",
+  blocked: "bg-amber-950/60 text-amber-300 border border-amber-700/60",
 };
 
 function Section({ icon: Icon, title, note, children }: { icon: typeof Bot; title: string; note?: string; children: React.ReactNode }) {
@@ -83,10 +85,17 @@ function Section({ icon: Icon, title, note, children }: { icon: typeof Bot; titl
   );
 }
 
-export default function Activity({ onOpenDossier }: { onOpenDossier: (id: string) => void }) {
+export default function Activity({
+  onOpenDossier,
+  onOpenPipeline,
+}: {
+  onOpenDossier: (id: string) => void;
+  onOpenPipeline?: () => void;
+}) {
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [adapterNames, setAdapterNames] = useState<string[]>([]);
   const [events, setEvents] = useState<SessionEventRow[]>([]);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -96,13 +105,19 @@ export default function Activity({ onOpenDossier }: { onOpenDossier: (id: string
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [wf, stats, ev] = await Promise.allSettled([listWorkflows(), getSystemStats(), listSessionEvents(30)]);
+    const [wf, stats, ev, adapters] = await Promise.allSettled([
+      listWorkflows(),
+      getSystemStats(),
+      listSessionEvents(30),
+      listPipelineAdapters(),
+    ]);
     if (wf.status === "fulfilled") setWorkflows(wf.value);
     if (stats.status === "fulfilled") {
       setAgents(stats.value.ai_usage?.agents ?? []);
       setProviders(stats.value.ai_usage?.providers ?? []);
     }
     if (ev.status === "fulfilled") setEvents(ev.value);
+    if (adapters.status === "fulfilled") setAdapterNames(adapters.value.map((a) => a.name));
     setFailed([wf, stats, ev].some((result) => result.status === "rejected"));
     if ([wf, stats, ev].some((result) => result.status === "fulfilled")) setUpdatedAt(new Date().toISOString());
     setLoading(false);
@@ -178,7 +193,7 @@ export default function Activity({ onOpenDossier }: { onOpenDossier: (id: string
 
   const column = (label: string, rows: Workflow[], tone: string, showRetry = false) => (
     <div className="min-w-0 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3">
-      <h3 className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-300">
+      <h3 className="mb-1 flex items-center gap-2 text-xs font-semibold text-zinc-200">
         <span className={`h-2 w-2 rounded-full ${tone}`} aria-hidden />
         {label}
         <span className="ml-auto tabular-nums text-zinc-400">{rows.length}</span>
@@ -210,7 +225,10 @@ export default function Activity({ onOpenDossier }: { onOpenDossier: (id: string
         </div>
       </div>
 
-      <Section icon={Gauge} title="Usage and limits" note="spend today and this week against your budgets">
+      <LiveBoard adapters={adapterNames} onOpenRun={() => onOpenPipeline?.()} />
+
+      <div className="jm-secondary">
+        <Section icon={Gauge} title="Usage and limits" note="spend today and this week against your budgets">
         {providers.length === 0 ? (
           <p className="text-xs text-zinc-500">No usage recorded yet.</p>
         ) : (
@@ -223,7 +241,7 @@ export default function Activity({ onOpenDossier }: { onOpenDossier: (id: string
                     <span className="text-sm font-medium text-zinc-100">{row.provider}</span>
                     <span className="text-[11px] text-zinc-500">{row.calls_day} calls today</span>
                     {blocked && (
-                      <span className="ml-auto rounded-full bg-amber-950/400/15 px-2 py-0.5 text-[11px] text-amber-300">
+                      <span className="ml-auto rounded-full bg-amber-950/60 px-2 py-0.5 text-[11px] text-amber-300">
                         {blocked.label}
                         {blocked.label === "Usage limit hit" && blocked.detail ? ` · ${blocked.detail.toLowerCase()}` : ""}
                       </span>
@@ -239,6 +257,7 @@ export default function Activity({ onOpenDossier }: { onOpenDossier: (id: string
           </div>
         )}
       </Section>
+      </div>
 
       <Section icon={Bot} title="Agents" note="health from each tool's latest run">
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
