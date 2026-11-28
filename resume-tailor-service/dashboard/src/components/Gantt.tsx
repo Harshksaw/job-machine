@@ -43,7 +43,7 @@ export default function Gantt({ run, active }: { run: PipelineRunDetail; active:
           </span>
         </div>
       ))}
-      <p className="pl-30 text-[11px] text-zinc-500">Total {formatMs(chart.spanMs)}. Amber means the adapter was unavailable or timed out, red means it failed.</p>
+      <p className="ml-[7.5rem] text-[11px] text-zinc-500">Total {formatMs(chart.spanMs)}. Amber means the adapter was unavailable or timed out, red means it failed.</p>
     </div>
   );
 }
