@@ -3,11 +3,11 @@
 Mounting this router (and StaticFiles) is a later task — `main.py` is left
 untouched here. Tests build their own ``FastAPI()`` and ``include_router`` it.
 
-The join key between a sheet row and a tailored resume is
+The join key between an application and a tailored resume is
 ``safe_slug(company, role)``; when several output dirs share a key the most
 recent ``created_at`` wins. ``index_tailored`` is a pure function so it can be
-unit-tested against a temp dir. ``OUTPUT_DIR`` and the ``sheets`` module are
-referenced at module level so tests can monkeypatch them.
+unit-tested against a temp dir. ``OUTPUT_DIR`` is referenced at module level
+so tests can monkeypatch it.
 """
 
 import re
@@ -16,10 +16,8 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
-from app import sheets
 from app.bank import load_bank
-from app.errors import SheetsError
-from app.models import Application, TailoredResumeMeta
+from app.models import TailoredResumeMeta
 from app.slug import safe_slug
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -75,65 +73,6 @@ def _resolve_dir(resume_id: str) -> Path:
     if candidate.parent != base:
         raise HTTPException(status_code=400, detail="invalid tailored resume id")
     return candidate
-
-
-@router.get("/api/applications", response_model=list[Application])
-def get_applications(
-    q: str | None = None,
-    status: str | None = None,
-    min_fit: float | None = None,
-    has_pdf: bool | None = None,
-) -> list[Application]:
-    try:
-        applications = sheets.fetch_applications()
-    except SheetsError:
-        # Clean, fixed message — never echo the SheetsError (defense in depth).
-        raise HTTPException(status_code=502, detail="failed to load applications from the sheet")
-
-    index = index_tailored(OUTPUT_DIR)
-    for application in applications:
-        key = safe_slug(application.company, application.role)
-        application.tailored_resume_id = index.get(key)
-
-    if q:
-        query = q.strip().lower()
-        if query:
-            applications = [
-                app
-                for app in applications
-                if query in app.company.lower()
-                or query in app.role.lower()
-                or query in app.source.lower()
-                or query in app.notes.lower()
-                or query in app.hooks.lower()
-                or query in app.people.lower()
-            ]
-
-    if status:
-        st_query = status.strip().lower()
-        if st_query:
-            applications = [
-                app for app in applications if app.status.strip().lower() == st_query
-            ]
-
-    if min_fit is not None:
-        def _parse_fit(fit_str: str) -> float:
-            try:
-                return float(fit_str)
-            except (ValueError, TypeError):
-                return -1.0
-
-        applications = [
-            app for app in applications if _parse_fit(app.fit) >= min_fit
-        ]
-
-    if has_pdf is not None:
-        applications = [
-            app for app in applications if (app.tailored_resume_id is not None) == has_pdf
-        ]
-
-    return applications
-
 
 
 @router.get(

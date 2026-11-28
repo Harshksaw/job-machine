@@ -28,6 +28,8 @@ two files disagree, the owning file below wins.
 | Live queue state: applied, blocked, in flight | newest `SESSION-HANDOFF-*.md` (current: `SESSION-HANDOFF-2026-11-26.md`) | **no, gitignored** |
 | Browser profile setup and CDP wiring | `docs/BROWSER_PROFILE.md` | yes, committed |
 | Service internals, endpoints, persistence | `docs/ARCHITECTURE.md`, `resume-tailor-service/README.md` | yes, committed |
+| Agent orchestrator pipeline: enqueue, retry, schedules, workers | `docs/AGENT-PLAYBOOK.md` "Agent orchestrator pipeline" | yes, committed |
+| MCP server tools and Gmail mail sync | `docs/MCP-AND-MAIL-SYNC.md` | yes, committed |
 
 **The resume bank is the only description of Harsh's experience.** This file deliberately
 does not summarize his work history, stack, or accomplishments. A prose copy here would
@@ -117,10 +119,15 @@ only**. ZipRecruiter is also standing, but live-browser only (see the playbook).
 
 **Remote boards (added 2026-11-06):** Himalayas, Remotive, Jobicy, Working Nomads, and
 Remote OK, harvested with `resume-tailor-service/scripts/remote_boards.py`. It filters to
-engineering roles below senior that a Canada-based candidate can hold remotely and dedupes
-against the dossier store. A remote role limited to US, UK, Europe or Australian residents is no longer a skip (since
-2026-11-25, updated 2026-11-26): with fit 7 or higher it is **Tier A2**, second priority after roles open to Canada.
-Answer its forms honestly: authorized in that country No, sponsorship Yes. The
+engineering roles below senior, tiers every listing with `app/regions.py`
+(`classify_location`), and dedupes against the dossier store. No board is asked to filter by
+country. Tiers (since 2026-11-27): **Tier A** is remote open to Canada or anywhere. **Tier A2**
+is remote limited to US, UK, Australian, New Zealand or another non India country's residents;
+with fit 7 or higher it is second priority. **Tier E** is a European company or a Europe only
+role: kept, never silently dropped, but worked last, unless it is really good (remote, fit 8 or
+higher, posted in the last 14 days), which makes it Tier A2. Anything based in India is
+dropped, even when another region is also listed. For Tier A2 and Tier E forms answer
+honestly: authorized in that country No, sponsorship Yes. The
 board is for discovery; apply on the employer's own ATS when the listing links to one. YC's site
 mechanics (URL shape, apply-button selectors, dedupe key) are unverified until an agent
 actually runs a live session against workatastartup.com; capture what's learned in
@@ -132,10 +139,11 @@ following `prompts/research-sweep.md`, and the Fantastic Jobs "Research" presets
 and Australia remote) stage finds with `POST /api/research` instead of creating dossiers.
 Promotion to a `discovered` dossier happens from the dashboard Search tab or
 `POST /api/research/<id>/promote`. Fantastic Jobs is a 500 job trial: only through the
-dashboard presets, which enforce the budget. **Search policy since 2026-11-25:** remote only, no hybrid, no experience level filter (senior
-and above is still dropped by title). Employers in Canada, the US, Europe, the UK or Australia, nothing based in India. Order: Canada
-(`remote-ca`, straight to dossiers), then US, Europe, UK, Australia (`remote-us`, `remote-eu`,
-`remote-uk`, `remote-au`, staged in research). Batch work through
+dashboard presets, which enforce the budget. **Search policy since 2026-11-25 (country order updated 2026-11-27):** remote only, no hybrid, no experience level filter (senior
+and above is still dropped by title). Nothing based in India, even when another region also matches. Country order: Canada
+(`remote-ca`, straight to dossiers), then US, UK, Australia, New Zealand, any other country, Europe last
+(`remote-us`, `remote-uk`, `remote-au`, `remote-eu`, staged in research). Tiers A, A2 and E are
+defined under "Remote boards" above. Batch work through
 `resume-tailor-service/scripts/cursor_queue.py`. Prefer small startups: big names and
 employers with 1,000+ staff are kept aside as dismissed research items, never worked. The old `job_registry (RDS)` pipeline and its
 dossiers were removed on 2026-11-07.
@@ -230,6 +238,28 @@ and wait for his yes. He approves the document itself, not the idea of tailoring
 what changed against the original. This is the only artifact gated this way.
 Include `job_id`, `job_url`, and `session` in the `POST /tailor` body so the PDF
 attaches to the dossier and the artifact is logged. Details in `docs/AGENT-PLAYBOOK.md`.
+
+## Agent orchestrator pipeline
+
+Research, eligibility, fit scoring, the kit, answers and the review now run as one
+pipeline per dossier inside the service (`resume-tailor-service/app/pipeline/`). Prefer it
+over running the old research or scoring prompts yourself:
+
+- **Enqueue:** `POST /api/pipeline/runs` with header `X-Job-Machine: dashboard` and
+  `{"pipeline":"packet","job_ids":["<id>"]}`, or the `enqueue_run` tool of the
+  `job-machine` MCP server. Follow it with `GET /api/pipeline/runs/<run_id>`, the MCP
+  `run_status` tool, or the dashboard **Pipeline** tab.
+- **It stops at the apply packet.** It never submits, sends, signs in or contacts anyone;
+  applying and outreach stay with you under the hard rules above.
+- **Runs only execute when the service has `PIPELINE_WORKERS` above 0.** Agents, models,
+  schedules and "Use the pipeline for research" are set in **Settings**, never in code.
+- A pipeline run claims the dossier in its first step, like any agent does, and stops if
+  another session holds a fresh claim. A queued run has not claimed yet, so before you
+  work a dossier also check `GET /api/pipeline/runs?job_id=<id>` and leave it alone if a
+  packet run is queued or running.
+
+How to retry, cancel, read stats and drain task runs: `docs/AGENT-PLAYBOOK.md`
+"Agent orchestrator pipeline". The MCP setup: `docs/MCP-AND-MAIL-SYNC.md`.
 
 ## Sheet logging (retired 2026-11-27)
 

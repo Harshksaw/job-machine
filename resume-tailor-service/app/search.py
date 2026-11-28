@@ -8,6 +8,8 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from app import agent_runs, fantastic, job_store, research_store, workflows
+from app.pipeline import funnel
+from app.regions import classify_location
 from app.models import JobCaptureInput
 
 router = APIRouter()
@@ -42,7 +44,9 @@ def presets() -> dict:
              "default_limit": p.get("default_limit", 20)}
             for key, p in fantastic.PRESETS.items()
         ],
-        "tasks": [{"id": key, "label": t["label"]} for key, t in agent_runs.TASKS.items()],
+        # superseded_by: the pipeline replaced this task (M7); the UI shows a hint.
+        "tasks": [{"id": key, "label": t["label"], "superseded_by": t.get("superseded_by", "")}
+                  for key, t in agent_runs.TASKS.items()],
         "tools": list(agent_runs.TOOLS),
     }
 
@@ -145,6 +149,16 @@ def add_research(data: ResearchItem, x_job_machine: str | None = Header(default=
     return {"created": created, "item": {k: v for k, v in doc.items() if k != "jd_text"}}
 
 
+def _tier_note(item: dict) -> str:
+    """Tier from the staged item, or worked out from its scope when an agent posted it."""
+    tier, region = item.get("tier"), item.get("region")
+    if not tier:
+        where = classify_location(item.get("location") or "", item.get("remote_scope") or "",
+                                  description=item.get("jd_text") or "")
+        tier, region = where.tier, where.region
+    return f"Tier {tier} ({region or 'unknown'})." if tier != "drop" else "Tier: based in India or not remote."
+
+
 @router.post("/api/research/{item_id}/promote")
 def promote(item_id: str, x_job_machine: str | None = Header(default=None)) -> dict:
     _require_dashboard(x_job_machine)
@@ -157,17 +171,20 @@ def promote(item_id: str, x_job_machine: str | None = Header(default=None)) -> d
         work_mode="remote" if "remote" in item.get("preset", "") else "",
         status="discovered", jd_text=item.get("jd_text", ""),
         notes=f"Promoted from research ({item.get('preset')}). Remote scope: {item.get('remote_scope') or 'unspecified'}. "
-              f"Open to Canada: {item.get('open_to_canada')}. Needs a fit score.",
+              f"Open to Canada: {item.get('open_to_canada')}. {_tier_note(item)} Needs a fit score.",
         next_action="Score fit (AGENTS.md rule 2)",
         session=f"Research {item.get('preset')}",
     ))
     research_store.set_status(item_id, "promoted", dossier_id=job.id)
+    funnel.record_safely("promoted", item_id=item_id, job_id=job.id, source=item.get("source", ""))
     return {"dossier_id": job.id, "created": created}
 
 
 @router.post("/api/research/{item_id}/dismiss")
 def dismiss(item_id: str, x_job_machine: str | None = Header(default=None)) -> dict:
     _require_dashboard(x_job_machine)
-    if research_store.set_status(item_id, "dismissed") is None:
+    item = research_store.set_status(item_id, "dismissed")
+    if item is None:
         raise HTTPException(status_code=404, detail="research item not found")
+    funnel.record_safely("dismissed", item_id=item_id, source=item.get("source", ""))
     return {"ok": True}

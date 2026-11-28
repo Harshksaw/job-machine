@@ -1,7 +1,12 @@
 // Same-origin API client. The service is local-only and unauthenticated, so
 // requests are plain fetch with no Authorization header.
 
+import type { BatchFilter } from "./lib/batch";
+import { formatApiDetail } from "./lib/agents";
 import type {
+  AdapterStatus,
+  BatchPreview,
+  LiveSnapshot,
   ApplicationAnswerInput,
   FollowUpNudge,
   JobActivityInput,
@@ -11,6 +16,15 @@ import type {
   JobWorkspaceInput,
   Person,
   PersonInput,
+  PipelineConfig,
+  PipelineEnqueueResult,
+  PipelineFunnel,
+  PipelineRunDetail,
+  PipelineRunSummary,
+  PipelineStats,
+  PipelineStep,
+  PipelineVersion,
+  PipelineWorkerStatus,
   ResumeBank,
   TailoredResumeMeta,
   TailorResponse,
@@ -354,7 +368,8 @@ export function decideJob(
 // Search tab. POSTs carry X-Job-Machine so a cross site page cannot trigger them.
 export interface SearchOptions {
   presets: { id: string; label: string; stage: string; default_limit: number }[];
-  tasks: { id: string; label: string }[];
+  // superseded_by is set when the orchestrator pipeline replaced the task (M7).
+  tasks: { id: string; label: string; superseded_by?: string }[];
   tools: string[];
 }
 
@@ -569,4 +584,163 @@ export function startWorkflow(job_id: string, goal: Workflow["goal"], retry?: st
 
 export function listWorkflows(): Promise<Workflow[]> {
   return jsonRequest("/api/workflows");
+}
+
+// Agents and models settings (/api/pipeline/*). Writes carry X-Job-Machine like the
+// other dashboard writes. A rejected save keeps every validation line in `lines`.
+export class PipelineError extends ApiError {
+  lines: string[];
+  constructor(lines: string[], status: number) {
+    super(lines.join("; "), status);
+    this.name = "PipelineError";
+    this.lines = lines;
+  }
+}
+
+async function pipelineRequest<T>(path: string, init: RequestInit, fallback: string): Promise<T> {
+  const res = await apiFetch(path, init);
+  if (!res.ok) {
+    let lines: string[] = [];
+    try {
+      lines = formatApiDetail(((await res.json()) as { detail?: unknown }).detail);
+    } catch {
+      // not JSON; fall back below
+    }
+    throw new PipelineError(lines.length ? lines : [`${fallback} (HTTP ${res.status})`], res.status);
+  }
+  return (await res.json()) as T;
+}
+
+const DASHBOARD_WRITE = { "Content-Type": "application/json", "X-Job-Machine": "dashboard" };
+
+export function getPipelineConfig(): Promise<PipelineConfig> {
+  return pipelineRequest("/api/pipeline/config", {}, "Failed to load agent settings.");
+}
+
+export function savePipelineConfig(config: PipelineConfig): Promise<PipelineConfig> {
+  return pipelineRequest(
+    "/api/pipeline/config",
+    { method: "PUT", headers: DASHBOARD_WRITE, body: JSON.stringify(config) },
+    "Failed to save agent settings."
+  );
+}
+
+export function listPipelineVersions(): Promise<PipelineVersion[]> {
+  return pipelineRequest("/api/pipeline/config/versions", {}, "Failed to load version history.");
+}
+
+export function rollbackPipelineConfig(version: number): Promise<PipelineConfig> {
+  return pipelineRequest(
+    `/api/pipeline/config/rollback/${encodeURIComponent(String(version))}`,
+    { method: "POST", headers: DASHBOARD_WRITE },
+    "Rollback failed."
+  );
+}
+
+export function resetPipelineConfig(): Promise<PipelineConfig> {
+  return pipelineRequest(
+    "/api/pipeline/config/reset",
+    { method: "POST", headers: DASHBOARD_WRITE },
+    "Reset failed."
+  );
+}
+
+export function listPipelineAdapters(): Promise<AdapterStatus[]> {
+  return pipelineRequest("/api/pipeline/adapters", {}, "Failed to load adapters.");
+}
+
+export function getPipelineLive(): Promise<LiveSnapshot> {
+  return pipelineRequest("/api/pipeline/live", {}, "Failed to load the live board.");
+}
+
+export function listPipelineSteps(): Promise<PipelineStep[]> {
+  return pipelineRequest("/api/pipeline/steps", {}, "Failed to load steps.");
+}
+
+export interface AdapterTestResponse {
+  adapter: string;
+  outcome: string;
+  error: string;
+  model: string;
+  duration_ms: number;
+  attempt_id: string;
+}
+
+export function testPipelineAdapter(name: string): Promise<AdapterTestResponse> {
+  return pipelineRequest(
+    `/api/pipeline/adapters/${encodeURIComponent(name)}/test`,
+    { method: "POST", headers: DASHBOARD_WRITE },
+    "Test failed."
+  );
+}
+
+// Pipeline runs (M6). Runs only queue here; the worker pool executes them when
+// PIPELINE_WORKERS > 0 on the service.
+export function listPipelineRuns(
+  params: { job_id?: string; pipeline?: string; status?: string; limit?: number } = {}
+): Promise<PipelineRunSummary[]> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== "") query.set(key, String(value));
+  }
+  const suffix = query.toString() ? `?${query}` : "";
+  return pipelineRequest(`/api/pipeline/runs${suffix}`, {}, "Failed to load pipeline runs.");
+}
+
+export function getPipelineRun(id: string): Promise<PipelineRunDetail> {
+  return pipelineRequest(`/api/pipeline/runs/${encodeURIComponent(id)}`, {}, "Failed to load the run.");
+}
+
+export function enqueuePipelineRuns(pipeline: string, jobIds: string[] = []): Promise<PipelineEnqueueResult> {
+  return pipelineRequest(
+    "/api/pipeline/runs",
+    { method: "POST", headers: DASHBOARD_WRITE, body: JSON.stringify({ pipeline, job_ids: jobIds }) },
+    "Failed to queue the run."
+  );
+}
+
+export function previewPacketBatch(filter: BatchFilter): Promise<BatchPreview> {
+  return pipelineRequest(
+    "/api/pipeline/runs",
+    { method: "POST", headers: DASHBOARD_WRITE, body: JSON.stringify({ pipeline: "packet", filter, dry_run: true }) },
+    "Failed to preview the batch."
+  );
+}
+
+/** Queue packet runs for exactly these dossiers (the previewed list), not a fresh filter. */
+export function enqueuePacketBatch(jobIds: string[]): Promise<PipelineEnqueueResult> {
+  return enqueuePipelineRuns("packet", jobIds);
+}
+
+export function retryPipelineRun(id: string, step?: string): Promise<{ run: PipelineRunDetail; reset: string[] }> {
+  return pipelineRequest(
+    `/api/pipeline/runs/${encodeURIComponent(id)}/retry`,
+    { method: "POST", headers: DASHBOARD_WRITE, body: JSON.stringify(step ? { step } : {}) },
+    "Retry failed."
+  );
+}
+
+export function cancelPipelineRun(id: string): Promise<{ run: PipelineRunDetail; killed: number }> {
+  return pipelineRequest(
+    `/api/pipeline/runs/${encodeURIComponent(id)}/cancel`,
+    { method: "POST", headers: DASHBOARD_WRITE },
+    "Cancel failed."
+  );
+}
+
+export function getPipelineStats(since = ""): Promise<PipelineStats> {
+  const suffix = since ? `?since=${encodeURIComponent(since)}` : "";
+  return pipelineRequest(`/api/pipeline/stats${suffix}`, {}, "Failed to load pipeline stats.");
+}
+
+export function getPipelineWorker(): Promise<PipelineWorkerStatus> {
+  return pipelineRequest("/api/pipeline/worker", {}, "Failed to load worker status.");
+}
+
+export function getPipelineFunnel(since = "", until = ""): Promise<PipelineFunnel> {
+  const query = new URLSearchParams();
+  if (since) query.set("since", since);
+  if (until) query.set("until", until);
+  const suffix = query.toString() ? `?${query}` : "";
+  return pipelineRequest(`/api/pipeline/funnel${suffix}`, {}, "Failed to load the flow counts.");
 }

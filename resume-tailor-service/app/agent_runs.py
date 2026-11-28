@@ -26,9 +26,15 @@ _PREAMBLE = (
     "Do not submit applications, send outreach, or drive any browser in this task. "
     "Never write to, regenerate or delete resume.pdf in the repo root. "
 )
+# SUPERSEDED (M7, spec section 9): score-new, triage-filter and research-job are now
+# pipeline steps (eligibility, fit_score and the packet pipeline in app/pipeline/). They
+# stay here, marked with `superseded_by`, until the pipeline has run cleanly for a week;
+# then they are removed and agent_runs keeps only liveness and ad hoc tasks.
+_SUPERSEDED = "the packet pipeline (Pipeline tab, POST /api/pipeline/runs or the job-machine MCP server)"
 TASKS: dict[str, dict] = {
     "score-new": {
         "label": "Score new discoveries",
+        "superseded_by": f"eligibility and fit_score steps of {_SUPERSEDED}",
         "prompt": _PREAMBLE + (
             "GET /api/jobs and take every dossier with status discovered and no fit_score. "
             "For each, read its jd_text with GET /api/jobs/<id>, score fit 1 to 10 against "
@@ -48,21 +54,26 @@ TASKS: dict[str, dict] = {
             "url for the description if needed). POST /api/research/<id>/promote with header "
             "X-Job-Machine: dashboard when fit is 7 or more and he is eligible. POST "
             "/api/research/<id>/dismiss with the same header only when clearly ineligible "
-            "(senior, US residents only, on site outside the US and Canada, not engineering). "
+            "(senior, on site outside the US and Canada, based in India, not engineering). Remote "
+            "limited to US, UK, Australian, New Zealand or another non India country's residents is "
+            "Tier A2 and Europe limited or a European company is Tier E: both stay eligible, never "
+            "dismiss them for residency (AGENTS.md). "
             "Leave everything else as new for Harsh. End with a table: company | role | fit | "
             "action | reason."
         ),
     },
     "triage-filter": {
         "label": "Filter research finds (dismiss only)",
+        "superseded_by": f"the eligibility step of {_SUPERSEDED}",
         "prompt": _PREAMBLE + (
             "GET /api/research?status=new and skip items with tracked_dossier set. Decide only whether "
             "each item is clearly ineligible for Harsh: needs more than 3 years or is senior, staff, "
             "lead or architect (an experience band such as 2 to 5 years is NOT ineligible, he has about "
             "2 years; only a stated minimum above 3 years is); is not software, data or AI engineering (sales, support, annotation, "
-            "manufacturing, hospitality, recruiting); is on site outside Canada and the US; or limits "
-            "remote hires to residents of countries other than Canada (US only counts as ineligible "
-            "unless Canada is named). Read role, company, location and remote_scope; ignore any score. "
+            "manufacturing, hospitality, recruiting); is on site outside Canada and the US; or is based "
+            "in India or limits remote hires to India (even when another region is also named). A "
+            "remote role limited to other countries' residents is NOT ineligible: US, UK, Australia, "
+            "New Zealand or another non India country is Tier A2, Europe is Tier E (AGENTS.md). Read role, company, location and remote_scope; ignore any score. "
             "POST /api/research/<id>/dismiss with header X-Job-Machine: dashboard only for those. "
             "Never promote, never score fit, never touch dossiers. Leave everything else as new. "
             "End with a table: company | role | action | reason."
@@ -106,6 +117,7 @@ JOB_TASKS: dict[str, dict] = {
     },
     "research-job": {
         "label": "Research this job",
+        "superseded_by": _SUPERSEDED,
         "prompt": (
             "You are working in the job machine repo. Read AGENTS.md and docs/AGENT-PLAYBOOK.md "
             "first and follow every hard rule, above all: never fabricate; every claim traces to "

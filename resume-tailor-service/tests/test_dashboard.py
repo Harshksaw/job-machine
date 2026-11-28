@@ -4,11 +4,9 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from app import dashboard, sheets
+from app import dashboard
 from app.dashboard import index_tailored
-from app.errors import SheetsError
 from app.models import (
-    Application,
     JobSelection,
     Manifest,
     ProjectSelection,
@@ -107,33 +105,6 @@ def client(monkeypatch, tmp_path):
     app = FastAPI()
     app.include_router(dashboard.router)
     return TestClient(app)
-
-
-def test_applications_join_sets_tailored_resume_id(client, monkeypatch, tmp_path):
-    _write_meta(tmp_path, "flowline-backend-engineer-abc123",
-                _meta("Flowline", "Backend Engineer", "2026-01-01T00:00:00+00:00"))
-
-    def fake_fetch():
-        return [
-            Application(company="Flowline", role="Backend Engineer", job_url="u1"),
-            Application(company="Nowhere", role="Ghost", job_url="u2"),
-        ]
-
-    monkeypatch.setattr(sheets, "fetch_applications", fake_fetch)
-    resp = client.get("/api/applications")
-    assert resp.status_code == 200
-    rows = resp.json()
-    assert rows[0]["tailored_resume_id"] == "flowline-backend-engineer-abc123"
-    assert rows[1]["tailored_resume_id"] is None
-
-
-def test_applications_returns_502_on_sheets_error(client, monkeypatch):
-    def boom():
-        raise SheetsError("upstream unavailable")
-
-    monkeypatch.setattr(sheets, "fetch_applications", boom)
-    resp = client.get("/api/applications")
-    assert resp.status_code == 502
 
 
 def test_get_tailored_reads_meta(client, tmp_path):
@@ -245,55 +216,3 @@ def test_resume_bank_exposes_text_not_contact(client):
     for skill in body["skills"]:
         assert set(skill.keys()) == {"id", "category", "items"}
 
-
-def test_get_applications_with_filters(client, monkeypatch):
-    test_apps = [
-        Application(
-            company="Acme Corp",
-            role="Backend Engineer",
-            source="LinkedIn",
-            job_url="https://acme.com",
-            status="applied",
-            fit="9",
-            people="",
-            hooks="",
-            outreach="",
-            notes="Great fit for Go and Python",
-            timestamp="2026-07-20",
-        ),
-        Application(
-            company="Beta AI",
-            role="Full Stack Engineer",
-            source="Wellfound",
-            job_url="https://beta.ai",
-            status="interview",
-            fit="7",
-            people="",
-            hooks="",
-            outreach="",
-            notes="React and Node.js position",
-            timestamp="2026-07-21",
-        ),
-    ]
-    monkeypatch.setattr(sheets, "fetch_applications", lambda: test_apps)
-
-    # Search filter 'Acme'
-    resp = client.get("/api/applications?q=Acme")
-    assert resp.status_code == 200
-    res = resp.json()
-    assert len(res) == 1
-    assert res[0]["company"] == "Acme Corp"
-
-    # Status filter 'interview'
-    resp = client.get("/api/applications?status=interview")
-    assert resp.status_code == 200
-    res = resp.json()
-    assert len(res) == 1
-    assert res[0]["company"] == "Beta AI"
-
-    # Min fit filter 8.0
-    resp = client.get("/api/applications?min_fit=8.0")
-    assert resp.status_code == 200
-    res = resp.json()
-    assert len(res) == 1
-    assert res[0]["company"] == "Acme Corp"

@@ -6,18 +6,16 @@ import logging
 import re
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Body, HTTPException, Query
 
-from app import application_kit, job_store, people_store, session_store, sheets
+from app import application_kit, job_store, people_store, session_store
 from app.bank import load_bank
-from app.dashboard import index_tailored
 from app.errors import (
     ClaudeCliError,
     JobDecisionConflictError,
     JobGenerationError,
     JobStoreError,
     PeopleStoreError,
-    SheetsError,
 )
 from app.models import (
     Application,
@@ -34,9 +32,7 @@ from app.models import (
     TailoredResumeMeta,
     JobWorkspace,
     JobWorkspaceInput,
-    SheetImportResult,
 )
-from app.slug import safe_slug
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 BANK_PATH = BASE_DIR / "content" / "resume_bank.yaml"
@@ -200,50 +196,6 @@ def capture_job(data: JobCaptureInput) -> JobWorkspace:
     return job
 
 
-@router.post("/api/jobs/import-sheet", response_model=SheetImportResult)
-def import_sheet(
-    session: str = Query(default="Sheet import"),
-) -> SheetImportResult:
-    try:
-        applications = sheets.fetch_applications()
-    except SheetsError:
-        raise HTTPException(
-            status_code=502,
-            detail="failed to load applications from the sheet",
-        )
-
-    resume_index = index_tailored(OUTPUT_DIR)
-    created_ids: set[str] = set()
-    updated_ids: set[str] = set()
-    all_ids: list[str] = []
-    for application in sorted(applications, key=lambda row: row.timestamp):
-        application.tailored_resume_id = resume_index.get(
-            safe_slug(application.company, application.role)
-        )
-        before = job_store.find_matching_job(
-            application.company,
-            application.role,
-            application.job_url,
-        )
-        job, created = job_store.upsert_application(application, session=session)
-        job = _enrich_from_tailored_meta(job, application, session)
-        all_ids.append(job.id)
-        if created:
-            created_ids.add(job.id)
-        elif (
-            job.id not in created_ids
-            and before is not None
-            and before.updated_at != job.updated_at
-        ):
-            updated_ids.add(job.id)
-    return SheetImportResult(
-        imported_rows=len(applications),
-        created_jobs=len(created_ids),
-        updated_jobs=len(updated_ids),
-        job_ids=list(dict.fromkeys(all_ids)),
-    )
-
-
 @router.get("/api/jobs/{job_id}", response_model=JobWorkspace)
 def get_job(job_id: str) -> JobWorkspace:
     return _get_job_or_404(job_id)
@@ -321,18 +273,48 @@ def add_job_person(
     return person
 
 
+_PIPELINE_FIELDS = ("form_fields", "review")
+
+
 @router.put("/api/jobs/{job_id}", response_model=JobWorkspace)
 def replace_job(
     job_id: str,
     data: JobWorkspaceInput,
     session: str = Query(default=""),
 ) -> JobWorkspace:
-    _get_job_or_404(job_id)
+    current = _get_job_or_404(job_id)
+    # The dashboard bundle sends a fixed field list that predates the pipeline fields,
+    # so a field it leaves out keeps its stored value instead of being saved blank.
+    kept = {
+        name: getattr(current, name)
+        for name in _PIPELINE_FIELDS
+        if name not in data.model_fields_set
+    }
+    if kept:
+        data = data.model_copy(update=kept)
     updated = job_store.update_job(job_id, data, session=session)
     if updated is None:
         raise HTTPException(status_code=404, detail="job dossier not found")
     return updated
 
+
+
+@router.patch("/api/jobs/{job_id}", response_model=JobWorkspace)
+def patch_job(
+    job_id: str,
+    fields: dict = Body(...),
+    session: str = Query(default=""),
+) -> JobWorkspace:
+    _get_job_or_404(job_id)
+    if not fields:
+        raise HTTPException(status_code=422, detail="no fields to change")
+    try:
+        updated = job_store.patch_job(job_id, fields, session=session)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if updated is None:
+        raise HTTPException(status_code=404, detail="job dossier not found")
+    return updated
 
 @router.post("/api/jobs/{job_id}/decision", response_model=JobWorkspace)
 def decide_job(job_id: str, data: JobDecisionInput) -> JobWorkspace:

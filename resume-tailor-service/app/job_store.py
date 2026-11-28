@@ -12,8 +12,10 @@ import json
 import os
 import threading
 import uuid
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Callable, ContextManager
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from app.models import (
@@ -412,6 +414,140 @@ def update_job(
         return updated
 
 
+
+# Rule 2: a fit of 6 or more is worth applying to; below that it is held for review.
+FIT_APPLY_FLOOR = 6
+
+
+def _with_fit_synced(current: JobWorkspace, fields: dict) -> dict:
+    """A patch of fit_score alone would be undone by _normalized_input, which copies
+    fit_analysis.score into fit_score. Move the stored analysis with the new score so
+    the patch takes effect."""
+    score = fields.get("fit_score")
+    if "fit_analysis" in fields or current.fit_analysis is None or not isinstance(score, int):
+        return fields
+    previous = current.fit_analysis.recommendation
+    recommendation = "apply" if score >= FIT_APPLY_FLOOR else ("skip" if previous == "skip" else "review")
+    analysis = current.fit_analysis.model_copy(update={"score": score, "recommendation": recommendation})
+    return {**fields, "fit_analysis": analysis.model_dump()}
+
+
+class Merge:
+    """A patch value worked out from the dossier as it is inside the write transaction,
+    not from a copy read earlier, so an edit made meanwhile (Harsh, another tool) is
+    merged instead of overwritten. `compute(current)` returns the new value, or
+    UNCHANGED to leave the field alone."""
+
+    def __init__(self, compute: Callable[[JobWorkspace], object]):
+        self.compute = compute
+
+
+UNCHANGED = object()
+
+
+def append_note(line: str) -> Merge:
+    """Append one line to the notes as they are at write time."""
+
+    def compute(current: JobWorkspace) -> str:
+        notes = (current.notes or "").rstrip("\n")
+        return f"{notes}\n{line}" if notes else line
+
+    return Merge(compute)
+
+
+def _question_key(question: str) -> str:
+    return " ".join(question.lower().split())
+
+
+def add_answers(new: list[ApplicationAnswer]) -> Merge:
+    """Add answers for questions the dossier has no answer to at write time; an answer
+    saved meanwhile for the same question wins."""
+
+    def compute(current: JobWorkspace):
+        answers = list(current.application_answers)
+        seen = {_question_key(a.question) for a in answers}
+        added = [a for a in new if _question_key(a.question) not in seen]
+        if not added:
+            return UNCHANGED
+        return [a.model_dump() for a in (*answers, *added)]
+
+    return Merge(compute)
+
+
+def replace_answers(updated: list[ApplicationAnswer], *, was: dict[str, str]) -> Merge:
+    """Replace answers by id, each only while it is unchanged since it was read (its
+    `updated_at` still equals `was[id]`), so an answer edited meanwhile survives."""
+    by_id = {a.id: a for a in updated}
+
+    def compute(current: JobWorkspace):
+        changed = False
+        answers = []
+        for answer in current.application_answers:
+            replacement = by_id.get(answer.id)
+            if replacement is not None and was.get(answer.id) == answer.updated_at:
+                answers.append(replacement)
+                changed = True
+            else:
+                answers.append(answer)
+        return [a.model_dump() for a in answers] if changed else UNCHANGED
+
+    return Merge(compute)
+
+
+def last_writer(job: JobWorkspace, field: str) -> str:
+    """The reason of the newest revision that changed `field` ("" when none did). A
+    pipeline step writes "Pipeline run <id> step <name>", so this says whether a value
+    is still the one a run wrote or was edited since."""
+    for revision in reversed(job.revisions):
+        if field in revision.changed_fields:
+            return revision.reason
+    return ""
+
+
+def _resolve(current: JobWorkspace, fields: dict) -> dict:
+    resolved = {}
+    for key, value in fields.items():
+        if isinstance(value, Merge):
+            value = value.compute(current)
+            if value is UNCHANGED:
+                continue
+        resolved[key] = value
+    return resolved
+
+
+def patch_job(
+    job_id: str,
+    fields: dict,
+    *,
+    reason: str = "Dossier patched",
+    activity_kind: str = "updated",
+    session: str = "",
+    guard: Callable[[], ContextManager] | None = None,
+) -> JobWorkspace | None:
+    """Change only the named fields. A full PUT saves a left out field as blank, which
+    is how agents have wiped cover letters; a patch cannot. Unknown names raise. A
+    `Merge` value is computed from the dossier inside the write transaction.
+
+    `guard`, when given, is entered inside the write transaction before the read and
+    held until the write, so a check it makes (the pipeline's lease) and the write are
+    one atomic step; whatever it raises aborts the patch."""
+    unknown = sorted(set(fields) - set(JobWorkspaceInput.model_fields))
+    if unknown:
+        raise ValueError(f"unknown dossier fields: {', '.join(unknown)}")
+    with _transaction(), (guard() if guard is not None else nullcontext()):
+        current = get_job(job_id)
+        if current is None:
+            return None
+        fields = _with_fit_synced(current, _resolve(current, fields))
+        if not fields:
+            return current
+        merged = JobWorkspaceInput.model_validate(
+            {**_input_from_job(current).model_dump(), **fields}
+        )
+        return update_job(
+            job_id, merged, reason=reason, activity_kind=activity_kind, session=session
+        )
+
 def apply_decision(
     job_id: str,
     decision: str,
@@ -531,6 +667,28 @@ def add_activity(job_id: str, data: JobActivityInput) -> JobWorkspace | None:
             _put(tx, updated)
             return updated
         return None
+
+
+def add_activity_unless(
+    job_id: str,
+    data: JobActivityInput,
+    refuse: Callable[[JobWorkspace], str],
+) -> tuple[JobWorkspace | None, str]:
+    """Add an activity only when ``refuse`` returns "" for the dossier as it is inside the
+    write transaction; otherwise write nothing and return its reason. Check and write
+    are one transaction, so two pipeline runs cannot both claim the same dossier."""
+    with _transaction() as tx:
+        current = _parse(tx.get(job_id))
+        if current is None:
+            return None, ""
+        reason = refuse(current)
+        if reason:
+            return current, reason
+        updated = current.model_copy(
+            update={"activities": [*current.activities, _activity(data)], "updated_at": _now()}
+        )
+        _put(tx, updated)
+        return updated, ""
 
 
 def restore_revision(

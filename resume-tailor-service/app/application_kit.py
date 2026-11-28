@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from app import traceability
 from app.bank import ResumeBank
-from app.claude_cli import schema_completer
+from app import llm
 from app.errors import JobGenerationError
 from app.house_style import strip_dashes, unhyphenate, voice_errors
 from app.models import (
@@ -446,19 +446,23 @@ def generate_kit(
     job: JobWorkspace,
     bank: ResumeBank,
     *,
-    complete: Callable[[str], str] = schema_completer(_kit_schema()),
+    complete: Callable[[str], str] = llm.completer("reason", _kit_schema(), step="kit"),
     # Validation failures are one-off word choices, not systematic: the
     # correction loop feeds the exact errors back and the next draft almost
     # always clears them. Two attempts left honest kits failing on a single
     # stray token; a third costs ~90s only in the rare case it is needed.
     max_retries: int = 2,
+    # Errors from a check made outside this function (the pipeline's shared rules),
+    # fed into the first prompt as a repair. None keeps the plain first draft.
+    previous_errors: list[str] | None = None,
 ) -> GeneratedApplicationKit:
     if len(job.jd_text.strip()) < 80:
         raise JobGenerationError(
             "save a complete job description (at least 80 characters) first"
         )
     sources = build_source_index(bank)
-    previous_errors: list[str] | None = None
+    previous_errors = list(previous_errors) if previous_errors else None
+    complete = llm.fresh(complete)
     attempts = max_retries + 1
     for _ in range(attempts):
         raw_text = complete(_kit_prompt(job, sources, previous_errors))
@@ -595,8 +599,9 @@ def generate_answer(
     question: str,
     constraints: str = "",
     *,
-    complete: Callable[[str], str] = schema_completer(_answer_schema()),
+    complete: Callable[[str], str] = llm.completer("reason", _answer_schema(), step="answers"),
     max_retries: int = 1,
+    previous_errors: list[str] | None = None,
 ) -> GeneratedAnswer:
     clarification = _judgment_clarification(question)
     if clarification is not None:
@@ -606,7 +611,8 @@ def generate_answer(
         )
 
     sources = build_source_index(bank)
-    previous_errors: list[str] | None = None
+    previous_errors = list(previous_errors) if previous_errors else None
+    complete = llm.fresh(complete)
     attempts = max_retries + 1
     for _ in range(attempts):
         raw_text = complete(

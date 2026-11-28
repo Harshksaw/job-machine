@@ -24,10 +24,8 @@ from app import (
     job_store,
     people_store,
     research_store,
-    sheets,
     telemetry,
 )
-from app.errors import SheetsError
 from app.search import _require_dashboard
 
 router = APIRouter()
@@ -217,13 +215,6 @@ def _check_database() -> tuple[str, str]:
     return "ok", f"Postgres answered, {count} dossiers"
 
 
-def _check_sheet() -> tuple[str, str]:
-    try:
-        return "ok", f"Sheet answered with {len(sheets.fetch_applications())} rows"
-    except SheetsError as error:
-        return "fail", str(error)
-
-
 def _check_fantastic() -> tuple[str, str]:
     usage = fantastic.usage_summary()
     if not usage.get("configured"):
@@ -288,7 +279,6 @@ CHECKS: dict[str, tuple[str, str, Callable[[], tuple[str, str]]]] = {
     "codex": ("Codex CLI", "Fallback agent. Checks the login.",
               lambda: _cli_check(["codex", "login", "status"], logged_out="not logged in")),
     "pdflatex": ("pdflatex", "Compiles tailored resumes.", lambda: _cli_check(["pdflatex", "--version"])),
-    "sheet": ("Google Sheet log", "Reads the application log through the Apps Script.", _check_sheet),
     "fantastic": ("Fantastic Jobs", "Search presets. Reads the saved trial budget.", _check_fantastic),
     "ai-meter": ("AI usage meter", "logs/ai-usage.json, which routes work between tools.", _check_ai_meter),
     "mail-sync": ("Mail sync", "When email outcomes were last written to dossiers.", _check_mail_sync),

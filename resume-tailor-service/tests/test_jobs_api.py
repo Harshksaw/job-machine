@@ -11,7 +11,6 @@ from app import (
     jobs,
     people_store,
     session_store,
-    sheets,
 )
 from app.models import (
     Application,
@@ -184,48 +183,12 @@ def test_sensitive_answer_is_saved_as_needing_input(monkeypatch, tmp_path):
     assert answer["clarification"]
 
 
-def test_sheet_import_upserts_one_dossier_with_two_events(monkeypatch, tmp_path):
-    client = _client(monkeypatch, tmp_path)
-    monkeypatch.setattr(
-        sheets,
-        "fetch_applications",
-        lambda: [
-            Application(
-                company="Acme",
-                role="SWE",
-                status="applied",
-                job_url="https://example.com/1",
-                timestamp="2026-07-23T10:00:00Z",
-            ),
-            Application(
-                company="Acme",
-                role="SWE",
-                status="interview",
-                job_url="https://example.com/1",
-                timestamp="2026-07-24T10:00:00Z",
-            ),
-        ],
-    )
-    response = client.post("/api/jobs/import-sheet")
-    assert response.status_code == 200
-    assert response.json()["created_jobs"] == 1
-    assert len(response.json()["job_ids"]) == 1
-    detail = client.get(f"/api/jobs/{response.json()['job_ids'][0]}").json()
-    assert detail["status"] == "interview"
-    assert len([event for event in detail["activities"] if event["kind"] == "sheet"]) == 2
-
-    repeated = client.post("/api/jobs/import-sheet")
-    assert repeated.status_code == 200
-    assert repeated.json()["created_jobs"] == 0
-    assert repeated.json()["updated_jobs"] == 0
-
-
 def test_invalid_job_id_is_rejected(monkeypatch, tmp_path):
     client = _client(monkeypatch, tmp_path)
     assert client.get("/api/jobs/%2e%2e").status_code in (400, 404)
 
 
-def test_sheet_import_backfills_jd_from_tailored_metadata(monkeypatch, tmp_path):
+def test_from_application_backfills_jd_from_tailored_metadata(monkeypatch, tmp_path):
     client = _client(monkeypatch, tmp_path)
     output = tmp_path / "output" / "acme-swe-resume"
     output.mkdir(parents=True)
@@ -255,13 +218,16 @@ def test_sheet_import_backfills_jd_from_tailored_metadata(monkeypatch, tmp_path)
         json.dumps(meta.model_dump()),
         encoding="utf-8",
     )
-    monkeypatch.setattr(
-        sheets,
-        "fetch_applications",
-        lambda: [Application(company="Acme", role="SWE", status="applied")],
-    )
-    imported = client.post("/api/jobs/import-sheet").json()
-    detail = client.get(f"/api/jobs/{imported['job_ids'][0]}").json()
+    imported = client.post(
+        "/api/jobs/from-application",
+        json=Application(
+            company="Acme",
+            role="SWE",
+            status="applied",
+            tailored_resume_id="acme-swe-resume",
+        ).model_dump(),
+    ).json()
+    detail = client.get(f"/api/jobs/{imported['id']}").json()
     assert detail["tailored_resume_id"] == "acme-swe-resume"
     assert detail["jd_text"].startswith("Complete job description")
 
@@ -588,3 +554,63 @@ def test_person_creation_reports_unreadable_store_during_rollback(
     assert [person.name for person in people_store.load_people()] == [
         "Alex Recruiter"
     ]
+
+
+def test_patch_job_changes_only_sent_fields(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    job = _create(client)
+
+    response = client.patch(
+        f"/api/jobs/{job['id']}?session=pipeline%20r1",
+        json={"company_context": "They build search."},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["company_context"] == "They build search."
+    assert body["jd_text"] == job["jd_text"]
+    assert body["activities"][-1]["session"] == "pipeline r1"
+
+
+def test_patch_job_rejects_bad_bodies(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    job = _create(client)
+
+    assert client.patch(f"/api/jobs/{job['id']}", json={"nope": 1}).status_code == 422
+    assert client.patch(f"/api/jobs/{job['id']}", json={"status": "bogus"}).status_code == 422
+    assert client.patch(f"/api/jobs/{job['id']}", json={}).status_code == 422
+    assert client.patch(f"/api/jobs/{'0' * 32}", json={"notes": "x"}).status_code == 404
+
+
+def test_put_without_pipeline_fields_keeps_them(monkeypatch, tmp_path):
+    """The dashboard bundle builds its PUT body from a fixed field list that predates
+    form_fields and review, so a save from it must not wipe what the pipeline wrote."""
+    client = _client(monkeypatch, tmp_path)
+    job = _create(client)
+    patched = client.patch(f"/api/jobs/{job['id']}", json={
+        "form_fields": [{"label": "Why us?", "kind": "textarea", "required": True}],
+        "review": {"pass": True, "issues": []},
+    })
+    assert patched.status_code == 200
+    payload = {key: job[key] for key in JobWorkspaceInput.model_fields}
+    payload.pop("form_fields")
+    payload.pop("review")
+    payload["notes"] = "edited on the dashboard"
+    saved = client.put(f"/api/jobs/{job['id']}", json=payload).json()
+    assert saved["notes"] == "edited on the dashboard"
+    assert saved["form_fields"][0]["label"] == "Why us?"
+    assert saved["review"]["passed"] is True
+    # Sent explicitly, they still replace.
+    payload["form_fields"] = []
+    assert client.put(f"/api/jobs/{job['id']}", json=payload).json()["form_fields"] == []
+
+
+def test_patch_fit_score_alone_takes_effect_on_a_dossier_with_an_analysis(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    job = _create(client)
+    job_store.patch_job(job["id"], {"fit_analysis": {"score": 8, "recommendation": "apply", "verdict": "ok"}})
+
+    response = client.patch(f"/api/jobs/{job['id']}", json={"fit_score": 3})
+
+    assert response.status_code == 200
+    assert response.json()["fit_score"] == 3 and response.json()["fit_analysis"]["score"] == 3
