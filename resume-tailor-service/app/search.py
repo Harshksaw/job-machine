@@ -99,13 +99,14 @@ class WorkflowRequest(BaseModel):
     job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     goal: Literal["research", "prepare"] = "research"
     retry: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    exclude: list[str] = Field(default_factory=list, max_length=10)
 
 
 @router.post("/api/workflows")
 def start_workflow(data: WorkflowRequest, x_job_machine: str | None = Header(default=None)) -> dict:
     _require_dashboard(x_job_machine)
     try:
-        return workflows.start(data.job_id, data.goal, data.retry)
+        return workflows.start(data.job_id, data.goal, data.retry, data.exclude)
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
 

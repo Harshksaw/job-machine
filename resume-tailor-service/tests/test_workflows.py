@@ -64,3 +64,21 @@ def test_no_completion_without_report(tmp_path, monkeypatch):
     result = json.loads((tmp_path / (run["id"] + ".json")).read_text())
     assert result["status"] == "blocked"
     assert "without a completion report" in result["detail"]
+
+
+def test_exclude_prefills_unavailable_and_rejects_unknown_workers(tmp_path, monkeypatch):
+    monkeypatch.setattr(wf, "ROOT", tmp_path / "runs")
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    monkeypatch.setattr(wf.subprocess, "Popen", lambda *args, **kwargs: None)
+    job = job_store.add_job(JobWorkspaceInput(company="Example", role="Engineer", fit_score=8))
+    client = TestClient(app)
+    headers = {"X-Job-Machine": "dashboard"}
+    row = client.post("/api/workflows", headers=headers,
+                      json={"job_id": job.id, "goal": "research", "exclude": ["cursor", "gemini", "cursor"]}).json()
+    assert row["unavailable"] == ["cursor", "gemini"]
+    assert "excluding cursor, gemini" in row["events"][-1]["detail"]
+    other = job_store.add_job(JobWorkspaceInput(company="Other", role="Engineer", fit_score=8))
+    bad = client.post("/api/workflows", headers=headers,
+                      json={"job_id": other.id, "goal": "research", "exclude": ["nonsense"]})
+    assert bad.status_code == 409
+    assert "nonsense" in bad.json()["detail"]

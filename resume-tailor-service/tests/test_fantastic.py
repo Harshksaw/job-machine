@@ -104,7 +104,7 @@ def test_opencode_runs_the_free_model_unless_the_tier_is_flipped(monkeypatch, tm
     started = _fake_start(monkeypatch, tmp_path)
     monkeypatch.delenv("OPENCODE_TIER", raising=False)
     agent_runs.start("opencode", "score-new")
-    assert started["cmd"][started["cmd"].index("-m") + 1] == "opencode/big-pickle"
+    assert started["cmd"][started["cmd"].index("-m") + 1] in agent_runs.OPENCODE_FREE_MODELS
     monkeypatch.setenv("OPENCODE_TIER", "go")
     agent_runs.start("opencode", "score-new")
     assert started["cmd"][started["cmd"].index("-m") + 1].startswith("opencode-go/")

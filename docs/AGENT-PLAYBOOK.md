@@ -808,6 +808,11 @@ are traced; Claude Code, Cursor and Codex agent sessions are not.
 - OpenCode headless needs `opencode run --auto`. Without it a refused permission (for example reading
   a screenshot in a temp folder) ends the run part way with exit code 0. The free `opencode/big-pickle`
   model does real API work but mislabeled one big company as Tier A, so spot check its tiers.
+- OpenCode workflow tiers (2026-11-28): `OPENCODE_TIER=go` with a bad key fails in seconds with
+  `Invalid credential` and every workflow falls through to Cursor and Codex. `free` now rotates across
+  `big-pickle`, `deepseek-v4.1-flash-free`, `flint-40b-free`, `mimo-v2.6-flash-free` and `beam-free`
+  (all answered a smoke test; `tidepool-alpha-free` timed out). Smoke test with
+  `opencode run --auto -m opencode/<model> "reply ok"` before adding one to `OPENCODE_FREE_MODELS`.
 - Gemini CLI on the AI Studio key: set `GEMINI_CLI_HOME=~/.job-machine-gemini`. Only
   `gemini-3.5-flash-lite` answered on 2026-11-25.
 - Parallel Claude apply agents work in Ego Lite when each owns different dossiers, claims them, and

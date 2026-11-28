@@ -14,7 +14,7 @@ from pathlib import Path
 import httpx
 from app.models import JobWorkspace
 
-from app import agent_runs, job_store
+from app import agent_health, agent_runs, job_store
 
 SERVICE = Path(__file__).resolve().parents[1]
 ROOT = SERVICE / "data" / "workflows"
@@ -60,7 +60,11 @@ def recent():
     return [read(path) for path in files]
 
 
-def start(job_id, goal, retry=None):
+def start(job_id, goal, retry=None, exclude=None):
+    exclude = list(dict.fromkeys(exclude or []))
+    unknown = [tool for tool in exclude if tool not in agent_health.TOOLS]
+    if unknown:
+        raise ValueError(f"Unknown worker to exclude: {', '.join(unknown)}. Choose from {', '.join(agent_health.TOOLS)}")
     ROOT.mkdir(parents=True, exist_ok=True)
     with lock(ROOT / "enqueue.lock", wait=True):
         existing = recent()
@@ -80,8 +84,8 @@ def start(job_id, goal, retry=None):
             run = dict(id=uuid.uuid4().hex, job_id=job_id, company=job.company, role=job.role,
                        goal=goal, stage=STAGES[goal][0], tool="", events=[])
         with lock(ROOT / (run["id"] + ".lock")) as owner:
-            run["unavailable"] = []
-            save(run, "queued", "Waiting for a worker slot")
+            run["unavailable"] = exclude
+            save(run, "queued", "Waiting for a worker slot" + (f" (excluding {', '.join(exclude)})" if exclude else ""))
             try:
                 subprocess.Popen([sys.executable, "-m", "app.workflows", run["id"]], cwd=SERVICE,
                                  pass_fds=(owner.fileno(),), start_new_session=True,

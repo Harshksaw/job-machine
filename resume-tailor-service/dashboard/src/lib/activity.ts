@@ -74,3 +74,91 @@ export function ago(iso: string | null | undefined, now: number): string {
   if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
   return `${Math.floor(seconds / 86400)}d ago`;
 }
+
+// Thresholds for "this is taking too long". One place, so the dashboard and tests agree.
+export const RUN_LONG_MIN = 25;
+export const RUN_QUIET_MIN = 10;
+export const QUEUE_LONG_MIN = 30;
+export const APPLYING_STALE_HOURS = 24;
+
+export interface AttentionRun extends ActivityWorkflow {
+  job_id: string;
+  company: string;
+  role: string;
+  stage: string;
+  detail: string;
+  quiet_minutes?: number;
+  events: { at: string }[];
+}
+
+export interface AttentionJob {
+  id: string;
+  company: string;
+  role: string;
+  status: string;
+  updated_at: string;
+}
+
+export interface AttentionItem {
+  key: string;
+  kind: "blocked" | "stuck" | "quiet" | "queued-long" | "stale-application";
+  severity: "high" | "medium";
+  job_id: string;
+  title: string;
+  reason: string;
+  /** Present for workflow items, so the UI can offer Retry. */
+  workflowId?: string;
+  retryable?: boolean;
+  /** Minutes the item has been waiting, used to sort the worst first. */
+  minutes: number;
+}
+
+const minutesSince = (iso: string | undefined, now: number) => {
+  const then = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(then) ? 0 : Math.max(0, Math.round((now - then) / 60_000));
+};
+
+const span = (minutes: number) => (minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`);
+
+/** Workflows that need a person: blocked, running too long, gone quiet, or waiting too long in the queue. */
+export function runAttention(runs: AttentionRun[], now: number): AttentionItem[] {
+  const items: AttentionItem[] = [];
+  for (const run of runs) {
+    const title = `${run.company} · ${run.role}`;
+    const base = { key: run.id, job_id: run.job_id, title, workflowId: run.id };
+    if (run.status === "blocked") {
+      items.push({ ...base, kind: "blocked", severity: "high", retryable: true, minutes: minutesSince(run.updated, now),
+        reason: run.detail || "Blocked, no reason recorded" });
+    } else if (run.status === "queued") {
+      const waited = minutesSince(run.events[run.events.length - 1]?.at ?? run.updated, now);
+      if (waited >= QUEUE_LONG_MIN) {
+        items.push({ ...base, kind: "queued-long", severity: "medium", minutes: waited,
+          reason: `Waiting ${span(waited)} for a worker slot` });
+      }
+    } else if (run.status !== "completed") {
+      const elapsed = minutesSince(run.events[0]?.at, now);
+      const quiet = run.quiet_minutes ?? 0;
+      if (elapsed >= RUN_LONG_MIN) {
+        items.push({ ...base, kind: "stuck", severity: "high", minutes: elapsed,
+          reason: `Running ${span(elapsed)} in ${run.stage}${run.tool ? ` on ${run.tool}` : ""}` });
+      } else if (quiet >= RUN_QUIET_MIN) {
+        items.push({ ...base, kind: "quiet", severity: "medium", minutes: quiet,
+          reason: `No log output for ${span(quiet)} in ${run.stage}` });
+      }
+    }
+  }
+  return items.sort((a, b) => (a.severity === b.severity ? b.minutes - a.minutes : a.severity === "high" ? -1 : 1));
+}
+
+/** Dossiers sitting in `applying` for a day or more, oldest first. */
+export function staleApplications(jobs: AttentionJob[], now: number, hours = APPLYING_STALE_HOURS): AttentionItem[] {
+  return jobs
+    .filter((job) => job.status === "applying" && minutesSince(job.updated_at, now) >= hours * 60)
+    .map((job): AttentionItem => {
+      const minutes = minutesSince(job.updated_at, now);
+      return { key: job.id, kind: "stale-application", severity: "medium", job_id: job.id, minutes,
+        title: `${job.company} · ${job.role}`,
+        reason: `In applying for ${minutes >= 2880 ? `${Math.floor(minutes / 1440)} days` : span(minutes)} with no update` };
+    })
+    .sort((a, b) => b.minutes - a.minutes);
+}

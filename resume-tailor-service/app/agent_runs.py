@@ -7,6 +7,7 @@ detached subprocess in the repo root with its output in logs/agents/.
 from __future__ import annotations
 
 import os
+import random
 import re
 import shutil
 import signal
@@ -197,14 +198,18 @@ def _watchdog(proc: subprocess.Popen, log_path: Path) -> None:
 # model: "free" (default) or "go" (the paid OpenCode Go plan). Only Harsh flips it to "go".
 # (OpenCode was dropped on 2026-11-09 when its free models failed; big-pickle finished three
 # real research runs on 2026-11-22.)
-OPENCODE_MODELS = {"free": "opencode/big-pickle", "go": "opencode-go/deepseek-v4-pro"}
+# The free tier rotates across models that answered a smoke test on 2026-11-28, so one rate
+# limited or flaky free model does not stall every run. tidepool-alpha-free timed out; skipped.
+OPENCODE_FREE_MODELS = ["opencode/big-pickle", "opencode/deepseek-v4.1-flash-free", "opencode/flint-40b-free",
+                        "opencode/mimo-v2.6-flash-free", "opencode/beam-free"]
+OPENCODE_MODELS = {"free": OPENCODE_FREE_MODELS, "go": ["opencode-go/deepseek-v4-pro"]}
 
 
 def _opencode_model() -> str:
     tier = os.environ.get("OPENCODE_TIER", "free").strip().lower() or "free"
     if tier not in OPENCODE_MODELS:
         raise ValueError(f"OPENCODE_TIER must be one of: {', '.join(OPENCODE_MODELS)}")
-    return OPENCODE_MODELS[tier]
+    return random.choice(OPENCODE_MODELS[tier])
 
 
 TOOLS: dict[str, list[str]] = {

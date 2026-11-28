@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity as ActivityIcon, Bot, Gauge, ListChecks, RefreshCw, ScrollText } from "lucide-react";
 import {
   getSystemStats,
+  listJobs,
   listPipelineAdapters,
   listSessionEvents,
   listWorkflows,
@@ -10,8 +11,10 @@ import {
   type SystemStats,
   type Workflow,
 } from "../api";
+import type { JobSummary } from "../types";
 import { ago, groupWorkflows, runningByTool, usageBar, type UsageBar } from "../lib/activity";
 import LiveBoard from "./LiveBoard";
+import NeedsAction from "./NeedsAction";
 
 const POLL_MS = 5_000;
 const AUTO_KEY = "jm-activity-auto";
@@ -95,6 +98,7 @@ export default function Activity({
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [jobs, setJobs] = useState<JobSummary[]>([]);
   const [adapterNames, setAdapterNames] = useState<string[]>([]);
   const [events, setEvents] = useState<SessionEventRow[]>([]);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
@@ -105,11 +109,12 @@ export default function Activity({
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [wf, stats, ev, adapters] = await Promise.allSettled([
+    const [wf, stats, ev, adapters, jobRows] = await Promise.allSettled([
       listWorkflows(),
       getSystemStats(),
       listSessionEvents(30),
       listPipelineAdapters(),
+      listJobs(),
     ]);
     if (wf.status === "fulfilled") setWorkflows(wf.value);
     if (stats.status === "fulfilled") {
@@ -117,6 +122,7 @@ export default function Activity({
       setProviders(stats.value.ai_usage?.providers ?? []);
     }
     if (ev.status === "fulfilled") setEvents(ev.value);
+    if (jobRows.status === "fulfilled") setJobs(jobRows.value);
     if (adapters.status === "fulfilled") setAdapterNames(adapters.value.map((a) => a.name));
     setFailed([wf, stats, ev].some((result) => result.status === "rejected"));
     if ([wf, stats, ev].some((result) => result.status === "fulfilled")) setUpdatedAt(new Date().toISOString());
@@ -224,6 +230,17 @@ export default function Activity({
           </button>
         </div>
       </div>
+
+      <NeedsAction
+        runs={workflows}
+        jobs={jobs}
+        now={now}
+        onOpenDossier={onOpenDossier}
+        onRetry={(workflowId, jobId) => {
+          const row = workflows.find((item) => item.id === workflowId && item.job_id === jobId);
+          if (row) void retry(row);
+        }}
+      />
 
       <LiveBoard adapters={adapterNames} onOpenRun={() => onOpenPipeline?.()} />
 

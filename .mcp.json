@@ -1,5 +1,9 @@
 {
   "mcpServers": {
+    "job-machine": {
+      "command": "bash",
+      "args": ["-c", "cd resume-tailor-service && exec .venv/bin/python -m app.mcp_server"]
+    },
     "playwright": {
       "command": "npx",
       "args": [
