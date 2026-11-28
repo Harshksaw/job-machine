@@ -179,8 +179,9 @@ def test_html_escapes_the_body_and_keeps_paragraphs():
 def test_callout_bold_and_ps_render_and_the_plain_text_is_clean(sandbox):
     body = "Hi,\n\nThis is **the point**.\n\n> Which one is it?\n\nP.S. No tracking pixel."
     page = send.render_html(body, LINKS[:1])
-    assert "<strong" in page and "border-left:4px" in page and "font-size:13px" in page
-    assert page.index("background:#2563eb") < page.index("GitHub")  # first button is filled
+    assert "<strong" in page and "border-left:3px" in page and "font-size:13px" in page
+    assert page.index("background:#1d4ed8") < page.index("GitHub")  # first button carries the accent
+    assert "gradient" not in page and "box-shadow" not in page
     message, _ = send.build(**ARGS | {"body": body}, links=LINKS)
     plain = next(p for p in message.walk() if p.get_content_type() == "text/plain").get_content()
     assert "**" not in plain and "> " not in plain and "Which one is it?" in plain
@@ -194,3 +195,14 @@ def test_links_change_the_confirm_token_and_are_validated():
                 [{"label": str(i), "url": "https://a.com"} for i in range(5)]):
         with pytest.raises(send.SendRefused):
             send.preview(**ARGS, links=bad)
+
+
+def test_figure_lines_become_one_row_and_read_cleanly_as_plain_text():
+    body = "Hi,\n\n30s to 1.5s | video seek time\n12K+ users | search platform\n1,500+ | staff use it daily\n\nThanks"
+    page = send.render_html(body, [])
+    assert page.count("font-size:24px") == 3 and "video seek time" in page
+    assert "30s to 1.5s | video" not in page
+    message, _ = send.build(**ARGS | {"body": body})
+    plain = next(p for p in message.walk() if p.get_content_type() == "text/plain").get_content()
+    assert "30s to 1.5s: video seek time" in plain and "|" not in plain
+    assert send.render_html("one | line only", []).count("font-size:24px") == 0

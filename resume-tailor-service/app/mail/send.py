@@ -102,55 +102,76 @@ def _links(links: list[dict] | None) -> list[dict]:
 
 
 _FONT = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"
-_ACCENT = "#2563eb"
-_BUTTON = ("display:inline-block;margin:4px 8px 4px 0;padding:9px 16px;border-radius:6px;"
+_INK, _MUTED, _HAIRLINE, _SURFACE, _ACCENT = "#1c1917", "#78716c", "#e7e5e4", "#fafaf9", "#1d4ed8"
+_BUTTON = ("display:inline-block;margin:4px 8px 4px 0;padding:9px 16px;border-radius:8px;"
            "text-decoration:none;font-weight:600;font-size:14px;")
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
+_STAT_LINE = re.compile(r"^([^|\n]{1,16}?) \| (.+)$")
 
 
 def _inline(text: str) -> str:
     """Escape, then turn **bold** into a strong tag and keep single line breaks."""
     safe = html_lib.escape(text)
-    return _BOLD.sub(r'<strong style="color:#111827">\1</strong>', safe).replace("\n", "<br>")
+    return _BOLD.sub(rf'<strong style="color:{_INK}">\1</strong>', safe).replace("\n", "<br>")
+
+
+def _stats(block: str) -> list[tuple[str, str]] | None:
+    """`figure | what it is` lines, two to four of them, make the one highlighted row."""
+    lines = block.split("\n")
+    found = [_STAT_LINE.match(line.strip()) for line in lines]
+    if 2 <= len(lines) <= 4 and all(found):
+        return [(m.group(1), m.group(2)) for m in found]
+    return None
 
 
 def _plain(text: str) -> str:
-    """The same body as plain text: no bold markers, no callout arrows."""
-    return _BOLD.sub(r"\1", re.sub(r"(?m)^> ?", "", text))
+    """The same body as plain text: no bold markers, no callout arrows, stats as lines."""
+    text = _BOLD.sub(r"\1", re.sub(r"(?m)^> ?", "", text))
+    return re.sub(r"(?m)^([^|\n]{1,16}?) \| (.+)$", r"\1: \2", text)
 
 
 def render_html(body: str, links: list[dict]) -> str:
-    """The body as light HTML on a white card with one accent color.
+    """The body as light HTML on a quiet card: warm neutrals, one accent on the first
+    button, no gradients, glows or images, inline styles only, and an explicit white
+    card so dark mode clients stay readable.
 
-    Markup in the body, all optional: `**bold**`, a paragraph starting with `> ` is
-    highlighted (use it for the one question you want answered), and a paragraph
-    starting with `P.S.` is set small and muted. No images, scripts or tracking pixel,
-    inline styles only, and an explicit white card so dark mode clients stay readable."""
+    Markup in the body, all optional: `**bold**`; a paragraph starting with `> ` is a
+    quiet pull quote; two to four lines of `figure | what it is` become a row of
+    figures, the one bright thing in the email; a paragraph starting with `P.S.` is
+    set small and muted."""
     blocks = []
     for block in re.split(r"\n\s*\n", body):
         block = block.strip()
         if not block:
             continue
-        if block.startswith(">"):
+        stats = _stats(block)
+        if stats:
+            cells = "".join(
+                f'<div style="display:inline-block;vertical-align:top;min-width:150px;margin:0 20px 12px 0">'
+                f'<div style="font-size:24px;line-height:1.2;font-weight:600;color:{_INK}">{html_lib.escape(n)}</div>'
+                f'<div style="font-size:13px;line-height:1.4;color:{_MUTED};margin-top:2px">{html_lib.escape(label)}</div></div>'
+                for n, label in stats)
+            blocks.append(f'<div style="margin:4px 0 16px;padding:16px 18px 4px;background:{_SURFACE};'
+                          f'border:1px solid {_HAIRLINE};border-radius:12px">{cells}</div>')
+        elif block.startswith(">"):
             text = _inline(re.sub(r"(?m)^> ?", "", block))
-            blocks.append(f'<p style="margin:0 0 16px;padding:12px 16px;background:#eff6ff;'
-                          f'border-left:4px solid {_ACCENT};border-radius:0 8px 8px 0;color:#1e3a8a;'
-                          f'font-weight:600">{text}</p>')
+            blocks.append(f'<p style="margin:0 0 16px;padding:2px 0 2px 14px;border-left:3px solid {_HAIRLINE};'
+                          f'color:{_INK};font-weight:500">{text}</p>')
         elif block.startswith("P.S."):
-            blocks.append(f'<p style="margin:20px 0 0;padding-top:14px;border-top:1px solid #e5e7eb;'
-                          f'font-size:13px;color:#6b7280">{_inline(block)}</p>')
+            blocks.append(f'<p style="margin:20px 0 0;padding-top:14px;border-top:1px solid {_HAIRLINE};'
+                          f'font-size:13px;color:{_MUTED}">{_inline(block)}</p>')
         else:
             blocks.append(f'<p style="margin:0 0 16px">{_inline(block)}</p>')
     buttons = "".join(
         f'<a href="{html_lib.escape(link["url"], quote=True)}" style="{_BUTTON}'
         + (f'background:{_ACCENT};color:#ffffff;border:1px solid {_ACCENT}"' if i == 0
-           else f'background:#ffffff;color:{_ACCENT};border:1px solid #bfdbfe"')
+           else f'background:#ffffff;color:{_INK};border:1px solid {_HAIRLINE}"')
         + f'>{html_lib.escape(link["label"])}</a>'
         for i, link in enumerate(links))
     row = f'<div style="margin:4px 0 0">{buttons}</div>' if buttons else ""
-    return (f'<div style="background:#ffffff;border:1px solid #e5e7eb;border-top:4px solid {_ACCENT};'
-            f'border-radius:10px;padding:22px 26px;max-width:560px;font-family:{_FONT};font-size:15px;'
-            f'line-height:1.65;color:#1f2937">{"".join(blocks)}{row}</div>')
+    return (f'<div style="background:#ffffff;border:1px solid {_HAIRLINE};border-radius:12px;'
+            f'padding:24px 28px;max-width:560px;font-family:{_FONT};font-size:15px;line-height:1.65;'
+            f'color:{_INK}">{"".join(blocks)}{row}</div>')
 
 
 def _attachment(path: str) -> tuple[Path, bytes]:
