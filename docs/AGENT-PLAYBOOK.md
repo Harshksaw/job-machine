@@ -858,3 +858,7 @@ showed 104 `ready` dossiers while the API showed 11, and 675 dossiers had a diff
 status. Picking roles, emails or assignments from the file sent three emails to roles
 already marked skipped. Always read status, `next_action` and the `decision` activities
 from the API before acting on a dossier.
+
+Reads and writes both go through the live API, never the file: `GET /api/jobs`,
+`GET /api/jobs/{id}` to fetch, `PATCH /api/jobs/{id}` and the activity routes to update
+(harsh's standing rule, 2026-11-28). Reading the file or editing it directly is a bug.
