@@ -161,7 +161,7 @@ export default function App() {
     { group: "people", target: "people", label: "People", icon: Users, count: counts.people },
     { group: "search", target: "search", label: "Discover", icon: SearchIcon, count: 0 },
     { group: "automation", target: "pipeline", label: "Automation", icon: Workflow, count: 0 },
-    { group: "activity", target: "activity", label: "Live", icon: Radio, count: 0 },
+    { group: "activity", target: "activity", label: "Activity", icon: Radio, count: 0 },
   ];
 
   return (
