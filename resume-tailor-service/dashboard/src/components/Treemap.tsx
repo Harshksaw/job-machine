@@ -10,14 +10,14 @@ const REVIEW = new Set(["retained", "eligible"]);
 const BAD = new Set(["ineligible", "dismissed", "run_failed", "rejected", "closed"]);
 
 function tileTone(node: FunnelNode | null): string {
-  if (!node) return "border-zinc-700 bg-zinc-800/60 text-zinc-400";
+  if (!node) return "border-zinc-700 bg-zinc-900 text-zinc-400";
   const key = node.kind === "job" ? (node.job?.status ?? "") : node.kind === "stage" ? node.key : "";
-  if (GOOD.has(key)) return "border-teal-700 bg-teal-900/50 text-teal-100 hover:bg-teal-800/60";
-  if (REVIEW.has(key)) return "border-amber-700 bg-amber-900/40 text-amber-100 hover:bg-amber-800/50";
+  if (GOOD.has(key)) return "border-teal-800 bg-teal-950 text-teal-100 hover:bg-teal-900";
+  if (REVIEW.has(key)) return "border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100";
   if (BAD.has(key) || node.kind === "dropped" || node.kind === "reason") {
-    return "border-rose-800 bg-rose-950/50 text-rose-100 hover:bg-rose-900/50";
+    return "border-rose-300 bg-rose-50 text-rose-950 hover:bg-rose-100";
   }
-  return "border-zinc-600 bg-zinc-800 text-zinc-100 hover:bg-zinc-700";
+  return "border-zinc-700 bg-zinc-900 text-zinc-100 hover:bg-zinc-800";
 }
 
 /** Walk the zoom path (ids are key paths) down to the node whose children are shown. */

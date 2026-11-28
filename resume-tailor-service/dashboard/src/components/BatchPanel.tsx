@@ -123,7 +123,7 @@ export default function BatchPanel({
         </button>
       </div>
       {error && (
-        <p role="alert" className="mt-2 text-xs text-rose-300">
+        <p role="alert" className="mt-2 text-xs text-rose-700">
           {error}
         </p>
       )}

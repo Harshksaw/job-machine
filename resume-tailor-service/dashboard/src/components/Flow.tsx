@@ -23,7 +23,7 @@ function when(iso: string): string {
 function kindTone(node: FunnelNode): string {
   if (node.kind === "source") return "font-medium text-zinc-50";
   if (node.kind === "tier") return "text-zinc-100";
-  if (node.kind === "dropped" || node.kind === "reason") return "text-rose-200";
+  if (node.kind === "dropped" || node.kind === "reason") return "text-rose-800";
   if (node.kind === "job") return "text-zinc-300";
   return "text-zinc-200";
 }
@@ -134,7 +134,7 @@ export default function Flow({
         </p>
       </section>
 
-      {error && <p className="rounded-md border border-rose-900 bg-rose-950/40 px-3 py-2 text-sm text-rose-200">{error}</p>}
+      {error && <p className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
 
       <section className="jm-panel p-4" aria-label="How the flow works">
         <h3 className={HEADING}>

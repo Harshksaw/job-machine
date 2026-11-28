@@ -91,7 +91,7 @@ export default function JobOverview({ jobId, draft, onChange, onPeopleChanged, d
             {startingFill ? "Starting..." : "Start filling"}
           </button>
         </div>
-        {dirty && <p className="text-xs text-amber-300">Save your dossier changes before starting.</p>}
+        {dirty && <p className="text-xs text-amber-700">Save your dossier changes before starting.</p>}
         {fillMessage && <p role="status" className="text-xs text-zinc-400">{fillMessage}</p>}
       </section>
       <section className="space-y-3 px-4 py-5 lg:px-6">
@@ -154,8 +154,8 @@ export default function JobOverview({ jobId, draft, onChange, onPeopleChanged, d
                 <span
                   className={`rounded-md border px-2 py-0.5 text-xs font-medium ${
                     analysis.recommendation === "apply"
-                      ? "border-emerald-700/70 bg-emerald-950/50 text-emerald-300"
-                      : "border-amber-700/70 bg-amber-950/40 text-amber-300"
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                      : "border-amber-300 bg-amber-50 text-amber-800"
                   }`}
                 >
                   {analysis.recommendation === "apply" ? "Apply" : "Review"}
@@ -178,7 +178,7 @@ export default function JobOverview({ jobId, draft, onChange, onPeopleChanged, d
               {analysis.keywords.map((keyword) => (
                 <span
                   key={keyword}
-                  className="rounded-md border border-cyan-800/60 bg-cyan-950/30 px-2 py-1 text-xs text-cyan-300"
+                  className="rounded-md border border-cyan-300 bg-cyan-50 px-2 py-1 text-xs text-cyan-700"
                 >
                   {keyword}
                 </span>
@@ -205,10 +205,10 @@ export default function JobOverview({ jobId, draft, onChange, onPeopleChanged, d
                         <span
                           className={`rounded-md border px-1.5 py-0.5 text-xs ${
                             item.strength === "strong"
-                              ? "border-emerald-800 bg-emerald-950/40 text-emerald-300"
+                              ? "border-emerald-300 bg-emerald-50 text-emerald-800"
                               : item.strength === "partial"
-                                ? "border-amber-800 bg-amber-950/40 text-amber-300"
-                                : "border-rose-900 bg-rose-950/30 text-rose-300"
+                                ? "border-amber-300 bg-amber-50 text-amber-700"
+                                : "border-rose-300 bg-rose-50 text-rose-700"
                           }`}
                         >
                           {item.strength}
@@ -233,7 +233,7 @@ export default function JobOverview({ jobId, draft, onChange, onPeopleChanged, d
                 <h4 className="text-xs font-semibold uppercase text-zinc-500">Gaps</h4>
                 <ul className="mt-2 space-y-1.5 text-sm text-zinc-400">
                   {analysis.gaps.map((gap) => (
-                    <li key={gap} className="border-l-2 border-rose-900 pl-2">
+                    <li key={gap} className="border-l-2 border-rose-300 pl-2">
                       {gap}
                     </li>
                   ))}

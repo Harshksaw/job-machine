@@ -4,6 +4,7 @@ import {
   Columns3,
   GitFork,
   Inbox as InboxIcon,
+  List,
   RefreshCw,
   Search as SearchIcon,
   Settings as SettingsIcon,
@@ -25,17 +26,7 @@ import Flow from "./components/Flow";
 import { toggleIds } from "./lib/selection";
 
 type View = "inbox" | "workspace" | "board" | "people" | "search" | "pipeline" | "flow" | "settings";
-
-const VIEW_COPY: Record<View, { title: string; subtitle: string }> = {
-  inbox: { title: "Inbox", subtitle: "Decisions and approvals waiting on you" },
-  workspace: { title: "Dossiers", subtitle: "Every job record, kit, and activity log" },
-  board: { title: "Board", subtitle: "Pipeline by stage" },
-  people: { title: "People", subtitle: "Outreach contacts and drafts" },
-  search: { title: "Search", subtitle: "Find new roles and start agents" },
-  pipeline: { title: "Pipeline", subtitle: "Orchestrator runs, step timelines, stats, and adapter health" },
-  flow: { title: "Flow", subtitle: "How listings move from source to outcome, with live counts" },
-  settings: { title: "Settings", subtitle: "Stats, connections, agents, and telemetry" },
-};
+type NavGroup = "inbox" | "jobs" | "people" | "search" | "automation" | "settings";
 
 const CLOSED = new Set(["rejected", "skipped", "archived"]);
 
@@ -50,6 +41,12 @@ function viewFromHash(): View {
     head === "settings"
     ? head
     : "inbox";
+}
+
+function groupForView(view: View): NavGroup {
+  if (view === "workspace" || view === "board") return "jobs";
+  if (view === "pipeline" || view === "flow") return "automation";
+  return view;
 }
 
 export default function App() {
@@ -122,81 +119,74 @@ export default function App() {
   const counts = useMemo(
     () => ({
       inbox: jobs.filter((job) => inInboxQueue(job, "needs-you")).length,
-      workspace: jobs.filter((job) => !CLOSED.has(job.status)).length,
-      board: jobs.filter((job) => job.status === "applied").length,
+      jobs: jobs.filter((job) => !CLOSED.has(job.status)).length,
       people: people.filter((person) => person.status === "queued").length,
     }),
     [jobs, people]
   );
 
-  const nav: { id: View; label: string; icon: LucideIcon; count: number; hint: string }[] = [
-    { id: "inbox", label: "Inbox", icon: InboxIcon, count: counts.inbox, hint: "need you" },
-    { id: "workspace", label: "Dossiers", icon: BriefcaseBusiness, count: counts.workspace, hint: "active" },
-    { id: "board", label: "Board", icon: Columns3, count: counts.board, hint: "applied" },
-    { id: "people", label: "People", icon: Users, count: counts.people, hint: "to approve" },
-    { id: "search", label: "Search", icon: SearchIcon, count: 0, hint: "find roles" },
-    { id: "pipeline", label: "Pipeline", icon: Workflow, count: 0, hint: "orchestrator runs" },
-    { id: "flow", label: "Flow", icon: GitFork, count: 0, hint: "counts by stage" },
-    { id: "settings", label: "Settings", icon: SettingsIcon, count: 0, hint: "stats and connections" },
+  const activeGroup = groupForView(view);
+
+  const navItems: {
+    group: NavGroup;
+    target: View;
+    label: string;
+    icon: LucideIcon;
+    count: number;
+  }[] = [
+    { group: "inbox", target: "inbox", label: "Inbox", icon: InboxIcon, count: counts.inbox },
+    { group: "jobs", target: "workspace", label: "Jobs", icon: BriefcaseBusiness, count: counts.jobs },
+    { group: "people", target: "people", label: "People", icon: Users, count: counts.people },
+    { group: "search", target: "search", label: "Discover", icon: SearchIcon, count: 0 },
+    { group: "automation", target: "pipeline", label: "Automation", icon: Workflow, count: 0 },
   ];
 
-  const copy = VIEW_COPY[view];
-
   return (
-    <div className="flex h-full flex-col bg-canvas text-ink lg:flex-row">
+    <div className="flex h-full flex-col bg-canvas text-ink">
       <a href="#content" className="skip-link">
         Skip to content
       </a>
 
-      <aside className="flex shrink-0 flex-col border-b border-zinc-800 bg-surface lg:h-full lg:w-60 lg:border-b-0 lg:border-r">
-        <div className="flex items-center gap-2.5 px-4 py-3 lg:px-5 lg:py-5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white">
-            <BriefcaseBusiness className="h-4 w-4" aria-hidden />
+      <header className="flex shrink-0 items-center gap-4 border-b border-zinc-700 bg-surface px-4 lg:px-6">
+        <button
+          type="button"
+          onClick={() => go("inbox")}
+          className="flex shrink-0 items-center gap-2.5 py-2.5 text-left"
+        >
+          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-zinc-50 text-zinc-950">
+            <BriefcaseBusiness className="h-3.5 w-3.5" aria-hidden />
           </span>
-          <span className="text-[15px] font-semibold tracking-tight text-zinc-50">
+          <span className="text-sm font-semibold tracking-tight text-zinc-50">
             Job Machine
           </span>
-          <button
-            type="button"
-            onClick={() => void refreshAll()}
-            className="jm-icon-btn ml-auto lg:hidden"
-            aria-label="Refresh"
-          >
-            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden />
-          </button>
-        </div>
+        </button>
 
         <nav
           aria-label="Primary"
-          className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:overflow-visible lg:pb-0"
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
         >
-          {nav.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
-            const active = view === item.id;
+            const active = activeGroup === item.group;
             return (
               <button
-                key={item.id}
+                key={item.group}
                 type="button"
-                onClick={() => go(item.id)}
+                onClick={() => go(item.target)}
                 aria-current={active ? "page" : undefined}
-                title={`${item.count} ${item.hint}`}
-                className={`group flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                  active
-                    ? "bg-zinc-800 text-zinc-50"
-                    : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
-                }`}
+                className="jm-nav-tab py-3"
               >
                 <Icon
-                  className={`h-4 w-4 ${active ? "text-teal-300" : "text-zinc-500 group-hover:text-zinc-300"}`}
+                  className={`h-4 w-4 ${active ? "text-teal-600" : "text-zinc-400"}`}
                   aria-hidden
                 />
-                {item.label}
+                <span>{item.label}</span>
                 {item.count > 0 && (
                   <span
-                    className={`ml-auto rounded-full px-1.5 text-xs tabular-nums ${
-                      item.id === "inbox" || item.id === "people"
-                        ? "bg-teal-600/20 text-teal-200"
-                        : "text-zinc-500"
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums ${
+                      item.group === "inbox" || item.group === "people"
+                        ? "bg-teal-950 text-teal-200 ring-1 ring-inset ring-teal-800"
+                        : "bg-zinc-900 text-zinc-300"
                     }`}
                   >
                     {item.count}
@@ -207,54 +197,121 @@ export default function App() {
           })}
         </nav>
 
-        <div className="mt-auto hidden px-5 py-4 lg:block">
+        <div className="flex shrink-0 items-center gap-1.5">
+          {activeGroup === "jobs" && (
+            <div
+              role="group"
+              aria-label="Jobs view mode"
+              className="hidden items-center gap-0.5 rounded-md border border-zinc-700 bg-zinc-900 p-0.5 sm:flex"
+            >
+              <button
+                type="button"
+                onClick={() => go("workspace")}
+                aria-pressed={view === "workspace"}
+                className="jm-tab h-7 px-2 text-xs"
+              >
+                <List className="h-3.5 w-3.5" aria-hidden />
+                List
+              </button>
+              <button
+                type="button"
+                onClick={() => go("board")}
+                aria-pressed={view === "board"}
+                className="jm-tab h-7 px-2 text-xs"
+              >
+                <Columns3 className="h-3.5 w-3.5" aria-hidden />
+                Board
+              </button>
+            </div>
+          )}
+
+          {activeGroup === "automation" && (
+            <div
+              role="group"
+              aria-label="Automation view mode"
+              className="hidden items-center gap-0.5 rounded-md border border-zinc-700 bg-zinc-900 p-0.5 sm:flex"
+            >
+              <button
+                type="button"
+                onClick={() => go("pipeline")}
+                aria-pressed={view === "pipeline"}
+                className="jm-tab h-7 px-2 text-xs"
+              >
+                <Workflow className="h-3.5 w-3.5" aria-hidden />
+                Runs
+              </button>
+              <button
+                type="button"
+                onClick={() => go("flow")}
+                aria-pressed={view === "flow"}
+                className="jm-tab h-7 px-2 text-xs"
+              >
+                <GitFork className="h-3.5 w-3.5" aria-hidden />
+                Flow
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => void refreshAll()}
-            className="jm-btn-ghost h-8 w-full justify-start px-2 text-xs text-zinc-500"
+            className="jm-btn-ghost h-8 px-2 text-xs text-zinc-400"
+            title="Refresh jobs and contacts"
+            aria-label="Refresh"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} aria-hidden />
-            {jobs.length} dossiers · refresh
+            <span className="hidden tabular-nums md:inline">{jobs.length}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => go("settings")}
+            aria-current={activeGroup === "settings" ? "page" : undefined}
+            className={`jm-nav-tab py-3 ${activeGroup === "settings" ? "text-zinc-50" : ""}`}
+            aria-label="Settings"
+          >
+            <SettingsIcon
+              className={`h-4 w-4 ${activeGroup === "settings" ? "text-teal-600" : "text-zinc-400"}`}
+              aria-hidden
+            />
+            <span className="hidden md:inline">Settings</span>
           </button>
         </div>
-      </aside>
+      </header>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex items-end gap-4 border-b border-zinc-700 bg-surface px-4 py-4 lg:px-6">
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-50">{copy.title}</h1>
-          <p className="mb-0.5 truncate text-sm text-zinc-300">{copy.subtitle}</p>
-        </header>
-
-        <main id="content" tabIndex={-1} className="min-h-0 flex-1 overflow-hidden p-3 lg:p-4">
-          {view === "inbox" ? (
-            <Inbox
-              onOpenDossier={openDossier}
-              onPeopleChanged={() => void refreshAll()}
-              onJobsChanged={() => void loadJobs()}
-            />
-          ) : view === "workspace" ? (
-            <JobWorkspace
-              focusJobId={workspaceFocusId}
-              onFocusConsumed={consumeWorkspaceFocus}
-              onPeopleChanged={() => void refreshAll()}
-            />
-          ) : view === "search" ? (
-            <Search onJobsChanged={() => void loadJobs()} onOpenDossier={openDossier} />
-          ) : view === "pipeline" ? (
-            <Pipeline batchIds={batchIds} onClearBatch={() => setBatchIds([])} />
-          ) : view === "flow" ? (
-            <Flow onOpenDossier={openDossier} selected={batchIds} onToggle={(ids) => setBatchIds((current) => toggleIds(current, ids))} />
-          ) : view === "settings" ? (
-            <Settings />
-          ) : view === "board" ? (
-            <Board jobs={jobs} onOpen={openDossier} />
-          ) : (
-            <div className="h-full overflow-y-auto">
-              <People people={people} companies={companies} onChanged={() => void refreshAll()} />
-            </div>
-          )}
-        </main>
-      </div>
+      <main id="content" tabIndex={-1} className="min-h-0 flex-1 overflow-hidden p-3 lg:p-4">
+        {view === "inbox" ? (
+          <Inbox
+            onOpenDossier={openDossier}
+            onPeopleChanged={() => void refreshAll()}
+            onJobsChanged={() => void loadJobs()}
+          />
+        ) : view === "workspace" ? (
+          <JobWorkspace
+            focusJobId={workspaceFocusId}
+            onFocusConsumed={consumeWorkspaceFocus}
+            onPeopleChanged={() => void refreshAll()}
+          />
+        ) : view === "board" ? (
+          <Board jobs={jobs} onOpen={openDossier} />
+        ) : view === "search" ? (
+          <Search onJobsChanged={() => void loadJobs()} onOpenDossier={openDossier} />
+        ) : view === "pipeline" ? (
+          <Pipeline batchIds={batchIds} onClearBatch={() => setBatchIds([])} />
+        ) : view === "flow" ? (
+          <Flow
+            onOpenDossier={openDossier}
+            selected={batchIds}
+            onToggle={(ids) => setBatchIds((current) => toggleIds(current, ids))}
+          />
+        ) : view === "settings" ? (
+          <Settings />
+        ) : (
+          <div className="h-full overflow-y-auto">
+            <People people={people} companies={companies} onChanged={() => void refreshAll()} />
+          </div>
+        )}
+      </main>
     </div>
   );
 }

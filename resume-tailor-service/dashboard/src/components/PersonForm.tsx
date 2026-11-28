@@ -110,7 +110,7 @@ export default function PersonForm({ initial, companies, defaultCompany, default
                 <div key={i} className="flex gap-2">
                   <input className={field + " w-1/3"} value={l.label} onChange={(e) => setLink(i, { label: e.target.value })} placeholder="GitHub" />
                   <input className={field} value={l.url} onChange={(e) => setLink(i, { url: e.target.value })} placeholder="https://…" />
-                  <button type="button" onClick={() => removeLink(i)} className="rounded-md p-1.5 text-slate-500 hover:text-rose-300" aria-label="Remove link">
+                  <button type="button" onClick={() => removeLink(i)} className="rounded-md p-1.5 text-slate-500 hover:text-rose-700" aria-label="Remove link">
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
@@ -141,7 +141,7 @@ export default function PersonForm({ initial, companies, defaultCompany, default
           <label className="block text-sm text-zinc-300">Notes
             <textarea className={field + " min-h-[48px]"} value={form.notes} onChange={(e) => set("notes", e.target.value)} />
           </label>
-          {err && <p className="text-sm text-rose-400">{err}</p>}
+          {err && <p className="text-sm text-rose-700">{err}</p>}
         </div>
         <footer className="flex flex-wrap justify-end gap-2 border-t border-zinc-700 px-4 py-3">
           <button type="button" onClick={onCancel} className="jm-btn-secondary">Cancel</button>

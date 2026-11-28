@@ -101,7 +101,7 @@ export default function Search({ onJobsChanged, onOpenDossier }: Props) {
             <p className="text-xs text-zinc-400 tabular-nums">
               {usage.jobs_left} of 500 trial jobs left · {usage.requests_left} of 100 requests left
               {!usage.configured && (
-                <span className="ml-2 text-amber-300">
+                <span className="ml-2 text-amber-700">
                   Add FANTASTIC_JOBS_API_KEY to resume-tailor-service/.env and restart the service
                 </span>
               )}
@@ -184,13 +184,13 @@ export default function Search({ onJobsChanged, onOpenDossier }: Props) {
                 title={task.superseded_by ? `Superseded by ${task.superseded_by}` : undefined}
               >
                 {task.label} · {tool}
-                {task.superseded_by && <span className="ml-1 text-xs text-amber-300">(superseded)</span>}
+                {task.superseded_by && <span className="ml-1 text-xs text-amber-700">(superseded)</span>}
               </button>
             ))
           )}
         </div>
         {options?.tasks.some((task) => task.superseded_by) && (
-          <p className="text-xs text-amber-300">
+          <p className="text-xs text-amber-700">
             Tasks marked superseded are now done by the pipeline (Pipeline tab). They still work and stay until the
             pipeline has run cleanly for a week.
           </p>
@@ -223,7 +223,7 @@ export default function Search({ onJobsChanged, onOpenDossier }: Props) {
               <a href={item.url} target="_blank" rel="noreferrer" className="font-medium text-zinc-100 hover:underline">
                 {item.company} · {item.role}
               </a>
-              <span className={item.open_to_canada ? "text-xs text-teal-300" : "text-xs text-amber-300"}>
+              <span className={item.open_to_canada ? "text-xs text-teal-300" : "text-xs text-amber-700"}>
                 {item.remote_scope || "scope unspecified"}
               </span>
               <span className="text-xs text-zinc-500">
@@ -251,7 +251,7 @@ export default function Search({ onJobsChanged, onOpenDossier }: Props) {
         </ul>
       </section>
 
-      {message && <p className="text-sm text-amber-300">{message}</p>}
+      {message && <p className="text-sm text-amber-700">{message}</p>}
     </div>
   );
 }

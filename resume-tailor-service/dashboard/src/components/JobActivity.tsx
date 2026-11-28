@@ -176,7 +176,7 @@ export default function JobActivity({ job, onUpdated }: Props) {
           </div>
         </div>
 
-        {error && <p className="mt-3 text-sm text-rose-400">{error}</p>}
+        {error && <p className="mt-3 text-sm text-rose-700">{error}</p>}
 
         <div className="mt-6 divide-y divide-zinc-800 border-y border-zinc-800">
           {activities.map((activity) => (

@@ -1,19 +1,26 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Coral (deal 1/3, seed light-high-visibility-job-search-b2bd·5b9de301·2026-11-28·r0)
+ * nav: top bar (5 workflow views + settings) · signature: decision inbox and dossier ledger · states: loading, empty, error, full
+ * axes: light/grotesk-sans/warm · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P_warm-paper H_top-nav E_coral-rule S_general-sans R_tabular-mono V_5-views · weakest: dense-dark-8-tabs, replaced with warm light cotton surfaces and 5 consolidated workflow tabs */
+@import "./tokens.css";
+@import "./base.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  --jm-canvas: #0e0f12;
-  --jm-surface: #141519;
-  --jm-raised: #1b1c21;
-  --jm-line: #26272e;
-  --jm-ink: #f3f3f6;
-  --jm-muted: #c9cad1;
-  --jm-dim: #8d909b;
-  --jm-accent: #6a70ef;
-  --jm-focus: #a4abfd;
-  --jm-warn: #f5b84a;
-  color-scheme: dark;
+  --jm-canvas: var(--color-paper);
+  --jm-surface: var(--color-cotton);
+  --jm-raised: var(--color-paper-2);
+  --jm-line: var(--color-rule);
+  --jm-ink: var(--color-ink);
+  --jm-muted: var(--color-ink-2);
+  --jm-dim: var(--color-muted);
+  --jm-accent: var(--color-accent-2);
+  --jm-focus: var(--color-focus);
+  --jm-warn: oklch(58% 0.14 70);
+  color-scheme: light;
 }
 
 html,
@@ -26,14 +33,14 @@ body {
   @apply antialiased;
   background: var(--jm-canvas);
   color: var(--jm-ink);
+  font-family: var(--font-body);
   font-size: 15px;
   line-height: 1.55;
-  font-feature-settings: "cv11", "ss01";
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #3d4049 transparent;
+  scrollbar-color: var(--color-rule-2) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -42,13 +49,13 @@ body {
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: #3d4049;
+  background-color: var(--color-rule-2);
   border-radius: 9999px;
 }
 
 @media (prefers-contrast: more) {
   * {
-    scrollbar-color: #d7d8de #222329;
+    scrollbar-color: var(--color-ink-2) var(--color-paper-2);
   }
 }
 
@@ -70,10 +77,10 @@ body {
   top: 0.75rem;
   z-index: 80;
   transform: translateY(-160%);
-  border-radius: 0.5rem;
-  background: #f3f3f6;
-  color: #111216;
-  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-input);
+  background: var(--color-board);
+  color: var(--color-board-type);
+  padding: var(--space-xs) var(--space-sm);
   font-size: 0.875rem;
   font-weight: 600;
 }
@@ -87,59 +94,87 @@ body {
   outline-offset: 2px;
 }
 
+.tabular-nums {
+  font-family: var(--font-outlier);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (forced-colors: active) {
+  .jm-nav-tab[aria-current="page"]::after,
+  .jm-tab[aria-pressed="true"]::after,
+  .jm-tab[aria-selected="true"]::after {
+    border-block-end-color: Highlight;
+  }
+}
+
 @layer components {
   .jm-input {
-    @apply w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 transition-colors hover:border-zinc-600 focus:border-teal-500;
+    @apply w-full rounded-md border border-zinc-700 bg-surface px-3 py-2 text-sm text-zinc-50 placeholder:text-zinc-500 transition-colors hover:border-zinc-600 focus:border-teal-600;
   }
 
   .jm-btn {
-    @apply inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
+    @apply inline-flex h-9 items-center justify-center gap-2 rounded-md px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
   }
 
   .jm-btn-primary {
-    @apply jm-btn bg-teal-600 text-white shadow-sm hover:bg-teal-500;
+    @apply jm-btn bg-zinc-50 text-zinc-950 shadow-sm hover:bg-zinc-100;
   }
 
   .jm-btn-secondary {
-    @apply jm-btn border border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-zinc-600 hover:bg-zinc-800;
+    @apply jm-btn border border-zinc-700 bg-surface text-zinc-100 hover:border-zinc-600 hover:bg-zinc-900;
   }
 
   .jm-btn-ghost {
-    @apply jm-btn text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100;
+    @apply jm-btn text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50;
   }
 
   .jm-icon-btn {
-    @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-40;
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-50 disabled:opacity-40;
   }
 
   .jm-badge {
-    @apply inline-flex items-center gap-1.5 rounded border border-zinc-500 bg-zinc-900/80 px-2 py-0.5 pl-2.5 text-[11px] font-semibold uppercase leading-5 tracking-[0.08em] text-zinc-100;
-    box-shadow: inset 3px 0 0 currentColor;
+    @apply inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-xs font-medium leading-5 text-zinc-100;
   }
 
   .jm-panel {
-    @apply rounded-xl border border-zinc-700 bg-surface;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    @apply rounded-lg border border-zinc-700 bg-surface;
+    box-shadow: var(--shadow-card);
   }
 
   .jm-section-title {
-    @apply mb-3 flex items-center gap-3 border-b border-zinc-600 pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-200;
+    @apply mb-3 flex items-center gap-2 border-b border-zinc-800 pb-2 text-sm font-semibold text-zinc-100;
   }
 
   .jm-tab {
-    @apply inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-100;
+    @apply relative inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-50;
   }
 
   .jm-tab[aria-pressed="true"],
+  .jm-tab[aria-selected="true"],
   .jm-tab[aria-current="page"] {
-    @apply bg-zinc-800 text-zinc-50;
+    @apply bg-surface text-zinc-50 shadow-sm ring-1 ring-inset ring-zinc-700;
+  }
+
+  .jm-nav-tab {
+    @apply relative inline-flex shrink-0 items-center gap-2 px-3 py-2 text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-50;
+  }
+
+  .jm-nav-tab[aria-current="page"] {
+    @apply text-zinc-50;
+  }
+
+  .jm-nav-tab[aria-current="page"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0.5rem 0;
+    border-block-end: 2px solid var(--jm-accent);
   }
 
   .jm-row {
-    @apply w-full border-b border-zinc-800 px-3 py-3.5 text-left transition-colors hover:bg-zinc-900;
+    @apply w-full border-b border-zinc-800 px-3.5 py-3 text-left transition-colors hover:bg-zinc-900/70;
   }
 
   .jm-row[aria-current="true"] {
-    @apply bg-teal-950/60 ring-1 ring-inset ring-teal-800;
+    @apply bg-teal-950 ring-1 ring-inset ring-teal-800;
   }
 }

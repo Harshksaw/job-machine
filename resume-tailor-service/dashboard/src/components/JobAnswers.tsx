@@ -103,7 +103,7 @@ function AnswerRow({
   return (
     <article className="space-y-3 py-5">
       {draft.needs_user_input && (
-        <div className="flex gap-2 rounded-md border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">
+        <div className="flex gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{draft.clarification}</span>
         </div>
@@ -159,7 +159,7 @@ function AnswerRow({
           {draft.source_ids.join(", ")}
         </p>
       )}
-      {error && <p className="text-sm text-rose-400">{error}</p>}
+      {error && <p className="text-sm text-rose-700">{error}</p>}
       <div className="flex justify-end gap-1.5">
         <button
           type="button"
@@ -175,7 +175,7 @@ function AnswerRow({
           type="button"
           onClick={() => void remove()}
           disabled={saving}
-          className="rounded-md p-2 text-zinc-500 hover:bg-zinc-800 hover:text-rose-300"
+          className="rounded-md p-2 text-zinc-500 hover:bg-zinc-800 hover:text-rose-700"
           aria-label="Delete answer"
           title="Delete answer"
         >
@@ -260,7 +260,7 @@ export default function JobAnswers({ job, onUpdated }: Props) {
             placeholder="150 words, technical audience"
           />
         </label>
-        {error && <p className="mt-3 text-sm text-rose-400">{error}</p>}
+        {error && <p className="mt-3 text-sm text-rose-700">{error}</p>}
         <div className="mt-3 flex justify-end gap-2">
           <button
             type="button"

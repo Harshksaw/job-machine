@@ -199,7 +199,7 @@ export default function JobWorkspace({
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 border-b border-rose-900/60 bg-rose-950/30 px-4 py-2 text-sm text-rose-200">
+        <div className="flex items-center gap-2 border-b border-rose-300 bg-rose-50 px-4 py-2 text-sm text-rose-800">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           {error}
         </div>
@@ -249,7 +249,7 @@ export default function JobWorkspace({
                             </span>
                             {priority && (
                               <Star
-                                className="h-4 w-4 shrink-0 text-amber-300"
+                                className="h-4 w-4 shrink-0 text-amber-700"
                                 fill="currentColor"
                                 aria-label="High priority"
                               />

@@ -586,6 +586,20 @@ export function listWorkflows(): Promise<Workflow[]> {
   return jsonRequest("/api/workflows");
 }
 
+export interface SessionEventRow {
+  id: string;
+  session: string;
+  kind: string;
+  title: string;
+  detail: string;
+  job_id: string | null;
+  created_at: string;
+}
+
+export function listSessionEvents(limit = 30): Promise<SessionEventRow[]> {
+  return jsonRequest(`/api/sessions/events?limit=${limit}`, {}, "Failed to load recent events.");
+}
+
 // Agents and models settings (/api/pipeline/*). Writes carry X-Job-Machine like the
 // other dashboard writes. A rejected save keeps every validation line in `lines`.
 export class PipelineError extends ApiError {

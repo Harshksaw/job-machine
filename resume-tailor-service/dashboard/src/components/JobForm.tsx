@@ -166,7 +166,7 @@ export default function JobForm({ onCancel, onSave }: Props) {
             />
           </label>
           {error && (
-            <p className="text-sm text-rose-400 sm:col-span-2" role="alert">
+            <p className="text-sm text-rose-700 sm:col-span-2" role="alert">
               {error}
             </p>
           )}

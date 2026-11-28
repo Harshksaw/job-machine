@@ -75,7 +75,7 @@ export default function People({ people, companies, onChanged }: Props) {
   return (
     <div className="space-y-3">
       {error && (
-        <p role="alert" className="rounded-lg border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-sm text-rose-200">
+        <p role="alert" className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-800">
           {error}
         </p>
       )}
@@ -96,7 +96,7 @@ export default function People({ people, companies, onChanged }: Props) {
             type="button"
             onClick={() => setStatus(status === "queued" ? "all" : "queued")}
             aria-pressed={status === "queued"}
-            className={`jm-btn-secondary ${status === "queued" ? "border-sky-600 bg-sky-950/40 text-sky-100" : ""}`}
+            className={`jm-btn-secondary ${status === "queued" ? "border-sky-300 bg-sky-50 text-sky-900" : ""}`}
           >
             <Send className="h-3.5 w-3.5" aria-hidden />
             {queuedCount} to approve
@@ -201,7 +201,7 @@ export default function People({ people, companies, onChanged }: Props) {
                         </>
                       )}
                       <button type="button" onClick={() => setEditing(p)} className="rounded-md p-1.5 text-zinc-300 hover:bg-raised hover:text-zinc-100" aria-label={`Edit ${p.name}`}><Pencil className="h-4 w-4" aria-hidden /></button>
-                      <button type="button" disabled={busyId === p.id} onClick={() => void remove(p)} className="rounded-md p-1.5 text-zinc-300 hover:bg-raised hover:text-rose-300" aria-label={`Delete ${p.name}`}><Trash2 className="h-4 w-4" aria-hidden /></button>
+                      <button type="button" disabled={busyId === p.id} onClick={() => void remove(p)} className="rounded-md p-1.5 text-zinc-300 hover:bg-raised hover:text-rose-700" aria-label={`Delete ${p.name}`}><Trash2 className="h-4 w-4" aria-hidden /></button>
                     </div>
                   </td>
                 </tr>

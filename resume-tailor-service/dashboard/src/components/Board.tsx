@@ -127,7 +127,7 @@ function BoardCard({ job, onOpen }: { job: JobSummary; onOpen: () => void }) {
           </span>
         )}
         {job.queued_person_count > 0 ? (
-          <span className="inline-flex items-center gap-1 text-sky-300">
+          <span className="inline-flex items-center gap-1 text-sky-700">
             <Send className="h-3 w-3" aria-hidden />
             {job.queued_person_count} to approve
           </span>

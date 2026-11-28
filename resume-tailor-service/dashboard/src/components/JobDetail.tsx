@@ -232,7 +232,7 @@ export default function JobDetail({
                 href={safeHref(draft.job_url)!}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-md p-2 text-zinc-500 hover:bg-zinc-800 hover:text-cyan-300"
+                className="rounded-md p-2 text-zinc-500 hover:bg-zinc-800 hover:text-cyan-700"
                 aria-label="Open job listing"
                 title="Open job listing"
               >
@@ -269,7 +269,7 @@ export default function JobDetail({
               type="button"
               onClick={() => void remove()}
               disabled={busy !== null}
-              className="rounded-md p-2 text-zinc-600 hover:bg-zinc-800 hover:text-rose-300"
+              className="rounded-md p-2 text-zinc-600 hover:bg-zinc-800 hover:text-rose-700"
               aria-label="Delete dossier"
               title="Delete dossier"
             >
@@ -317,7 +317,7 @@ export default function JobDetail({
       </nav>
 
       {error && (
-        <div className="flex items-start gap-2 border-b border-rose-900/60 bg-rose-950/20 px-4 py-3 text-sm text-rose-300">
+        <div className="flex items-start gap-2 border-b border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>

@@ -63,9 +63,9 @@ function errorText(error: unknown, fallback: string): string {
 }
 
 function tone(status: string): string {
-  if (status === "failed" || status === "cancelled") return "text-rose-300";
-  if (status === "running" || status === "queued") return "text-amber-300";
-  if (status === "done" || status === "packet_ready" || status === "completed") return "text-teal-300";
+  if (status === "failed" || status === "cancelled") return "text-rose-700";
+  if (status === "running" || status === "queued") return "text-amber-700";
+  if (status === "done" || status === "packet_ready" || status === "completed") return "text-teal-700";
   return "text-zinc-400";
 }
 
@@ -131,14 +131,14 @@ function RunDetail({
                 </button>
               )}
             </div>
-            {row.error && <p className="mt-1 text-xs text-rose-300">{row.error}</p>}
+            {row.error && <p className="mt-1 text-xs text-rose-700">{row.error}</p>}
             {row.attempts.length > 0 && (
               <ul className="mt-1 space-y-0.5 pl-4 text-xs text-zinc-400">
                 {row.attempts.map((attempt, index) => (
                   <li key={attempt.id}>
                     <span className="text-zinc-500">{index + 1}.</span> {attempt.adapter}
                     {attempt.model && <span className="text-zinc-500"> ({attempt.model})</span>}{" "}
-                    <span className={attempt.outcome === "ok" ? "text-teal-300" : "text-rose-300"}>{attempt.outcome}</span>{" "}
+                    <span className={attempt.outcome === "ok" ? "text-teal-300" : "text-rose-700"}>{attempt.outcome}</span>{" "}
                     {formatMs(attempt.duration_ms)}
                     {attempt.cost !== null && ` · ${formatCost(attempt.cost)}`}
                     {attempt.error && <span className="block truncate text-zinc-500">{attempt.error}</span>}
@@ -257,7 +257,7 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
         </div>
         {notice && <p className="mt-2 text-xs text-teal-300">{notice}</p>}
         {error && (
-          <p role="alert" className="mt-2 text-xs text-rose-300">
+          <p role="alert" className="mt-2 text-xs text-rose-700">
             {error}
           </p>
         )}
@@ -320,7 +320,7 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
                   <span className={`w-36 shrink-0 text-xs ${tone(run.status)}`}>{run.status}</span>
                   <span className="min-w-0 flex-1 truncate text-xs text-zinc-500">{run.job_id}</span>
                   <span className="text-xs text-zinc-500">{when(run.created_at)}</span>
-                  {canResume(run) && <span className="text-xs text-amber-300">retryable</span>}
+                  {canResume(run) && <span className="text-xs text-amber-700">retryable</span>}
                 </button>
               </li>
             ))}
@@ -429,7 +429,7 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
             <li key={adapter.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
               <span className="w-40 shrink-0 font-medium text-zinc-100">{adapter.name}</span>
               <span className="w-16 text-xs text-zinc-500">{adapter.enabled ? "on" : "off"}</span>
-              <span className={`text-xs ${adapter.health.healthy ? "text-teal-300" : "text-rose-300"}`}>
+              <span className={`text-xs ${adapter.health.healthy ? "text-teal-300" : "text-rose-700"}`}>
                 {adapter.health.healthy ? "healthy" : adapter.health.reason || "unhealthy"}
               </span>
               {adapter.health.until && <span className="text-xs text-zinc-500">until {when(adapter.health.until)}</span>}
