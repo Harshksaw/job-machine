@@ -30,6 +30,7 @@ import type {
   PipelineStats,
   PipelineWorkerStatus,
 } from "../types";
+import Gantt from "./Gantt";
 import LiveBoard from "./LiveBoard";
 
 const HEADING = "flex items-center gap-2 border-b border-zinc-600 pb-2 text-sm font-semibold text-zinc-100";
@@ -106,6 +107,7 @@ function RunDetail({
           Leased by {run.lease_owner} until {when(run.lease_until)}
         </p>
       )}
+      <Gantt run={run} active={active} />
       <ol className="divide-y divide-zinc-800">
         {rows.map((row) => (
           <li key={row.step} className="py-2 text-sm">
