@@ -93,3 +93,25 @@ One time setup, by Harsh:
 The same runner hosts the code only update checks: `liveness_sweep` (report only, never
 deletes), `remote_boards` (writes `data/remote_candidates.json`) and `ats_watchlist`
 (stages new listings in the Research queue).
+
+## Sending email (with attachments)
+
+`app/mail/send.py`, kept apart from the read only client. Own scope (`gmail.send`), own
+token (`data/gmail_send_token.json`), own consent run.
+
+One time, by Harsh: add the scope `.../auth/gmail.send` to the OAuth consent screen, then
+`cd resume-tailor-service && uv run python scripts/gmail_auth.py --send`.
+
+Two steps, so an unreviewed message never goes out (AGENTS.md rule 3):
+
+1. `preview_email(to, subject, body, attachments, cc, job_id)` (`POST /api/pipeline/mail/send/preview`)
+   checks the message and returns what would be sent plus a `confirm_token`. It sends nothing.
+2. Show the preview to Harsh. Only after he approves, `send_email(..., confirm_token)`
+   (`POST /api/pipeline/mail/send`). The token hashes recipients, subject, body and the
+   attachment bytes, so any edit makes it stale and the send is refused.
+
+Refused before sending: a dash or hyphenated word in subject or body (house style),
+an attachment outside `data/` (add folders with `GMAIL_ATTACH_DIRS`) or over 15 MB, more
+than 5 recipients, and a repeat of the same subject to the same recipient unless
+`allow_repeat`. Each send is appended to `data/sent_mail.jsonl`, and with `job_id` it is
+logged on the dossier as an `email_sent` activity.

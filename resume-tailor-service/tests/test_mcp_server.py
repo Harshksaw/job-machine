@@ -55,7 +55,7 @@ def _job(**extra):
 def test_lists_the_tools(server):
     names = {tool.name for tool in asyncio.run(server.list_tools())}
     assert names == {"get_dossier", "list_dossiers", "patch_dossier", "enqueue_run", "run_status",
-                     "search_mail_events", "search_mail"}
+                     "preview_email", "send_email", "search_mail_events", "search_mail"}
 
 
 def test_get_and_list_dossiers(server):

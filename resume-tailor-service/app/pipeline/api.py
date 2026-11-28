@@ -21,7 +21,9 @@ from pydantic import BaseModel, Field
 
 from app import job_store
 from app.llm import DIRECT_STEPS
+from app.mail import send as mail_send
 from app.mail import store as mail_store
+from app.mail.gmail import GmailError, GmailNotConfigured
 from app.pipeline import adapters as adapters_module
 from app.pipeline import config, funnel, stats, store, tasks, worker
 from app.pipeline.pipelines import PACKET_PIPELINE
@@ -297,6 +299,44 @@ def get_mail_events(company: str = "", outcome: str = "", status: str = "", sinc
                     limit: int = Query(default=50, ge=1, le=500)) -> list[dict]:
     """Stored mail sync events, newest first. Reads the store, never Gmail."""
     return mail_store.list_events(company=company, outcome=outcome, status=status, since=since, q=q, limit=limit)
+
+
+class MailSendRequest(BaseModel):
+    to: list[str]
+    subject: str
+    body: str
+    cc: list[str] = Field(default_factory=list)
+    attachments: list[str] = Field(default_factory=list)
+    job_id: str = ""
+    allow_repeat: bool = False
+    confirm_token: str = ""
+
+
+@router.post("/mail/send/preview")
+def post_mail_send_preview(data: MailSendRequest, x_job_machine: str | None = Header(default=None)) -> dict:
+    """What a send would put on the wire, plus the confirm token. Sends nothing."""
+    _require_dashboard(x_job_machine)
+    try:
+        return mail_send.preview(data.to, data.subject, data.body, data.attachments, data.cc,
+                                 allow_repeat=data.allow_repeat)
+    except mail_send.SendRefused as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@router.post("/mail/send")
+def post_mail_send(data: MailSendRequest, x_job_machine: str | None = Header(default=None)) -> dict:
+    """Send one email. Needs the confirm token from the preview of this exact message."""
+    _require_dashboard(x_job_machine)
+    try:
+        return mail_send.send(data.to, data.subject, data.body, data.attachments, data.cc,
+                              confirm_token=data.confirm_token, job_id=data.job_id,
+                              allow_repeat=data.allow_repeat)
+    except mail_send.SendRefused as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except GmailNotConfigured as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except GmailError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
 
 
 # --- retry, cancel, stats (M6) ---------------------------------------------------------

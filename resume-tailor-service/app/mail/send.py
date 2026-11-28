@@ -1,0 +1,244 @@
+"""Send email with attachments through Gmail, behind a preview and a confirm token.
+
+Separate from `gmail.py` on purpose: that module stays read only for mail sync. Sending
+has its own scope (`gmail.send`), its own token file and its own consent run
+(`scripts/gmail_auth.py --send`), so a read token can never send and a send token is
+never used to read.
+
+Two steps, because a sent email cannot be taken back:
+
+1. `preview(...)` validates the message and returns what would go out plus a
+   `confirm_token`, a hash of the exact recipients, subject, body and attachment bytes.
+2. `send(..., confirm_token=...)` sends only when the token still matches. Whoever
+   approves (Harsh) approves exactly what the preview showed; any edit changes the
+   token and the send is refused.
+
+Guards: house style (no dashes, no hyphenated compounds, see `house_style.py`),
+attachments only from the allowed folders, a size cap, and one send per recipient and
+subject unless `allow_repeat` is set. Paths come from the environment and default under
+`resume-tailor-service/data/`, which is gitignored:
+
+- `GMAIL_SEND_TOKEN_FILE`: the send token (default `data/gmail_send_token.json`).
+- `GMAIL_ATTACH_DIRS`: extra attachment folders, `os.pathsep` separated.
+- `GMAIL_SENT_LOG`: the sent log (default `data/sent_mail.jsonl`).
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import mimetypes
+import os
+import re
+from datetime import datetime, timezone
+from email.message import EmailMessage
+from pathlib import Path
+from typing import Callable
+
+import httpx
+
+from app.house_style import strip_dashes, unhyphenate
+from app.mail.gmail import API, DATA_DIR, GmailError, GmailNotConfigured, save_token
+
+SEND_SCOPES = ["https://www.googleapis.com/auth/gmail.send"]
+MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024  # Gmail's limit is 25 MB for the whole message
+MAX_RECIPIENTS = 5
+_ADDRESS = re.compile(r"[^@\s<>,;]+@[^@\s<>,;]+\.[A-Za-z]{2,}")
+
+Post = Callable[[str, dict], dict]
+
+
+class SendRefused(ValueError):
+    """The message broke a rule; nothing was sent."""
+
+
+def send_token_file() -> Path:
+    return Path(os.environ.get("GMAIL_SEND_TOKEN_FILE") or DATA_DIR / "gmail_send_token.json").expanduser()
+
+
+def sent_log_file() -> Path:
+    return Path(os.environ.get("GMAIL_SENT_LOG") or DATA_DIR / "sent_mail.jsonl").expanduser()
+
+
+def attachment_dirs() -> list[Path]:
+    extra = [Path(p).expanduser() for p in os.environ.get("GMAIL_ATTACH_DIRS", "").split(os.pathsep) if p]
+    return [DATA_DIR.resolve(), *(p.resolve() for p in extra)]
+
+
+# --- validation ------------------------------------------------------------------------
+
+
+def _addresses(value: str | list[str], label: str) -> list[str]:
+    items = value if isinstance(value, list) else re.split(r"[,;]", value or "")
+    out = [item.strip() for item in items if item and item.strip()]
+    for item in out:
+        if not _ADDRESS.fullmatch(item):
+            raise SendRefused(f"{label} address {item!r} is not valid")
+    return out
+
+
+def _house_style(label: str, text: str) -> None:
+    if strip_dashes(text) != text:
+        raise SendRefused(f"{label} has a dash; rewrite it with a comma or a full stop")
+    if unhyphenate(text) != text:
+        raise SendRefused(f"{label} has a hyphenated word; write it as one word or two")
+
+
+def _attachment(path: str) -> tuple[Path, bytes]:
+    resolved = Path(path).expanduser().resolve()
+    if not any(resolved.is_relative_to(root) for root in attachment_dirs()):
+        raise SendRefused(f"attachment {path!r} is outside the allowed folders")
+    if not resolved.is_file():
+        raise SendRefused(f"attachment {path!r} does not exist")
+    data = resolved.read_bytes()
+    if len(data) > MAX_ATTACHMENT_BYTES:
+        raise SendRefused(f"attachment {resolved.name!r} is over {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB")
+    return resolved, data
+
+
+def build(to: str | list[str], subject: str, body: str, attachments: list[str] | None = None,
+          cc: str | list[str] = "") -> tuple[EmailMessage, dict]:
+    """Validate and assemble the message. Returns it with the facts a preview shows."""
+    recipients = _addresses(to, "to")
+    copies = _addresses(cc, "cc")
+    if not recipients:
+        raise SendRefused("no recipient")
+    if len(recipients) + len(copies) > MAX_RECIPIENTS:
+        raise SendRefused(f"more than {MAX_RECIPIENTS} recipients")
+    subject, body = (subject or "").strip(), (body or "").strip()
+    if not subject or not body:
+        raise SendRefused("subject and body must not be empty")
+    if "\n" in subject or "\r" in subject:
+        raise SendRefused("subject must be one line")
+    _house_style("subject", subject)
+    _house_style("body", body)
+
+    message = EmailMessage()
+    message["To"] = ", ".join(recipients)
+    if copies:
+        message["Cc"] = ", ".join(copies)
+    message["Subject"] = subject
+    message.set_content(body)
+
+    digest = hashlib.sha256(json.dumps([recipients, copies, subject, body]).encode())
+    files = []
+    for path in attachments or []:
+        resolved, data = _attachment(path)
+        mime, _ = mimetypes.guess_type(resolved.name)
+        maintype, _, subtype = (mime or "application/octet-stream").partition("/")
+        message.add_attachment(data, maintype=maintype, subtype=subtype, filename=resolved.name)
+        digest.update(hashlib.sha256(data).digest())
+        files.append({"name": resolved.name, "bytes": len(data)})
+    facts = {"to": recipients, "cc": copies, "subject": subject, "body": body, "attachments": files,
+             "confirm_token": digest.hexdigest()[:24]}
+    return message, facts
+
+
+# --- sent log --------------------------------------------------------------------------
+
+
+def _sent_before(recipients: list[str], subject: str) -> bool:
+    path = sent_log_file()
+    if not path.is_file():
+        return False
+    wanted = {r.lower() for r in recipients}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if row.get("subject") == subject and wanted & {r.lower() for r in row.get("to", [])}:
+            return True
+    return False
+
+
+def _log_sent(facts: dict, message_id: str, job_id: str) -> None:
+    path = sent_log_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    row = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "to": facts["to"],
+           "subject": facts["subject"], "attachments": [f["name"] for f in facts["attachments"]],
+           "gmail_id": message_id, "job_id": job_id}
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(row) + "\n")
+
+
+# --- the two steps ---------------------------------------------------------------------
+
+
+def preview(to: str | list[str], subject: str, body: str, attachments: list[str] | None = None,
+            cc: str | list[str] = "", *, allow_repeat: bool = False) -> dict:
+    """What would be sent, and the token that approves exactly that. Sends nothing."""
+    _, facts = build(to, subject, body, attachments, cc)
+    facts["already_sent"] = _sent_before(facts["to"], facts["subject"])
+    facts["sendable"] = allow_repeat or not facts["already_sent"]
+    return facts
+
+
+def send(to: str | list[str], subject: str, body: str, attachments: list[str] | None = None,
+         cc: str | list[str] = "", *, confirm_token: str = "", job_id: str = "",
+         allow_repeat: bool = False, post: Post | None = None) -> dict:
+    message, facts = build(to, subject, body, attachments, cc)
+    if not confirm_token or confirm_token != facts["confirm_token"]:
+        raise SendRefused("confirm_token missing or stale; run a preview and have Harsh approve it")
+    if _sent_before(facts["to"], facts["subject"]) and not allow_repeat:
+        raise SendRefused("this subject was already sent to a recipient; set allow_repeat to send again")
+    raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
+    reply = (post or HttpPost())("messages/send", {"raw": raw})
+    message_id = str(reply.get("id", ""))
+    _log_sent(facts, message_id, job_id)
+    if job_id:
+        _log_activity(job_id, facts, message_id)
+    return {"sent": True, "gmail_id": message_id, "to": facts["to"], "subject": facts["subject"],
+            "attachments": [f["name"] for f in facts["attachments"]]}
+
+
+def _log_activity(job_id: str, facts: dict, message_id: str) -> None:
+    from app import job_store
+    from app.models import JobActivityInput
+
+    job_store.add_activity(job_id, JobActivityInput(
+        kind="email_sent", title=f"Emailed {', '.join(facts['to'])}", detail=facts["subject"],
+        session="mail send", external_id=f"gmail:{message_id}" if message_id else None))
+
+
+# --- the real transport ----------------------------------------------------------------
+
+
+def load_send_credentials(path: Path | None = None):
+    from google.auth.transport.requests import Request
+    from google.oauth2.credentials import Credentials
+
+    path = path or send_token_file()
+    if not path.is_file():
+        raise GmailNotConfigured(f"no send token at {path}; run `uv run python scripts/gmail_auth.py --send` once")
+    creds = Credentials.from_authorized_user_file(str(path), SEND_SCOPES)
+    if not creds.valid:
+        if not (creds.expired and creds.refresh_token):
+            raise GmailNotConfigured("the send token is not usable; run scripts/gmail_auth.py --send again")
+        creds.refresh(Request())
+        save_token(creds, path)
+    return creds
+
+
+class HttpPost:
+    """POST JSON to the Gmail REST API with the send token."""
+
+    def __init__(self, credentials=None, *, timeout: float = 60,
+                 post: Callable[..., httpx.Response] = httpx.post):
+        self._creds, self._timeout, self._post = credentials, timeout, post
+
+    def __call__(self, path: str, payload: dict) -> dict:
+        response = None
+        for attempt in range(2):
+            if self._creds is None or attempt:
+                self._creds = load_send_credentials()
+            headers = {"Authorization": f"Bearer {self._creds.token}"}
+            try:
+                response = self._post(f"{API}/{path}", json=payload, headers=headers, timeout=self._timeout)
+            except httpx.HTTPError as exc:
+                raise GmailError(f"Gmail send failed: {type(exc).__name__}") from exc
+            if response.status_code != 401:
+                break
+        if response.status_code != 200:
+            raise GmailError(f"Gmail API HTTP {response.status_code}: {response.text[:200]}")
+        return response.json()

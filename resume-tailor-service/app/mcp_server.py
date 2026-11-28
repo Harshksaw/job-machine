@@ -9,9 +9,10 @@ instead of curl instructions. It talks HTTP to the service at `JOB_MACHINE_API`
 running and holds no data of its own.
 
 Tools: get_dossier, list_dossiers, patch_dossier, enqueue_run, run_status,
-search_mail_events (also as search_mail, the spec name). `patch_dossier` changes only the fields the caller names and never
+preview_email, send_email, search_mail_events (also as search_mail, the spec name). `patch_dossier` changes only the fields the caller names and never
 sets status `applied` (that is an `applied` activity after a real submission, AGENTS.md
-rule 8). `search_mail_events` reads stored mail sync results, never Gmail.
+rule 8). `send_email` sends only with the confirm token of an approved `preview_email`.
+`search_mail_events` reads stored mail sync results, never Gmail.
 """
 from __future__ import annotations
 
@@ -66,7 +67,7 @@ def build_server(api: Api | None = None) -> MCPServer:
         "job-machine",
         instructions=(
             "Dossiers and pipeline runs of Harsh's job search service. Read AGENTS.md before "
-            "acting on a dossier. These tools never submit applications or send messages."
+            "acting on a dossier. These tools never submit applications. send_email sends real mail: call preview_email, show Harsh the preview, and send only after he approves it."
         ),
     )
 
@@ -137,6 +138,32 @@ def build_server(api: Api | None = None) -> MCPServer:
                                                  ("since", since), ("q", q)) if value}
         params["limit"] = max(1, min(limit, 500))
         return api.request("GET", "/api/pipeline/mail/events", params=params)
+
+    @server.tool()
+    def preview_email(to: list[str], subject: str, body: str, attachments: list[str] | None = None,
+                      cc: list[str] | None = None, job_id: str = "") -> dict:
+        """Check an email and return exactly what would be sent, with a `confirm_token`.
+        Sends nothing. Show the preview to Harsh; only his approval allows `send_email`.
+        Attachments are paths under resume-tailor-service/data/ (or GMAIL_ATTACH_DIRS).
+        Dashes and hyphenated words are refused (house style)."""
+        return api.request("POST", "/api/pipeline/mail/send/preview", headers=_WRITE_HEADERS,
+                           json={"to": to, "subject": subject, "body": body, "cc": cc or [],
+                                 "attachments": attachments or [], "job_id": job_id})
+
+    @server.tool()
+    def send_email(to: list[str], subject: str, body: str, confirm_token: str,
+                   attachments: list[str] | None = None, cc: list[str] | None = None,
+                   job_id: str = "", allow_repeat: bool = False) -> dict:
+        """SENDS a real email. `confirm_token` must come from `preview_email` of this exact
+        message and Harsh must have approved that preview; an edit makes it stale. With
+        `job_id` the send is logged on the dossier. Refuses a repeat of the same subject to
+        the same recipient unless `allow_repeat`."""
+        if not confirm_token:
+            raise ToolError("confirm_token is required; call preview_email first")
+        return api.request("POST", "/api/pipeline/mail/send", headers=_WRITE_HEADERS,
+                           json={"to": to, "subject": subject, "body": body, "cc": cc or [],
+                                 "attachments": attachments or [], "job_id": job_id,
+                                 "allow_repeat": allow_repeat, "confirm_token": confirm_token})
 
     # The name spec 13.3 uses, for clients built against the spec.
     server.tool(name="search_mail", description="Same as search_mail_events: stored mail sync results, "

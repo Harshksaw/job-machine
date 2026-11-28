@@ -108,7 +108,8 @@ street address, DOB, salary figure, or ATS confirmation code into a committed fi
 **How rule 5 interacts with not blocking:** "pause and ask" means queue it visibly and
 keep working on everything else, not halt the session. Put the exact question or draft in
 an "awaiting your approval" list and move to the next listing. The one true hard stop is
-rule 3: an outreach message does not go out before Harsh says yes.
+rule 3: an outreach message does not go out before Harsh says yes. Email goes through `preview_email` then `send_email` (see
+`docs/MCP-AND-MAIL-SYNC.md`); the confirm token is Harsh's yes.
 
 ---
 
