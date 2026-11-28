@@ -51,7 +51,7 @@ export default function LiveBoard({ adapters, onOpenRun }: { adapters: string[];
           </span>
         )}
       </h3>
-      {failed && <p className="mt-2 text-xs text-rose-700">Could not reach the live board; showing the last snapshot.</p>}
+      {failed && <p className="mt-2 text-xs text-rose-300">Could not reach the live board; showing the last snapshot.</p>}
       {live === null && !failed && <p className="mt-2 text-sm text-zinc-500">Loading.</p>}
       <ul className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {lanes.map((lane) => (

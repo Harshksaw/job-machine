@@ -34,7 +34,7 @@ export default function Workflows({ onOpenDossier }: { onOpenDossier: (id: strin
       <button className="text-teal-300" onClick={() => onOpenDossier(row.job_id)}>{row.company} · {row.role}</button>
       <p>{row.status} · {row.stage} {row.tool && `· ${row.tool}`}</p>
       <p className="text-xs text-zinc-400">{row.detail}</p>
-      {(row.quiet_minutes ?? 0) >= 5 && <p className="text-xs text-amber-700">No new log output for {row.quiet_minutes} minutes.</p>}
+      {(row.quiet_minutes ?? 0) >= 5 && <p className="text-xs text-amber-300">No new log output for {row.quiet_minutes} minutes.</p>}
       <details className="text-xs"><summary>Run history</summary>
         {row.events.map((event, i) => <p key={i}>{new Date(event.at).toLocaleTimeString()} · {event.stage} {event.tool} · {event.detail}</p>)}
         {row.log && <p>logs/agents/{row.log}</p>}

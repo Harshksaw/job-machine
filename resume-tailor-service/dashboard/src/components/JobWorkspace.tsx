@@ -199,7 +199,7 @@ export default function JobWorkspace({
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 border-b border-rose-300 bg-rose-50 px-4 py-2 text-sm text-rose-800">
+        <div className="flex items-center gap-2 border-b border-rose-700 bg-rose-950/40 px-4 py-2 text-sm text-rose-200">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           {error}
         </div>
@@ -249,7 +249,7 @@ export default function JobWorkspace({
                             </span>
                             {priority && (
                               <Star
-                                className="h-4 w-4 shrink-0 text-amber-700"
+                                className="h-4 w-4 shrink-0 text-amber-300"
                                 fill="currentColor"
                                 aria-label="High priority"
                               />
@@ -267,7 +267,7 @@ export default function JobWorkspace({
                           {job.fit_score ?? "–"}
                         </span>
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <div className="jm-secondary mt-2 flex flex-wrap items-center gap-1.5">
                         <span
                           className={`jm-badge ${statusClass}`}
                         >

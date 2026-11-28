@@ -13,14 +13,14 @@ import {
 import AgentsSettings from "./AgentsSettings";
 
 const STATUS_STYLE: Record<ConnectionResult["status"], { dot: string; text: string; label: string }> = {
-  ok: { dot: "bg-teal-600", text: "text-teal-700", label: "OK" },
-  warn: { dot: "bg-amber-600", text: "text-amber-800", label: "Check" },
-  fail: { dot: "bg-rose-600", text: "text-rose-700", label: "Down" },
+  ok: { dot: "bg-teal-600", text: "text-teal-300", label: "OK" },
+  warn: { dot: "bg-amber-600", text: "text-amber-200", label: "Check" },
+  fail: { dot: "bg-rose-600", text: "text-rose-300", label: "Down" },
 };
 
 const AGENT_STATUS_STYLE = {
-  ok: { dot: "bg-teal-600", text: "text-teal-700" },
-  blocked: { dot: "bg-rose-600", text: "text-rose-700" },
+  ok: { dot: "bg-teal-600", text: "text-teal-300" },
+  blocked: { dot: "bg-rose-600", text: "text-rose-300" },
   idle: { dot: "bg-zinc-600", text: "text-zinc-500" },
 } as const;
 
@@ -129,7 +129,7 @@ export default function Settings() {
         </button>
       </div>
 
-      {message && <p className="text-sm text-amber-700">{message}</p>}
+      {message && <p className="text-sm text-amber-300">{message}</p>}
 
       {stats && (
         <>
@@ -320,7 +320,7 @@ export default function Settings() {
                   <tr key={`${row.kind}:${row.name}`}>
                     <td className="py-1.5 font-mono text-xs text-zinc-100">{row.name}</td>
                     <td className="py-1.5 text-right">{row.count}</td>
-                    <td className={`py-1.5 text-right ${row.errors ? "text-rose-700" : ""}`}>{row.errors}</td>
+                    <td className={`py-1.5 text-right ${row.errors ? "text-rose-300" : ""}`}>{row.errors}</td>
                     <td className="py-1.5 text-right">{ms(row.p50_ms)}</td>
                     <td className="py-1.5 text-right">{ms(row.p95_ms)}</td>
                     <td className="py-1.5 text-right">{ms(row.max_ms)}</td>
@@ -335,7 +335,7 @@ export default function Settings() {
               <ul className="mt-1 space-y-0.5 text-xs text-zinc-400">
                 {telemetry.recent_errors.map((span) => (
                   <li key={`${span.trace_id}:${span.name}:${span.started_at}`}>
-                    {when(span.started_at)} · <span className="font-mono text-rose-700">{span.name}</span>
+                    {when(span.started_at)} · <span className="font-mono text-rose-300">{span.name}</span>
                     {span.status ? ` · HTTP ${span.status}` : ""} · {ms(span.duration_ms)}
                   </li>
                 ))}
@@ -388,7 +388,7 @@ export default function Settings() {
                   <td className="py-1.5 text-right">{row.day_budget ?? "none"}</td>
                   <td
                     className={`py-1.5 text-right ${
-                      row.week_budget && row.week >= row.week_budget * 0.8 ? "text-amber-700" : ""
+                      row.week_budget && row.week >= row.week_budget * 0.8 ? "text-amber-300" : ""
                     }`}
                   >
                     {row.week.toFixed(2)}

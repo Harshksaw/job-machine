@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BriefcaseBusiness,
   Columns3,
+  Eye,
+  EyeOff,
   GitFork,
   Inbox as InboxIcon,
   List,
@@ -55,8 +57,24 @@ export default function App() {
   const [people, setPeople] = useState<Person[]>([]);
   const [workspaceFocusId, setWorkspaceFocusId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [hideSecondary, setHideSecondary] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("jm:hide-secondary") === "1";
+    } catch {
+      return false;
+    }
+  });
   // Dossiers ticked on the Flow treemap, queued from the Pipeline tab.
   const [batchIds, setBatchIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    document.body.classList.toggle("jm-hide-secondary", hideSecondary);
+    try {
+      window.localStorage.setItem("jm:hide-secondary", hideSecondary ? "1" : "0");
+    } catch {
+      /* ignore storage errors */
+    }
+  }, [hideSecondary]);
 
   const loadJobs = useCallback(async () => {
     try {
@@ -153,7 +171,7 @@ export default function App() {
           onClick={() => go("inbox")}
           className="flex shrink-0 items-center gap-2.5 py-2.5 text-left"
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-zinc-50 text-zinc-950">
+          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-teal-600 text-white">
             <BriefcaseBusiness className="h-3.5 w-3.5" aria-hidden />
           </span>
           <span className="text-sm font-semibold tracking-tight text-zinc-50">
@@ -177,7 +195,7 @@ export default function App() {
                 className="jm-nav-tab py-3"
               >
                 <Icon
-                  className={`h-4 w-4 ${active ? "text-teal-600" : "text-zinc-400"}`}
+                  className={`h-4 w-4 ${active ? "text-teal-300" : "text-zinc-400"}`}
                   aria-hidden
                 />
                 <span>{item.label}</span>
@@ -185,8 +203,8 @@ export default function App() {
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums ${
                       item.group === "inbox" || item.group === "people"
-                        ? "bg-teal-950 text-teal-200 ring-1 ring-inset ring-teal-800"
-                        : "bg-zinc-900 text-zinc-300"
+                        ? "bg-teal-950 text-teal-200 ring-1 ring-inset ring-teal-700"
+                        : "jm-secondary bg-zinc-800 text-zinc-200"
                     }`}
                   >
                     {item.count}
@@ -254,13 +272,34 @@ export default function App() {
 
           <button
             type="button"
+            onClick={() => setHideSecondary((v) => !v)}
+            aria-pressed={hideSecondary}
+            title={hideSecondary ? "Show secondary details" : "Hide secondary details"}
+            className={`jm-btn h-8 px-2.5 text-xs ${
+              hideSecondary
+                ? "border border-teal-700 bg-teal-950/80 text-teal-200"
+                : "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
+            }`}
+          >
+            {hideSecondary ? (
+              <EyeOff className="h-3.5 w-3.5" aria-hidden />
+            ) : (
+              <Eye className="h-3.5 w-3.5" aria-hidden />
+            )}
+            <span className="hidden sm:inline">
+              {hideSecondary ? "Minimal" : "Hide extra"}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => void refreshAll()}
-            className="jm-btn-ghost h-8 px-2 text-xs text-zinc-400"
+            className="jm-btn-ghost h-8 px-2 text-xs text-zinc-300"
             title="Refresh jobs and contacts"
             aria-label="Refresh"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} aria-hidden />
-            <span className="hidden tabular-nums md:inline">{jobs.length}</span>
+            <span className="jm-secondary hidden tabular-nums md:inline">{jobs.length}</span>
           </button>
 
           <button
@@ -271,7 +310,7 @@ export default function App() {
             aria-label="Settings"
           >
             <SettingsIcon
-              className={`h-4 w-4 ${activeGroup === "settings" ? "text-teal-600" : "text-zinc-400"}`}
+              className={`h-4 w-4 ${activeGroup === "settings" ? "text-teal-300" : "text-zinc-400"}`}
               aria-hidden
             />
             <span className="hidden md:inline">Settings</span>

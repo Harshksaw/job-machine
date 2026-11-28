@@ -25,7 +25,7 @@ const BAR_FILL: Record<UsageBar["tone"], string> = {
 };
 const BAR_TEXT: Record<UsageBar["tone"], string> = {
   ok: "text-zinc-300",
-  warn: "text-amber-700",
+  warn: "text-amber-300",
   over: "text-red-300",
   none: "text-zinc-500",
 };
@@ -65,9 +65,9 @@ function readAuto(): boolean {
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  ok: "bg-emerald-500/15 text-emerald-800",
+  ok: "bg-emerald-950/400/15 text-emerald-300",
   idle: "bg-zinc-700/60 text-zinc-300",
-  blocked: "bg-amber-500/15 text-amber-700",
+  blocked: "bg-amber-950/400/15 text-amber-300",
 };
 
 function Section({ icon: Icon, title, note, children }: { icon: typeof Bot; title: string; note?: string; children: React.ReactNode }) {
@@ -165,7 +165,7 @@ export default function Activity({ onOpenDossier }: { onOpenDossier: (id: string
         {row.tool && ` · ${row.tool}`} · {ago(row.updated, now)}
       </span>
       {(row.quiet_minutes ?? 0) >= 5 && row.status === "running" && (
-        <span className="text-xs text-amber-700">quiet {row.quiet_minutes}m</span>
+        <span className="text-xs text-amber-300">quiet {row.quiet_minutes}m</span>
       )}
       {showRetry && (
         <button type="button" className="jm-btn-secondary ml-auto h-7 px-2 text-xs" onClick={() => void retry(row)}>
@@ -223,7 +223,7 @@ export default function Activity({ onOpenDossier }: { onOpenDossier: (id: string
                     <span className="text-sm font-medium text-zinc-100">{row.provider}</span>
                     <span className="text-[11px] text-zinc-500">{row.calls_day} calls today</span>
                     {blocked && (
-                      <span className="ml-auto rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-700">
+                      <span className="ml-auto rounded-full bg-amber-950/400/15 px-2 py-0.5 text-[11px] text-amber-300">
                         {blocked.label}
                         {blocked.label === "Usage limit hit" && blocked.detail ? ` · ${blocked.detail.toLowerCase()}` : ""}
                       </span>

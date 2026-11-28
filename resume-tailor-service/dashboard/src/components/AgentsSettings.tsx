@@ -58,7 +58,7 @@ function LastTest({ status }: { status: AdapterStatus | undefined }) {
   const ok = last.outcome === "ok";
   return (
     <span title={last.error || undefined}>
-      <span className={ok ? "text-teal-300" : "text-rose-700"}>{ok ? "Passed" : last.outcome}</span>
+      <span className={ok ? "text-teal-300" : "text-rose-300"}>{ok ? "Passed" : last.outcome}</span>
       <span className="text-zinc-500"> · {when(last.at)}</span>
       {last.error && <span className="block max-w-[16rem] truncate text-zinc-500">{last.error}</span>}
     </span>
@@ -163,7 +163,7 @@ export default function AgentsSettings() {
           <Bot className="h-4 w-4 text-teal-300" aria-hidden /> Agents and models
         </h2>
         {errors.length > 0 ? (
-          <ul className="mt-3 space-y-0.5 text-sm text-amber-700">
+          <ul className="mt-3 space-y-0.5 text-sm text-amber-300">
             {errors.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -183,7 +183,7 @@ export default function AgentsSettings() {
         <Bot className="h-4 w-4 text-teal-300" aria-hidden /> Agents and models
         <span className="text-xs font-normal text-zinc-500">
           Version {saved.version}, saved {when(saved.updated_at)}
-          {dirty && <span className="text-amber-700"> · unsaved changes</span>}
+          {dirty && <span className="text-amber-300"> · unsaved changes</span>}
         </span>
         <div className="ml-auto flex gap-2">
           <button type="button" onClick={() => void load()} disabled={busy} className="jm-btn-ghost h-8 px-2 text-xs">
@@ -212,7 +212,7 @@ export default function AgentsSettings() {
       </p>
 
       {errors.length > 0 && (
-        <div role="alert" className="mt-3 rounded-md border border-rose-300 bg-rose-50 p-2.5 text-sm text-rose-800">
+        <div role="alert" className="mt-3 rounded-md border border-rose-700 bg-rose-950/40 p-2.5 text-sm text-rose-200">
           <p className="font-medium">That did not work:</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
             {errors.map((line) => (
@@ -350,7 +350,7 @@ export default function AgentsSettings() {
                         Yes
                       </span>
                     ) : (
-                      <span className="text-amber-700" title={`Set ${spec.key_env} in .env`}>
+                      <span className="text-amber-300" title={`Set ${spec.key_env} in .env`}>
                         No ({spec.key_env})
                       </span>
                     )}
@@ -361,7 +361,7 @@ export default function AgentsSettings() {
                     ) : status.health.healthy ? (
                       <span className="text-teal-300">Healthy</span>
                     ) : (
-                      <span className="text-rose-700" title={status.health.reason}>
+                      <span className="text-rose-300" title={status.health.reason}>
                         Unhealthy
                         <span className="block max-w-[12rem] truncate text-zinc-500">{status.health.reason}</span>
                       </span>
@@ -422,7 +422,7 @@ export default function AgentsSettings() {
                           className="inline-flex items-center gap-0.5 rounded border border-zinc-700 py-0.5 pl-1.5 pr-0.5 text-xs"
                         >
                           <span className="text-zinc-500">{index + 1}.</span> {name}
-                          {off.includes(name) && <span className="text-amber-700">(off)</span>}
+                          {off.includes(name) && <span className="text-amber-300">(off)</span>}
                           <button
                             type="button"
                             onClick={() => setPrefs({ ...prefs, prefer: moveItem(prefs.prefer, index, -1) })}
@@ -445,7 +445,7 @@ export default function AgentsSettings() {
                             type="button"
                             onClick={() => setPrefs({ ...prefs, prefer: prefs.prefer.filter((item) => item !== name) })}
                             aria-label={`Remove ${name} from ${step}`}
-                            className="rounded p-0.5 text-zinc-500 hover:text-rose-700"
+                            className="rounded p-0.5 text-zinc-500 hover:text-rose-300"
                           >
                             <X className="h-3 w-3" aria-hidden />
                           </button>
@@ -475,7 +475,7 @@ export default function AgentsSettings() {
                       )}
                     </ol>
                     {off.length > 0 && (
-                      <p className="mt-1 text-xs text-amber-700">
+                      <p className="mt-1 text-xs text-amber-300">
                         {off.join(", ")} {off.length === 1 ? "is" : "are"} turned off, so the router skips{" "}
                         {off.length === 1 ? "it" : "them"} here. Turn {off.length === 1 ? "it" : "them"} on or remove{" "}
                         {off.length === 1 ? "it" : "them"}.

@@ -253,7 +253,7 @@ export default function Inbox({ onOpenDossier, onPeopleChanged, onJobsChanged }:
           role="status"
           className={`flex items-center gap-2 border-b px-4 py-2 text-sm ${
             error
-              ? "border-rose-300 bg-rose-50 text-rose-900"
+              ? "border-rose-700 bg-rose-950/40 text-rose-200"
               : "border-teal-800 bg-teal-950 text-teal-100"
           }`}
         >
@@ -269,7 +269,7 @@ export default function Inbox({ onOpenDossier, onPeopleChanged, onJobsChanged }:
         </div>
       ) : phase === "error" ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-zinc-200">
-          <AlertTriangle className="h-6 w-6 text-rose-700" aria-hidden />
+          <AlertTriangle className="h-6 w-6 text-rose-300" aria-hidden />
           {error}
           <button
             type="button"
@@ -386,12 +386,12 @@ function TicketRow({
           {blocker}
         </p>
       )}
-      <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-zinc-500">
+      <div className="jm-secondary mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-zinc-400">
         <span className={`jm-badge ${statusClass}`}>
           {JOB_STATUS_LABEL[job.status] ?? job.status}
         </span>
         {job.queued_person_count > 0 ? (
-          <span className="inline-flex items-center gap-1 text-sky-700">
+          <span className="inline-flex items-center gap-1 text-sky-300">
             <Send className="h-3 w-3" aria-hidden />
             {job.queued_person_count} to approve
           </span>
@@ -458,12 +458,12 @@ function PersonalAnswersRow({
       aria-current={selected ? "true" : undefined}
       className={`mb-1 w-full rounded-lg border px-3 py-2.5 text-left transition-colors ${
         selected
-          ? "border-amber-400 bg-amber-100"
-          : "border-amber-300 bg-amber-50 hover:bg-amber-100/70"
+          ? "border-amber-600 bg-amber-950/60"
+          : "border-amber-700 bg-amber-950/40 hover:bg-amber-950/60"
       }`}
     >
-      <div className="text-sm font-semibold text-amber-950">Fill personal answers</div>
-      <div className="mt-0.5 text-xs text-amber-900/80">
+      <div className="text-sm font-semibold text-amber-100">Fill personal answers</div>
+      <div className="mt-0.5 text-xs text-amber-200/80">
         Blanks in docs/PERSONAL-ANSWERS.md. Values stay local.
       </div>
     </button>
@@ -488,7 +488,7 @@ function PersonalAnswersDetail() {
           {PERSONAL_BLANKS.map((item) => (
             <li
               key={item.title}
-              className="rounded-md border border-amber-300 bg-amber-50 p-4"
+              className="rounded-md border border-amber-700 bg-amber-950/40 p-4"
             >
               <div className="text-base font-medium text-zinc-100">{item.title}</div>
               <div className="mt-1 text-sm text-zinc-300">{item.hint}</div>
@@ -554,7 +554,7 @@ function BlockedAnswerEditor({
   };
 
   return (
-    <li className="border-t border-amber-300 pt-4 first:border-t-0 first:pt-0">
+    <li className="border-t border-amber-700 pt-4 first:border-t-0 first:pt-0">
       <label htmlFor={`answer-${answer.id}`} className="block text-base font-medium text-zinc-100">
         {answer.question}
       </label>
@@ -569,7 +569,7 @@ function BlockedAnswerEditor({
         placeholder="Type the answer here. Leave blank if you want this listing skipped."
         className="jm-input mt-3 min-h-[6rem] resize-y leading-relaxed"
       />
-      {error && <p className="mt-2 text-sm text-rose-700">{error}</p>}
+      {error && <p className="mt-2 text-sm text-rose-300">{error}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
@@ -753,7 +753,7 @@ function TicketDetail({
         )}
 
         {followUp && (
-          <section className="rounded-md border border-amber-700 bg-amber-50 p-4">
+          <section className="rounded-md border border-amber-700 bg-amber-950/40 p-4">
             <h3 className="text-sm font-semibold text-amber-100">Follow up draft</h3>
             <p className="mt-2 text-sm leading-relaxed text-amber-50/90">
               {followUp.age_days} days since application, {followUp.state}. Use only with a recruiter, talent, or HR contact. Harsh approval is required before any message is sent.
@@ -765,7 +765,7 @@ function TicketDetail({
         )}
 
         {blocked.length > 0 && (
-          <section className="rounded-md border border-amber-700 bg-amber-50 p-4">
+          <section className="rounded-md border border-amber-700 bg-amber-950/40 p-4">
             <h3 className="text-sm font-semibold text-amber-100">
               Needs your input
             </h3>

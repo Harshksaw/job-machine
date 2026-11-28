@@ -176,7 +176,7 @@ export default function JobActivity({ job, onUpdated }: Props) {
           </div>
         </div>
 
-        {error && <p className="mt-3 text-sm text-rose-700">{error}</p>}
+        {error && <p className="mt-3 text-sm text-rose-300">{error}</p>}
 
         <div className="mt-6 divide-y divide-zinc-800 border-y border-zinc-800">
           {activities.map((activity) => (
@@ -191,7 +191,7 @@ export default function JobActivity({ job, onUpdated }: Props) {
                 </time>
               </div>
               {activity.session && (
-                <div className="mt-1 text-xs text-cyan-700">{activity.session}</div>
+                <div className="mt-1 text-xs text-cyan-300">{activity.session}</div>
               )}
               {activity.detail && (
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-zinc-400">

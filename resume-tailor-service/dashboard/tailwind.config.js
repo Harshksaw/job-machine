@@ -1,37 +1,37 @@
 /** @type {import('tailwindcss').Config} */
 
-// Warm cotton-paper and charcoal-ink scale (Hallmark Coral, light mode).
-// Remapping `zinc` and `teal` lets every existing component inherit the
-// high-visibility warm light palette without rewriting hundreds of class names.
+// High-visibility dark slate & crisp off-white ink scale.
+// Every text shade (50..500) is tuned for >= 5:1 contrast on #13161c surfaces.
 const neutral = {
-  50: "#1e1b18",
-  100: "#2a2622",
-  200: "#3d3832",
-  300: "#4e4840",
-  400: "#5f584f",
-  500: "#6e665c",
-  600: "#b8b1a6",
-  700: "#d4cec3",
-  800: "#e5e0d7",
-  900: "#efece6",
-  950: "#f7f5f0",
+  50: "#f8fafc",
+  100: "#eef2f6",
+  200: "#dce2ec",
+  300: "#c5cedb",
+  400: "#a4b0c2",
+  500: "#8b97ab",
+  600: "#3a4252",
+  700: "#2a303c",
+  800: "#1e232c",
+  900: "#161a21",
+  950: "#0b0d11",
 };
 
 const accent = {
-  50: "#7a2211",
-  100: "#8f2a16",
-  200: "#a8341d",
-  300: "#b83d25",
-  400: "#c94a31",
-  500: "#d65b42",
-  600: "#b83d25",
-  700: "#a8341d",
-  800: "#e8b4a8",
-  900: "#f7dcd6",
-  950: "#fdf2ef",
+  50: "#f0fdfa",
+  100: "#ccfbf1",
+  200: "#99f6e4",
+  300: "#5eead4",
+  400: "#2dd4bf",
+  500: "#14b8a6",
+  600: "#0d9488",
+  700: "#0f766e",
+  800: "#115e59",
+  900: "#134e4a",
+  950: "#072624",
 };
 
 export default {
+  darkMode: "class",
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {

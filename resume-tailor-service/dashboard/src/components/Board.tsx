@@ -119,7 +119,7 @@ function BoardCard({ job, onOpen }: { job: JobSummary; onOpen: () => void }) {
           {job.fit_score ?? "–"}
         </span>
       </div>
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
+      <div className="jm-secondary mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
         {job.has_cover_letter && (
           <span className="inline-flex items-center gap-1 text-teal-300">
             <FileText className="h-3 w-3" aria-hidden />
@@ -127,7 +127,7 @@ function BoardCard({ job, onOpen }: { job: JobSummary; onOpen: () => void }) {
           </span>
         )}
         {job.queued_person_count > 0 ? (
-          <span className="inline-flex items-center gap-1 text-sky-700">
+          <span className="inline-flex items-center gap-1 text-sky-300">
             <Send className="h-3 w-3" aria-hidden />
             {job.queued_person_count} to approve
           </span>

@@ -193,7 +193,7 @@ export default function JobResume({ job, busy, onTailor }: Props) {
             Loading artifact...
           </div>
         ) : error ? (
-          <div className="flex items-center gap-2 p-5 text-sm text-rose-700">
+          <div className="flex items-center gap-2 p-5 text-sm text-rose-300">
             <AlertTriangle className="h-4 w-4" />
             {error}
           </div>

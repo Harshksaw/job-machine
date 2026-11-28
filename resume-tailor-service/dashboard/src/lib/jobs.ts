@@ -29,17 +29,17 @@ export const JOB_STATUS_LABEL: Record<string, string> = {
 };
 
 export const JOB_STATUS_STYLE: Record<string, string> = {
-  discovered: "border-zinc-700 bg-zinc-900 text-zinc-100",
-  researching: "border-sky-300 bg-sky-50 text-sky-900",
-  ready: "border-teal-800 bg-teal-950 text-teal-100",
-  applying: "border-amber-300 bg-amber-50 text-amber-900",
-  applied: "border-blue-300 bg-blue-50 text-blue-900",
-  outreach: "border-purple-300 bg-purple-50 text-purple-900",
-  interview: "border-emerald-300 bg-emerald-50 text-emerald-900",
-  offer: "border-lime-400 bg-lime-50 text-lime-900",
-  rejected: "border-rose-300 bg-rose-50 text-rose-900",
-  skipped: "border-zinc-700 bg-zinc-900 text-zinc-300",
-  archived: "border-zinc-700 bg-zinc-900 text-zinc-400",
+  discovered: "border-zinc-600 bg-zinc-800 text-zinc-100",
+  researching: "border-sky-600 bg-sky-950/80 text-sky-200",
+  ready: "border-teal-600 bg-teal-950/80 text-teal-200",
+  applying: "border-amber-600 bg-amber-950/80 text-amber-200",
+  applied: "border-blue-600 bg-blue-950/80 text-blue-200",
+  outreach: "border-purple-600 bg-purple-950/80 text-purple-200",
+  interview: "border-emerald-600 bg-emerald-950/80 text-emerald-200",
+  offer: "border-lime-600 bg-lime-950/80 text-lime-200",
+  rejected: "border-rose-600 bg-rose-950/80 text-rose-200",
+  skipped: "border-zinc-600 bg-zinc-800 text-zinc-200",
+  archived: "border-zinc-600 bg-zinc-800 text-zinc-300",
 };
 
 export const JOB_PRIORITIES = ["low", "normal", "high", "dream"] as const;
@@ -111,10 +111,10 @@ export function formatJobDate(value: string): string {
 }
 
 export function fitTone(score: number | null): string {
-  if (score == null) return "border-zinc-700 bg-zinc-900 text-zinc-200";
-  if (score >= 8) return "border-emerald-300 bg-emerald-50 text-emerald-900";
-  if (score >= 6) return "border-amber-300 bg-amber-50 text-amber-900";
-  return "border-rose-300 bg-rose-50 text-rose-900";
+  if (score == null) return "border-zinc-600 bg-zinc-800 text-zinc-100";
+  if (score >= 8) return "border-emerald-600 bg-emerald-950/80 text-emerald-200";
+  if (score >= 6) return "border-amber-600 bg-amber-950/80 text-amber-200";
+  return "border-rose-600 bg-rose-950/80 text-rose-200";
 }
 
 export function inboxBlocker(job: {

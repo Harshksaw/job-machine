@@ -1,7 +1,7 @@
-/* Hallmark · shape: app screen · genre: modern-minimal · theme: Coral (deal 1/3, seed light-high-visibility-job-search-b2bd·5b9de301·2026-11-28·r0)
- * nav: top bar (5 workflow views + settings) · signature: decision inbox and dossier ledger · states: loading, empty, error, full
- * axes: light/grotesk-sans/warm · posture: restrained · contrast: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P_warm-paper H_top-nav E_coral-rule S_general-sans R_tabular-mono V_5-views · weakest: dense-dark-8-tabs, replaced with warm light cotton surfaces and 5 consolidated workflow tabs */
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: dark-slate (custom high-contrast dark mode)
+ * nav: top bar (5 workflow views + settings + secondary-info toggle) · signature: decision inbox and dossier ledger · states: loading, empty, error, full
+ * axes: dark/grotesk-sans/cool · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P_dark-slate H_top-nav E_teal-rule S_general-sans R_tabular-mono V_5-views · weakest: dim-grey-on-dark, replaced with >=5:1 off-white ink and optional secondary-info hiding */
 @import "./tokens.css";
 @import "./base.css";
 
@@ -11,16 +11,16 @@
 
 :root {
   --jm-canvas: var(--color-paper);
-  --jm-surface: var(--color-cotton);
-  --jm-raised: var(--color-paper-2);
+  --jm-surface: var(--color-paper-2);
+  --jm-raised: var(--color-paper-3);
   --jm-line: var(--color-rule);
   --jm-ink: var(--color-ink);
   --jm-muted: var(--color-ink-2);
   --jm-dim: var(--color-muted);
-  --jm-accent: var(--color-accent-2);
+  --jm-accent: var(--color-accent);
   --jm-focus: var(--color-focus);
-  --jm-warn: oklch(58% 0.14 70);
-  color-scheme: light;
+  --jm-warn: #fbbf24;
+  color-scheme: dark;
 }
 
 html,
@@ -34,8 +34,12 @@ body {
   background: var(--jm-canvas);
   color: var(--jm-ink);
   font-family: var(--font-body);
-  font-size: 15px;
-  line-height: 1.55;
+  font-size: 15.5px;
+  line-height: 1.6;
+}
+
+body.jm-hide-secondary .jm-secondary {
+  display: none !important;
 }
 
 * {
@@ -55,7 +59,7 @@ body {
 
 @media (prefers-contrast: more) {
   * {
-    scrollbar-color: var(--color-ink-2) var(--color-paper-2);
+    scrollbar-color: var(--color-ink-2) var(--color-paper-3);
   }
 }
 
@@ -78,8 +82,8 @@ body {
   z-index: 80;
   transform: translateY(-160%);
   border-radius: var(--radius-input);
-  background: var(--color-board);
-  color: var(--color-board-type);
+  background: var(--color-ink);
+  color: var(--color-paper);
   padding: var(--space-xs) var(--space-sm);
   font-size: 0.875rem;
   font-weight: 600;
@@ -109,7 +113,7 @@ body {
 
 @layer components {
   .jm-input {
-    @apply w-full rounded-md border border-zinc-700 bg-surface px-3 py-2 text-sm text-zinc-50 placeholder:text-zinc-500 transition-colors hover:border-zinc-600 focus:border-teal-600;
+    @apply w-full rounded-md border border-zinc-600 bg-zinc-950 px-3 py-2 text-sm text-zinc-50 placeholder:text-zinc-500 transition-colors hover:border-zinc-500 focus:border-teal-400;
   }
 
   .jm-btn {
@@ -117,23 +121,23 @@ body {
   }
 
   .jm-btn-primary {
-    @apply jm-btn bg-zinc-50 text-zinc-950 shadow-sm hover:bg-zinc-100;
+    @apply jm-btn bg-teal-600 text-white shadow-sm hover:bg-teal-500;
   }
 
   .jm-btn-secondary {
-    @apply jm-btn border border-zinc-700 bg-surface text-zinc-100 hover:border-zinc-600 hover:bg-zinc-900;
+    @apply jm-btn border border-zinc-600 bg-zinc-800 text-zinc-50 hover:border-zinc-500 hover:bg-zinc-700;
   }
 
   .jm-btn-ghost {
-    @apply jm-btn text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50;
+    @apply jm-btn text-zinc-200 hover:bg-zinc-800 hover:text-zinc-50;
   }
 
   .jm-icon-btn {
-    @apply inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-50 disabled:opacity-40;
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-50 disabled:opacity-40;
   }
 
   .jm-badge {
-    @apply inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-xs font-medium leading-5 text-zinc-100;
+    @apply inline-flex items-center gap-1.5 rounded border border-zinc-600 bg-zinc-800 px-2 py-0.5 text-xs font-medium leading-5 text-zinc-100;
   }
 
   .jm-panel {
@@ -142,21 +146,21 @@ body {
   }
 
   .jm-section-title {
-    @apply mb-3 flex items-center gap-2 border-b border-zinc-800 pb-2 text-sm font-semibold text-zinc-100;
+    @apply mb-3 flex items-center gap-2 border-b border-zinc-700 pb-2 text-sm font-semibold text-zinc-50;
   }
 
   .jm-tab {
-    @apply relative inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-50;
+    @apply relative inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-zinc-300 transition-colors hover:text-zinc-50;
   }
 
   .jm-tab[aria-pressed="true"],
   .jm-tab[aria-selected="true"],
   .jm-tab[aria-current="page"] {
-    @apply bg-surface text-zinc-50 shadow-sm ring-1 ring-inset ring-zinc-700;
+    @apply bg-zinc-800 text-zinc-50 ring-1 ring-inset ring-zinc-600;
   }
 
   .jm-nav-tab {
-    @apply relative inline-flex shrink-0 items-center gap-2 px-3 py-2 text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-50;
+    @apply relative inline-flex shrink-0 items-center gap-2 px-3 py-2 text-sm font-medium text-zinc-300 transition-colors hover:text-zinc-50;
   }
 
   .jm-nav-tab[aria-current="page"] {
@@ -171,10 +175,10 @@ body {
   }
 
   .jm-row {
-    @apply w-full border-b border-zinc-800 px-3.5 py-3 text-left transition-colors hover:bg-zinc-900/70;
+    @apply w-full border-b border-zinc-800 px-3.5 py-3 text-left transition-colors hover:bg-zinc-800/60;
   }
 
   .jm-row[aria-current="true"] {
-    @apply bg-teal-950 ring-1 ring-inset ring-teal-800;
+    @apply bg-teal-950/70 ring-1 ring-inset ring-teal-700;
   }
 }

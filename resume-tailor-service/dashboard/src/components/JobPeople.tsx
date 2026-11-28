@@ -102,7 +102,7 @@ export default function JobPeople({ jobId, company, role, onChanged }: Props) {
         Contacts are saved on this listing. Outreach stays with the job after refresh.
       </p>
 
-      {error && <p className="mt-2 text-sm text-rose-700">{error}</p>}
+      {error && <p className="mt-2 text-sm text-rose-300">{error}</p>}
 
       {loading ? (
         <p className="mt-3 text-sm text-zinc-600">Loading people…</p>
@@ -176,7 +176,7 @@ export default function JobPeople({ jobId, company, role, onChanged }: Props) {
                       href={linkedin}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="rounded-md p-2 text-zinc-300 hover:bg-raised hover:text-cyan-800"
+                      className="rounded-md p-2 text-zinc-300 hover:bg-raised hover:text-cyan-200"
                       aria-label={`Open ${person.name} on LinkedIn`}
                     >
                       <Linkedin className="h-4 w-4" aria-hidden />
@@ -190,7 +190,7 @@ export default function JobPeople({ jobId, company, role, onChanged }: Props) {
                           href={safeHref(link.url)!}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="rounded-md p-2 text-zinc-300 hover:bg-raised hover:text-cyan-800"
+                          className="rounded-md p-2 text-zinc-300 hover:bg-raised hover:text-cyan-200"
                           aria-label={link.label || "Open link"}
                         >
                           <ExternalLink className="h-4 w-4" aria-hidden />
