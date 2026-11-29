@@ -1009,7 +1009,41 @@ A deterministic, LLM free fill of the basic details on an ATS form. It **never s
   `next_action` that points at the space. The TaskSpace is handed to Harsh (`handOff()`); never
   reuse it. Gmail is not checked, so the next action says so.
 - **Supported:** Ashby (verified live 2026-11-29: about 6 seconds per form), Greenhouse and
-  Lever (same engine, not yet verified live). Wellfound and board links are unsupported.
+  Lever (same engine, not yet verified live), and Wellfound (verified live 2026-11-29 on a
+  company with no dossier: about 5 seconds, panel opened, note left empty, nothing sent).
+  Himalayas pages and `?gh_jid=` / `?ashby_jid=` embeds are resolved first (below). Other
+  boards and ATS hosts return `unsupported`.
+- **Board links resolve once:** when the apply URL is a `himalayas.app` job page or a company
+  careers page with `?gh_jid=` or `?ashby_jid=`, quick fill (or `POST /api/jobs/<id>/resolve-apply`,
+  plain HTTP unless `{"browser": true}`) finds the employer posting in
+  `app/fillers/resolve.py`, then PATCHes only `apply_url` and logs "Apply URL resolved (<ats>)".
+  A refusal is logged once as "Apply URL not resolved" with the reason and touches nothing else.
+  Batch: `.venv/bin/python scripts/resolve_apply_urls.py` (resolution only, never fills).
+  - Himalayas answers scripts with a Cloudflare challenge (403), and its `applicationLink`
+    is `$undefined` or points back at Himalayas on every page checked. Ego Lite passes the
+    challenge; the page then gives the company domain (`ld+json` `hiringOrganization.sameAs`),
+    which adds a board slug to try. So resolution is mostly a search of the public Greenhouse,
+    Lever and Ashby boards by company slug, matched on the role title.
+  - Every candidate is verified before it is written: the posting is open, names the dossier's
+    company, and its title matches the role. A redirect to another host that is not a posting,
+    another company, another title, or two equal postings in tied regions is refused. Same title
+    in several regions prefers Canada, then the Americas, then remote.
+  - Greenhouse boards embedded on a company site redirect `job-boards.greenhouse.io/<slug>/jobs/<id>`
+    to the company page, so those resolve to `job-boards.greenhouse.io/embed/job_app?for=<slug>&token=<id>`,
+    which is the Greenhouse form itself. Never fetch a board list with `?content=true`: big boards
+    overflow the body cap; read the chosen posting on its own.
+  - First run 2026-11-29 on 29 open dossiers: 4 resolved (all Greenhouse), 10 already had an
+    employer apply URL, 15 failed (no public board under the slug, or no open posting with that
+    title: stale Himalayas copies, Mercor and TELUS gig listings).
+- **Wellfound opener rule:** the job page "Apply" button only opens the apply panel, but
+  `safeClick` refuses the word apply. It is pressed only by `clickApplyOpener` in `common.js`:
+  a BUTTON with explicit `type="button"`, outside every form and dialog, enabled, no `form`
+  attribute, whole text "Apply" or "Apply now". Everything inside the panel, including
+  "Send application", still goes through `safeClick`, which refuses it. The script stops before
+  filling if the page already reads as applied, the click opens a popup or dialog, the panel
+  does not open, or it asks to confirm. The note to the company and free text questions stay
+  empty and are listed; an attached profile resume is kept, never re-uploaded. Verify against
+  `wellfound.com/jobs/applications`, never from the click.
 - **Gotcha:** `ego-browser nodejs` prints the script's `console.log` on **stderr**, not
   stdout. Parse both streams.
 - **Add an ATS:** add a host rule in `pick_filler` (and `form_url` if the form lives on a sub
@@ -1017,8 +1051,8 @@ A deterministic, LLM free fill of the basic details on an ATS form. It **never s
   `app/fillers/scripts/<ats>.js` that calls `runQuickFill({ready, entry, title, skip, resume})`:
   a selector proving the form loaded, the field container, its question title, an area to
   ignore, and the resume input id. The engine in `common.js` discovers, classifies and fills.
-- **Never submit rule:** every click goes through `safeClick` in `common.js`, which refuses
-  text like submit, apply, send, continue or next. No Enter key presses, no `requestSubmit`.
+- **Never submit rule:** every click goes through `safeClick` in `common.js` (the Wellfound
+  opener above is the single exception), which refuses text like submit, apply, send, continue or next. No Enter key presses, no `requestSubmit`.
   `tests/test_fillers.py` checks every script for a direct click or a submit call.
 
 ## Gaps queue (since 2026-11-29)

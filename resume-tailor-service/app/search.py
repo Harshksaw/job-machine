@@ -118,6 +118,28 @@ def quick_fill(
         raise HTTPException(status_code=409, detail=str(error)) from error
 
 
+class ResolveApplyRequest(BaseModel):
+    session: str = Field(default="", max_length=120)
+    # False keeps it to plain HTTP; True may read a Cloudflare guarded page in Ego Lite.
+    browser: bool = False
+
+
+@router.post("/api/jobs/{job_id}/resolve-apply")
+def resolve_apply(
+    job_id: str,
+    data: ResolveApplyRequest | None = None,
+    x_job_machine: str | None = Header(default=None),
+) -> dict:
+    """Resolve a Himalayas page or ?gh_jid / ?ashby_jid embed to the employer's posting and
+    PATCH apply_url. Writes only apply_url plus one activity; never opens a form."""
+    _require_dashboard(x_job_machine)
+    data = data or ResolveApplyRequest()
+    try:
+        return fillers.resolve_apply_url(job_id, session=data.session, browser=data.browser)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
 class WorkflowRequest(BaseModel):
     job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     goal: Literal["research", "prepare", "fill"] = "research"

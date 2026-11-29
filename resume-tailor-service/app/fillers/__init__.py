@@ -1,6 +1,8 @@
 """Quick fill: deterministic basic details on an ATS form through Ego Lite. Never submits.
 
-    pick_filler(url)        -> "ashby" | "greenhouse" | "lever" | "unsupported"
+    pick_filler(url)        -> "ashby" | "greenhouse" | "lever" | "wellfound" | "unsupported"
+    resolve_apply_url(id)   -> a Himalayas page or ?gh_jid/?ashby_jid embed resolved to the
+                               employer's own posting, PATCHed onto apply_url once (resolve.py)
     build_payload(job, ...) -> JSON the browser script reads (values from PERSONAL-ANSWERS.md)
     run_filler(ats, payload) -> parsed result of `ego-browser nodejs` on scripts/<ats>.js
     quick_fill(job_id)      -> gates, claim, fill, one handoff activity, next action
@@ -20,13 +22,14 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 from app import job_store
+from app.fillers import resolve as resolver
 from app.models import JobActivityInput, JobWorkspace
 
 REPO = Path(__file__).resolve().parents[3]
 ANSWERS_PATH = REPO / "docs" / "PERSONAL-ANSWERS.md"
 RESUME_PATH = REPO / "resume.pdf"
 SCRIPTS_DIR = Path(__file__).resolve().parent / "scripts"
-SUPPORTED = ("ashby", "greenhouse", "lever")
+SUPPORTED = ("ashby", "greenhouse", "lever", "wellfound")
 TIMEOUT_S = 90
 # The script stops filling a little before the hard timeout so it can still report.
 SCRIPT_BUDGET_MS = 70_000
@@ -69,6 +72,8 @@ def pick_filler(url: str) -> str:
         return "greenhouse"
     if host == "jobs.lever.co":
         return "lever"
+    if host == "wellfound.com" and re.search(r"/jobs/\d+", urlsplit(url.strip()).path):
+        return "wellfound"
     return "unsupported"
 
 
@@ -79,7 +84,9 @@ def form_url(ats: str, url: str) -> str:
     suffix = {"ashby": "/application", "lever": "/apply"}.get(ats)
     if suffix and not path.endswith(suffix):
         path += suffix
-    return urlunsplit((parts.scheme or "https", parts.netloc, path, parts.query, ""))
+    # Wellfound's apply panel opens from the job page itself; its query is only tracking.
+    query = "" if ats == "wellfound" else parts.query
+    return urlunsplit((parts.scheme or "https", parts.netloc, path, query, ""))
 
 
 def _clean(cell: str) -> str:
@@ -178,7 +185,7 @@ def parse_result(stdout: str) -> dict:
         "questions": list(result.get("questions") or []),
         "errors": list(result.get("errors") or []),
     }
-    for key in ("captcha", "finish", "elapsed_ms"):
+    for key in ("captcha", "finish", "elapsed_ms", "notes", "sent_check", "panel"):
         if key in result:
             out[key] = result[key]
     return out
@@ -246,12 +253,99 @@ def _handoff_detail(result: dict) -> str:
         "Free text questions: "
         + labels(result["questions"], lambda q: f"{q.get('label')}{' [required]' if q.get('required') else ''}"),
     ]
+    if result.get("notes"):
+        lines.append("Notes: " + "; ".join(result["notes"]))
+    if result.get("sent_check"):
+        lines.append(f"Send check: {result['sent_check']}")
     if result.get("captcha"):
         lines.append("Captcha on the page: Harsh submits by hand.")
     if result["errors"]:
         lines.append("Errors: " + "; ".join(result["errors"]))
     lines.append("Not submitted. Gmail unchecked, verify before Submit.")
     return "\n".join(lines)
+
+
+# --- apply URL resolution (Himalayas pages, ?gh_jid / ?ashby_jid embeds) -----------------
+
+RESOLVED_TITLE = "Apply URL resolved"
+UNRESOLVED_TITLE = "Apply URL not resolved"
+_READ_PAGE_JS = """
+const task = await taskSpace(PAYLOAD.space_name);
+let out = { resolve_page: 1, html: "", error: "" };
+try {
+  const page = task.page("p1");
+  await page.goto(PAYLOAD.url, { timeout: 30000 });
+  await page.waitForFunction(() => !/just a moment/i.test(document.title), undefined, { timeout: 25000 });
+  await page.waitForTimeout(1500);
+  out.html = await page.evaluate(() => document.documentElement.outerHTML);
+} catch (error) {
+  out.error = String(error.message || error).slice(0, 200);
+}
+await task.finish({ keep: [] });
+console.log(JSON.stringify(out));
+"""
+
+
+def read_page_in_ego(url: str, *, runner=subprocess.run, timeout: int = 75) -> str:
+    """The page HTML as Ego Lite renders it (past a Cloudflare check), read only. Opens one
+    TaskSpace, never clicks, and closes it. "" on any failure."""
+    payload = {"url": url, "space_name": f"resolve apply {datetime.now(timezone.utc):%Y-%m-%d %H%M%S}"}
+    script = f"const PAYLOAD = {json.dumps(payload)};\n{_READ_PAGE_JS}"
+    try:
+        proc = runner(["ego-browser", "nodejs"], input=script, capture_output=True, text=True, timeout=timeout)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return ""
+    for line in (_text(proc.stdout) + "\n" + _text(proc.stderr)).splitlines():
+        if line.startswith('{"resolve_page"'):
+            try:
+                return json.loads(line).get("html") or ""
+            except ValueError:
+                return ""
+    return ""
+
+
+def resolve_apply_url(
+    job_id: str,
+    *,
+    session: str = "",
+    browser: bool = False,
+    get=None,
+    read_page=None,
+    cache: dict | None = None,
+) -> dict:
+    """Resolve the dossier's board or embed link to the employer's posting and PATCH it onto
+    apply_url (field level, never a full PUT) with one activity, so it resolves once. A
+    refusal is logged once per link and writes nothing else. Never opens a form."""
+    session = session or f"resolve apply {datetime.now():%Y-%m-%d}"
+    job = job_store.get_job(job_id)
+    if job is None:
+        raise LookupError("job not found")
+    source = (job.apply_url or job.job_url or "").strip()
+    if not resolver.needs_resolve(source):
+        return {"status": "skipped", "reason": "apply URL needs no resolution", "url": source,
+                "ats": pick_filler(source)}
+    if job.status in _SETTLED or any(a.kind == "applied" for a in job.activities):
+        return {"status": "skipped", "reason": "Dossier is closed or already applied", "url": source}
+    reader = read_page if read_page is not None else (read_page_in_ego if browser else None)
+    result = resolver.resolve(source, job.company, job.role, get=get or resolver.ats.http,
+                              read_page=reader, cache=cache)
+    out = result.as_dict() | {"from": source}
+    if result.status == "resolved":
+        job_store.patch_job(job_id, {"apply_url": result.url}, reason=RESOLVED_TITLE,
+                            activity_kind="research", session=session)
+        job_store.add_activity(job_id, JobActivityInput(
+            kind="research", title=f"{RESOLVED_TITLE} ({result.ats})", session=session,
+            detail=f"From: {source}\nTo: {result.url}\nHow: {result.method}, checked the posting "
+                   f"is open and names {job.company} and the role.",
+        ))
+        out["filler"] = pick_filler(result.url)
+    else:
+        job_store.add_activity(job_id, JobActivityInput(
+            kind="note", title=UNRESOLVED_TITLE, session=session,
+            detail=f"From: {source}\nReason: {result.reason}\nTried: {', '.join(result.tried) or 'nothing'}",
+            external_id=f"apply-resolve:{job_store.canonical_job_url(source)}:{result.reason[:60]}",
+        ))
+    return out
 
 
 def quick_fill(
@@ -262,14 +356,31 @@ def quick_fill(
     runner=subprocess.run,
     answers_path: Path | None = None,
     resume_path: Path | None = None,
+    resolve_browser: bool = True,
+    resolve_get=None,
+    resolve_read_page=None,
 ) -> dict:
     session = session or f"quick fill {datetime.now().strftime('%Y-%m-%d')}"
     job = job_store.get_job(job_id)
     if job is None:
         raise LookupError("job not found")
-    ats = pick_filler(job.apply_url or job.job_url)
+    url = job.apply_url or job.job_url
+    if resolver.needs_resolve(url):
+        reason = _already_applied(job)
+        if reason:
+            raise QuickFillRefused(reason)
+        read = resolve_read_page or (
+            (lambda page_url: read_page_in_ego(page_url, runner=runner)) if resolve_browser else None
+        )
+        resolved = resolve_apply_url(job_id, session=session, get=resolve_get, read_page=read)
+        if resolved["status"] != "resolved":
+            return {"status": "unsupported", "ats": "unsupported", "url": url,
+                    "resolve": resolved}
+        job = job_store.get_job(job_id)
+        url = job.apply_url
+    ats = pick_filler(url)
     if ats == "unsupported":
-        return {"status": "unsupported", "ats": ats, "url": job.apply_url or job.job_url}
+        return {"status": "unsupported", "ats": ats, "url": url}
     reason = _already_applied(job)
     if reason:
         raise QuickFillRefused(reason)

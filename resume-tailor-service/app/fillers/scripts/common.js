@@ -49,7 +49,7 @@ function classify(label, kind, fields) {
 function newResult() {
   return {
     quick_fill: 1, ats: PAYLOAD.ats, spaceId: null, url: PAYLOAD.url,
-    filled: [], blanks: [], questions: [], errors: [], captcha: false,
+    filled: [], blanks: [], questions: [], errors: [], notes: [], captcha: false,
     finish: PAYLOAD.finish, elapsed_ms: 0,
   };
 }
@@ -73,6 +73,34 @@ async function safeClick(page, css, label) {
     throw new Error("refused to click a submit type button");
   }
   return page.click(css, { label: label.slice(0, 40) });
+}
+
+// The one click allowed on a control that reads "Apply": a page level opener such as
+// Wellfound's "Apply" button that only opens the apply panel. It must be a BUTTON with an
+// explicit type="button", outside every form and dialog, enabled, with no form attribute,
+// and its whole text must be "Apply" or "Apply now". Anything else is refused, so the
+// final send control inside the panel can never be reached through here; that one stays
+// behind safeClick, which refuses it.
+const OPENER_TEXT = /^\s*apply( now)?\s*$/i;
+async function clickApplyOpener(page, css) {
+  const info = await page.evaluate(({ sel, words }) => {
+    const opener = new RegExp(words, "i");
+    const shown = [...document.querySelectorAll(sel)].filter((el) => el.offsetParent !== null || el.getClientRects().length);
+    if (!shown.length) return { refuse: "no apply opener on the page" };
+    const el = shown[0];
+    const text = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+    if (el.tagName !== "BUTTON") return { refuse: `opener is a ${el.tagName}, not a button` };
+    if ((el.getAttribute("type") || "").toLowerCase() !== "button") return { refuse: "opener is not type=button" };
+    if (el.closest("form") || el.hasAttribute("form")) return { refuse: "opener belongs to a form" };
+    if (el.closest('[role="dialog"], dialog, [aria-modal="true"]')) return { refuse: "opener is inside a dialog" };
+    if (el.disabled || el.getAttribute("aria-disabled") === "true") return { refuse: "opener is disabled" };
+    if (!opener.test(text)) return { refuse: `opener text "${text.slice(0, 40)}" is not Apply` };
+    document.querySelectorAll("[data-qf-opener]").forEach((o) => o.removeAttribute("data-qf-opener"));
+    el.setAttribute("data-qf-opener", "1");
+    return { text };
+  }, { sel: css, words: OPENER_TEXT.source });
+  if (info.refuse) throw new Error(`refused apply opener: ${info.refuse}`);
+  return page.click('[data-qf-opener="1"]', { label: "open apply panel" });
 }
 
 async function setText(page, css, value) {
@@ -142,7 +170,10 @@ function discoverInPage(cfg) {
   let n = 0;
   const tag = (el) => { el.setAttribute("data-qf", String(++n)); return `[data-qf="${n}"]`; };
   const seenGroups = new Set();
-  for (const el of document.querySelectorAll("input, textarea, select")) {
+  // cfg.scope: the panel that holds the form (Wellfound's dialog); the page otherwise.
+  const panels = cfg.scope ? [...document.querySelectorAll(cfg.scope)].filter(visible) : [];
+  const root = panels.length ? panels[panels.length - 1] : document;
+  for (const el of root.querySelectorAll("input, textarea, select")) {
     const type = (el.getAttribute("type") || el.tagName).toLowerCase();
     if (el.closest(cfg.skip || "[data-qf-never]")) continue;
     if (type === "file") {
@@ -185,14 +216,25 @@ function discoverInPage(cfg) {
     if (el.value && kind !== "select") item.prefilled = true;
     out.push(item);
   }
+  const resumeArea = cfg.keepAttachedResume && [...root.querySelectorAll("*")].find((n) => n.children.length < 8 && /resume|\bcv\b/i.test(n.innerText || "") && /\.(pdf|docx?)\b/i.test(n.innerText || ""));
   return {
     controls: out,
+    attachedResume: !!resumeArea,
     captcha: !!document.querySelector('iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"]'),
   };
 }
 
-async function fillResume(page, cfg, controls, result) {
+async function fillResume(page, cfg, controls, result, attached) {
   const files = controls.filter((c) => c.kind === "file");
+  if (cfg.keepAttachedResume && attached) {
+    for (const f of files) result.blanks.push({ label: f.label || "file upload", reason: "a resume is already attached, left as is" });
+    result.notes.push("resume: the resume already attached to the panel was kept");
+    return;
+  }
+  if (cfg.keepAttachedResume && !files.length) {
+    result.notes.push("resume: no upload field in the panel, the site sends the profile resume");
+    return;
+  }
   const target = (cfg.resume && files.find((f) => f.id === cfg.resume)) ||
     files.find((f) => /resume|cv\b/i.test(f.label) && !/cover/i.test(f.label));
   for (const f of files) if (f !== target) result.blanks.push({ label: f.label || "file upload", reason: "file field left for Harsh" });
@@ -249,7 +291,9 @@ async function fillControls(page, controls, result, started) {
   }
 }
 
-// cfg: { ready: css that proves the form loaded, entry, title, skip, resume? }
+// cfg: { ready | readyAny: css that proves the page loaded, entry, title, skip, resume?,
+//        scope?: css of the panel holding the form, keepAttachedResume?,
+//        prepare?(page, task, result): runs before discovery, after?(page, task, result) }
 async function runQuickFill(cfg) {
   const started = Date.now();
   const result = newResult();
@@ -260,14 +304,21 @@ async function runQuickFill(cfg) {
     console.log(JSON.stringify({ quick_fill_space: task.spaceId }));
     const page = task.page("p1");
     await page.goto(PAYLOAD.url, { timeout: 30000 });
-    await page.waitForSelector(`loc=css:${cfg.ready}`, { timeout: 25000 });
-    if (cfg.prepare) await cfg.prepare(page);
+    // A selector that may match more than once (Wellfound's two Apply buttons) waits by function.
+    if (cfg.readyAny) {
+      await page.waitForFunction((sel) => !!document.querySelector(sel), cfg.readyAny, { timeout: 25000 });
+    } else {
+      await page.waitForSelector(`loc=css:${cfg.ready}`, { timeout: 25000 });
+    }
+    if (cfg.prepare) await cfg.prepare(page, task, result);
     result.url = await page.url();
-    const found = await page.evaluate(discoverInPage, { entry: cfg.entry, title: cfg.title, skip: cfg.skip });
+    const found = await page.evaluate(discoverInPage, { entry: cfg.entry, title: cfg.title, skip: cfg.skip, scope: cfg.scope,
+      keepAttachedResume: !!cfg.keepAttachedResume });
     result.captcha = found.captcha;
     // Resume first: on Ashby an upload after typing can fail and parse over typed values.
-    await fillResume(page, cfg, found.controls, result);
+    await fillResume(page, cfg, found.controls, result, found.attachedResume);
     await fillControls(page, found.controls, result, started);
+    if (cfg.after) await cfg.after(page, task, result);
     if (PAYLOAD.screenshot) await page.screenshot({ path: PAYLOAD.screenshot }).catch(() => {});
   } catch (error) {
     result.errors.push(String(error.message || error).slice(0, 300));

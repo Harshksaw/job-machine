@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -14,6 +15,7 @@ from fastapi.testclient import TestClient
 from app import fillers, job_store, search, session_store
 from app.models import JobActivityInput, JobWorkspaceInput
 
+FIXTURES = Path(__file__).parent / "fixtures" / "himalayas"
 ASHBY = "https://jobs.ashbyhq.com/acme/11111111-2222-3333-4444-555555555555"
 SYNTHETIC = """# answers
 
@@ -91,7 +93,9 @@ class FakeRunner:
     ("https://boards.greenhouse.io/acme/jobs/123", "greenhouse"),
     ("https://job-boards.greenhouse.io/acme/jobs/123", "greenhouse"),
     ("https://jobs.lever.co/acme/abc-def", "lever"),
-    ("https://wellfound.com/jobs/1-engineer", "unsupported"),
+    ("https://wellfound.com/jobs/1-engineer", "wellfound"),
+    ("https://www.wellfound.com/jobs/3118225-software-engineer?utm_source=x", "wellfound"),
+    ("https://wellfound.com/company/acme/jobs", "unsupported"),
     ("https://himalayas.app/companies/acme/jobs/x", "unsupported"),
     ("https://acme.com/careers?gh_jid=123", "unsupported"),
     ("", "unsupported"),
@@ -106,6 +110,7 @@ def test_form_url_points_at_the_form_once():
     assert fillers.form_url("lever", "https://jobs.lever.co/acme/x") == "https://jobs.lever.co/acme/x/apply"
     gh = "https://job-boards.greenhouse.io/acme/jobs/123?gh_src=a"
     assert fillers.form_url("greenhouse", gh) == gh
+    assert fillers.form_url("wellfound", "https://wellfound.com/jobs/1-eng?utm_source=x") == "https://wellfound.com/jobs/1-eng"
 
 
 # Payload
@@ -141,7 +146,7 @@ def test_script_inlines_payload_before_engine_and_ats_body():
     assert text.startswith("const PAYLOAD = {")
     assert text.index("function runQuickFill") < text.index("await runQuickFill(")
     with pytest.raises(ValueError):
-        fillers.script_text("wellfound", {})
+        fillers.script_text("workable", {})
 
 
 # Result parsing
@@ -223,7 +228,7 @@ def test_an_old_claim_does_not_block(store, answers, resume):
 
 
 def test_unsupported_route_touches_nothing(store):
-    job = _job(job_url="https://wellfound.com/jobs/1-engineer")
+    job = _job(job_url="https://www.linkedin.com/jobs/view/1234567890")
     runner = FakeRunner(_result())
     assert fillers.quick_fill(job.id, runner=runner)["status"] == "unsupported"
     assert runner.calls == [] and len(job_store.get_job(job.id).activities) == len(job.activities)
@@ -278,11 +283,13 @@ def test_failed_fill_still_logs_the_handoff(store, answers, resume):
 # Never submit
 
 def _without_safe_click(source: str) -> str:
-    start = source.find("async function safeClick")
-    if start < 0:
-        return source
-    end = source.index("\n}\n", start)
-    return source[:start] + source[end:]
+    """The source minus the two guarded click functions, the only places a click may live."""
+    for name in ("async function safeClick", "async function clickApplyOpener"):
+        start = source.find(name)
+        if start >= 0:
+            end = source.index("\n}\n", start)
+            source = source[:start] + source[end:]
+    return source
 
 
 @pytest.mark.parametrize("path", sorted(fillers.SCRIPTS_DIR.glob("*.js")), ids=lambda p: p.name)
@@ -294,6 +301,9 @@ def test_scripts_never_click_or_send_a_submit(path):
         assert not re.search(pattern, outside), f"{path.name} uses {pattern} outside safeClick"
     for call in re.findall(r"safeClick\(([^;]*)\)", source):
         assert not re.search(r"submit|apply|send", call, re.I), call
+    # The opener is used only by Wellfound, only on the page level Apply button.
+    for call in re.findall(r"(?<!function )clickApplyOpener\(([^;]*)\)", source):
+        assert path.name == "wellfound.js" and call.strip() == "page, WF_OPENER", call
 
 
 def test_safe_click_refuses_submit_words():
@@ -366,3 +376,216 @@ def test_endpoint_returns_the_result(store, monkeypatch):
                               json={"session": "quick fill test"})
     assert response.status_code == 200 and response.json() == {"status": "filled", "spaceId": 3}
     assert seen == {"job_id": "b" * 32, "session": "quick fill test", "finish": "handoff"}
+
+
+# Wellfound: the apply panel opener and the send button it must never reach
+
+_FAKE_DOM = """
+function makeEl(spec) {
+  const el = {
+    tagName: spec.tag || "BUTTON", innerText: spec.text || "", value: "", disabled: !!spec.disabled,
+    offsetParent: spec.hidden ? null : {}, attrs: Object.assign({}, spec.attrs || {}),
+    getClientRects() { return spec.hidden ? [] : [{}]; },
+    getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; },
+    hasAttribute(n) { return n in this.attrs; },
+    setAttribute(n, v) { this.attrs[n] = String(v); },
+    removeAttribute(n) { delete this.attrs[n]; },
+    closest(sel) { return (spec.inside || []).some((s) => sel.split(",").map((x) => x.trim()).includes(s)) ? {} : null; },
+  };
+  return el;
+}
+function fakePage(specs) {
+  const els = specs.map(makeEl);
+  const clicks = [];
+  globalThis.document = {
+    querySelectorAll(sel) {
+      if (sel === "[data-qf-opener]") return els.filter((e) => e.hasAttribute("data-qf-opener"));
+      return els.filter((e) => e.match !== false);
+    },
+    querySelector(sel) {
+      if (sel === '[data-qf-opener="1"]') return els.find((e) => e.attrs["data-qf-opener"] === "1") || null;
+      return els[0] || null;
+    },
+  };
+  return {
+    clicks,
+    evaluate: async (fn, arg) => fn(arg),
+    click: async (css, opts) => { clicks.push(css); return { popups: [] }; },
+  };
+}
+async function probe(specs, fn) {
+  const page = fakePage(specs);
+  try { await fn(page); return { ok: true, clicks: page.clicks }; }
+  catch (error) { return { ok: false, error: String(error.message), clicks: page.clicks }; }
+}
+const cases = {
+  opener_ok: [[{ text: "Apply", attrs: { type: "button" } }], "open"],
+  opener_now: [[{ text: "Apply now", attrs: { type: "button" } }], "open"],
+  opener_submit_type: [[{ text: "Apply", attrs: { type: "submit" } }], "open"],
+  opener_no_type: [[{ text: "Apply" }], "open"],
+  opener_in_form: [[{ text: "Apply", attrs: { type: "button" }, inside: ["form"] }], "open"],
+  opener_in_dialog: [[{ text: "Apply", attrs: { type: "button" }, inside: ['[role="dialog"]'] }], "open"],
+  opener_send_text: [[{ text: "Send application", attrs: { type: "button" } }], "open"],
+  opener_applied: [[{ text: "Applied", attrs: { type: "button" } }], "open"],
+  opener_link: [[{ tag: "A", text: "Apply" }], "open"],
+  opener_disabled: [[{ text: "Apply", attrs: { type: "button" }, disabled: true }], "open"],
+  opener_form_attr: [[{ text: "Apply", attrs: { type: "button", form: "f1" } }], "open"],
+  send_in_panel: [[{ text: "Send application", attrs: { type: "submit" }, inside: ['[role="dialog"]'] }], "safe"],
+  apply_in_panel: [[{ text: "Apply", attrs: { type: "button" }, inside: ['[role="dialog"]'] }], "safe"],
+  yes_in_panel: [[{ text: "Yes", attrs: { type: "button" }, inside: ['[role="dialog"]'] }], "safe"],
+};
+const out = {};
+for (const [name, [specs, kind]] of Object.entries(cases)) {
+  out[name] = await probe(specs, (page) => kind === "open" ? clickApplyOpener(page, "button") : safeClick(page, "button", "x"));
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_apply_opener_allows_only_a_plain_apply_button_and_send_stays_refused():
+    common = (fillers.SCRIPTS_DIR / "common.js").read_text()
+    script = "const PAYLOAD = {fields:{}};\n" + common + _FAKE_DOM
+    out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    for name in ("opener_ok", "opener_now"):
+        assert got[name]["ok"] and got[name]["clicks"] == ['[data-qf-opener="1"]'], (name, got[name])
+    for name in ("opener_submit_type", "opener_no_type", "opener_in_form", "opener_in_dialog", "opener_send_text",
+                 "opener_applied", "opener_link", "opener_disabled", "opener_form_attr"):
+        assert not got[name]["ok"] and got[name]["clicks"] == [], (name, got[name])
+        assert "refused apply opener" in got[name]["error"], (name, got[name])
+    # Inside the panel, every click goes through safeClick: send and apply are refused.
+    for name in ("send_in_panel", "apply_in_panel"):
+        assert not got[name]["ok"] and got[name]["clicks"] == [] and "refused" in got[name]["error"], (name, got[name])
+    assert got["yes_in_panel"]["ok"] and got["yes_in_panel"]["clicks"] == ["button"]
+
+
+def test_wellfound_script_opens_through_the_opener_and_keeps_the_note_empty():
+    source = (fillers.SCRIPTS_DIR / "wellfound.js").read_text()
+    assert source.count("clickApplyOpener(") == 1
+    assert "insertText" not in source and "setText" not in source and "fill(" not in source
+    assert "keepAttachedResume: true" in source and 'scope: WF_PANEL' in source
+    script = fillers.script_text("wellfound", {"url": "https://wellfound.com/jobs/1-eng"})
+    assert script.index("const PAYLOAD") < script.index("async function clickApplyOpener") < script.index("WF_OPENER")
+
+
+def test_wellfound_quick_fill_reports_blanks_questions_and_send_check(store, answers, resume):
+    job = _job(job_url="https://wellfound.com/jobs/3118225-software-engineer?utm_source=x")
+    out = _result(ats="wellfound", url="https://wellfound.com/jobs/3118225-software-engineer", captcha=False,
+                  filled=[{"label": "Are you authorized to work in Canada?", "field": "authorized_canada"}],
+                  questions=[{"label": "What interests you about working for Acme?", "required": True}],
+                  notes=["resume: the resume already attached to the panel was kept"],
+                  sent_check="not sent: panel still open, send button untouched",
+                  panel={"buttons": ["Send application"], "controls": 3})
+    runner = FakeRunner(out)
+    result = fillers.quick_fill(job.id, runner=runner, answers_path=answers, resume_path=resume)
+    assert result["ats"] == "wellfound" and result["status"] == "filled"
+    assert result["sent_check"].startswith("not sent") and result["panel"]["controls"] == 3
+    stdin = runner.calls[0][1]["input"]
+    assert '"url": "https://wellfound.com/jobs/3118225-software-engineer"' in stdin
+    detail = next(a.detail for a in job_store.get_job(job.id).activities if a.title == fillers.HANDOFF_TITLE)
+    assert "What interests you about working for Acme? [required]" in detail
+    assert "Send check: not sent" in detail and "already attached" in detail
+
+
+# Apply URL resolution inside quick fill
+
+HIM = "https://himalayas.app/companies/acme/jobs/backend-engineer"
+GH_JOB = {"id": 4242, "title": "Backend Engineer", "company_name": "Acme",
+          "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/4242",
+          "content": "&lt;p&gt;Acme is hiring a backend engineer.&lt;/p&gt;", "location": {"name": "Remote"}}
+
+
+def _fake_http(routes):
+    calls = []
+
+    def get(method, url):
+        calls.append(url)
+        for prefix, (status, body) in routes.items():
+            if url.startswith(prefix):
+                return status, url, body if isinstance(body, str) else json.dumps(body)
+        return 404, url, ""
+    get.calls = calls
+    return get
+
+
+def test_quick_fill_resolves_a_himalayas_dossier_then_fills_the_employer_form(store, answers, resume):
+    job = _job(job_url=HIM, apply_url="", role="Backend Engineer")
+    get = _fake_http({
+        HIM: (403, "<title>Just a moment...</title>"),
+        "https://boards-api.greenhouse.io/v1/boards/acme/jobs/4242": (200, GH_JOB),
+        "https://boards-api.greenhouse.io/v1/boards/acme/jobs": (200, {"jobs": [GH_JOB]}),
+    })
+    runner = FakeRunner(_result(ats="greenhouse"))
+    result = fillers.quick_fill(job.id, runner=runner, answers_path=answers, resume_path=resume,
+                                resolve_browser=False, resolve_get=get)
+    assert result["ats"] == "greenhouse" and result["status"] == "filled"
+    saved = job_store.get_job(job.id)
+    assert saved.apply_url == "https://job-boards.greenhouse.io/acme/jobs/4242" and saved.job_url == HIM
+    assert any(a.title == "Apply URL resolved (greenhouse)" and HIM in a.detail for a in saved.activities)
+    assert '"url": "https://job-boards.greenhouse.io/acme/jobs/4242"' in runner.calls[0][1]["input"]
+
+
+def test_quick_fill_unresolved_board_link_does_not_claim_or_fill(store):
+    job = _job(job_url=HIM, apply_url="", role="Backend Engineer")
+    runner = FakeRunner(_result())
+    result = fillers.quick_fill(job.id, runner=runner, resolve_browser=False,
+                                resolve_get=_fake_http({HIM: (403, "")}))
+    assert result["status"] == "unsupported" and result["resolve"]["status"] == "failed"
+    saved = job_store.get_job(job.id)
+    assert runner.calls == [] and saved.apply_url == ""
+    assert not any(a.title.startswith("Claimed by") for a in saved.activities)
+    assert [a.title for a in saved.activities].count(fillers.UNRESOLVED_TITLE) == 1
+
+
+def test_quick_fill_browser_fallback_reads_the_page_through_ego(store, answers, resume):
+    job = _job(job_url=HIM, apply_url="", role="Backend Engineer")
+    seen = []
+
+    def reader(url):
+        seen.append(url)
+        return (FIXTURES / "next_data.html").read_text().replace("Data Engineer", "Backend Engineer")
+
+    get = _fake_http({HIM: (403, ""), "https://boards-api.greenhouse.io/v1/boards/acme/jobs/4242": (200, GH_JOB)})
+    result = fillers.quick_fill(job.id, runner=FakeRunner(_result(ats="greenhouse")), answers_path=answers,
+                                resume_path=resume, resolve_get=get, resolve_read_page=reader)
+    assert seen == [HIM] and result["ats"] == "greenhouse"
+    assert job_store.get_job(job.id).apply_url == "https://job-boards.greenhouse.io/acme/jobs/4242?gh_src=abc"
+
+
+def test_resolve_apply_url_runs_once_and_skips_applied(store):
+    job = _job(job_url=HIM, apply_url="", role="Backend Engineer")
+    get = _fake_http({
+        HIM: (403, ""),
+        "https://boards-api.greenhouse.io/v1/boards/acme/jobs/4242": (200, GH_JOB),
+        "https://boards-api.greenhouse.io/v1/boards/acme/jobs": (200, {"jobs": [GH_JOB]}),
+    })
+    first = fillers.resolve_apply_url(job.id, get=get)
+    assert first["status"] == "resolved" and first["filler"] == "greenhouse"
+    second = fillers.resolve_apply_url(job.id, get=get)
+    assert second["status"] == "skipped"
+    applied = _job(company="Other", job_url=HIM.replace("acme", "other"), status="applied")
+    assert fillers.resolve_apply_url(applied.id, get=get)["status"] == "skipped"
+
+
+def test_resolve_apply_url_endpoint(store, monkeypatch):
+    seen = {}
+
+    def fake(job_id, *, session, browser):
+        seen.update(job_id=job_id, browser=browser)
+        return {"status": "resolved"}
+
+    monkeypatch.setattr(fillers, "resolve_apply_url", fake)
+    client = _client()
+    assert client.post(f"/api/jobs/{'c' * 32}/resolve-apply").status_code == 403
+    response = client.post(f"/api/jobs/{'c' * 32}/resolve-apply", headers={"X-Job-Machine": "dashboard"})
+    assert response.status_code == 200 and seen == {"job_id": "c" * 32, "browser": False}
+
+
+def test_read_page_in_ego_parses_the_html_line_and_closes():
+    runner = FakeRunner(json.dumps({"resolve_page": 1, "html": "<html>ok</html>", "error": ""}))
+    assert fillers.read_page_in_ego(HIM, runner=runner) == "<html>ok</html>"
+    script = runner.calls[0][1]["input"]
+    assert "finish({ keep: [] })" in script and ".click(" not in script
+    assert fillers.read_page_in_ego(HIM, runner=FakeRunner(raises=FileNotFoundError())) == ""
