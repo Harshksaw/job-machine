@@ -444,6 +444,7 @@ export interface ResearchItem {
   location: string;
   remote_scope: string;
   open_to_canada: boolean | null;
+  hiring_label?: string;
   salary: string;
   posted: string;
   status: string;
@@ -924,4 +925,46 @@ export function sendMailDraft(id: string, confirmToken: string): Promise<{ sent:
     { method: "POST", headers: DASHBOARD_WRITE, body: JSON.stringify({ confirm_token: confirmToken }) },
     "Failed to send the email.",
   );
+}
+
+export type WorkerState = "working" | "quiet" | "stalled" | "stopped" | "queued";
+
+export interface WorkerRow {
+  id: string;
+  kind: "workflow" | "lane" | "file";
+  name: string;
+  state: WorkerState;
+  quiet_seconds: number | null;
+  log: string;
+  log_size?: number;
+  started?: string | null;
+  updated?: string;
+  job_id?: string;
+  goal?: string;
+  stage?: string;
+  step?: number;
+  steps?: number;
+  tool?: string;
+  status?: string;
+  detail?: string;
+  batches_today?: number;
+  last_line?: string;
+}
+
+export interface WorkersSnapshot {
+  slots: number;
+  workflows: WorkerRow[];
+  finished: WorkerRow[];
+  lanes: WorkerRow[];
+  logs: WorkerRow[];
+  now: string;
+}
+
+export function getWorkers(): Promise<WorkersSnapshot> {
+  return jsonRequest("/api/workers", {}, "Failed to load workers.");
+}
+
+export function getWorkerLog(kind: WorkerRow["kind"], name: string, lines = 200): Promise<{ lines: string[]; size: number; quiet_seconds: number | null }> {
+  const qs = new URLSearchParams({ kind, name, lines: String(lines) });
+  return jsonRequest(`/api/workers/log?${qs.toString()}`, {}, "Failed to load the log.");
 }

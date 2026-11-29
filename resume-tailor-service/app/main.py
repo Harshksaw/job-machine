@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
 from app import (
-    dashboard, job_store, jobs, people, render, search, sessions, system, tailor, telemetry,
+    dashboard, job_store, jobs, people, render, search, sessions, system, tailor, telemetry, workers,
 )
 from app.bank import load_bank
 from app.pipeline import api as pipeline_api
@@ -111,6 +111,7 @@ app.include_router(jobs.router)
 app.include_router(sessions.router)
 app.include_router(search.router)
 app.include_router(system.router)
+app.include_router(workers.router)
 # Agents and models settings (spec 13.5) and pipeline runs. The worker pool is started
 # by the lifespan above, only when PIPELINE_WORKERS > 0.
 app.include_router(pipeline_api.router)

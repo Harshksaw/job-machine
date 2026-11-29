@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity as ActivityIcon,
+  Cpu,
   BriefcaseBusiness,
   Columns3,
   Eye,
@@ -28,9 +29,10 @@ import Settings from "./components/Settings";
 import Pipeline from "./components/Pipeline";
 import Flow from "./components/Flow";
 import Activity from "./components/Activity";
+import Workers from "./components/Workers";
 import { toggleIds } from "./lib/selection";
 
-type View = "inbox" | "workspace" | "board" | "people" | "search" | "pipeline" | "flow" | "activity" | "settings";
+type View = "inbox" | "workspace" | "board" | "people" | "search" | "pipeline" | "flow" | "activity" | "workers" | "settings";
 type NavGroup = "inbox" | "jobs" | "people" | "search" | "automation" | "activity" | "settings";
 
 const CLOSED = new Set(["rejected", "skipped", "archived"]);
@@ -44,6 +46,7 @@ function viewFromHash(): View {
     head === "pipeline" ||
     head === "flow" ||
     head === "activity" ||
+    head === "workers" ||
     head === "settings"
     ? head
     : "inbox";
@@ -52,6 +55,7 @@ function viewFromHash(): View {
 function groupForView(view: View): NavGroup {
   if (view === "workspace" || view === "board") return "jobs";
   if (view === "pipeline" || view === "flow") return "automation";
+  if (view === "workers") return "activity";
   return view;
 }
 
@@ -281,6 +285,15 @@ export default function App() {
                 <ActivityIcon className="h-3.5 w-3.5" aria-hidden />
                 Activity
               </button>
+              <button
+                type="button"
+                onClick={() => go("workers")}
+                aria-pressed={view === "workers"}
+                className="jm-tab h-8 px-2.5 text-xs"
+              >
+                <Cpu className="h-3.5 w-3.5" aria-hidden />
+                Workers
+              </button>
             </div>
           )}
 
@@ -363,6 +376,8 @@ export default function App() {
           <Settings />
         ) : (
           <div className="h-full overflow-y-auto">
+        ) : view === "workers" ? (
+          <Workers onOpenDossier={openDossier} />
             <People people={people} companies={companies} onChanged={() => void refreshAll()} />
           </div>
         )}
