@@ -947,9 +947,19 @@ changes every profile at once.
   `unsupported_stage`. Dispatch only queues; the claim gates still run when work starts.
 - **Tier:** read from the reviewed tier in `research_brief` or `next_action`, else the
   location classifier (`tier_source` in each item's `inputs` says which).
-- **Not built yet:** day of week schedules (a profile's `schedule` is stored but nothing
-  fires it), the dashboard editor, Fantastic Jobs as a profile source (it stays on the
-  budgeted dashboard presets), cost caps from `/api/pipeline/stats`.
+- **Schedules:** `schedule` (days, `at` HH:MM, `tz`) is fired by `ScheduleTicker` in the app
+  lifespan, once a minute, whether or not the worker pool is on. A slot missed while the
+  service was down still fires later that day, never twice (`scheduled_for` on the run).
+  A scheduled dry run profile only logs its plan.
+- **Dashboard:** Settings -> Run profiles: JSON editor, save version, dry run plan with reason
+  per dossier, a "I read the plan" box before "Queue the selected work", recent runs.
+- **Not built yet:** `outreach_draft` executor (needs an agent prompt and Harsh's approval step),
+  Fantastic Jobs as a profile source (stays on the budgeted dashboard presets), cost caps from
+  `/api/pipeline/stats`, structured `tier` stored on the dossier (the planner still reads it
+  from the brief text, else the location classifier).
+- **Starter profiles** saved 2026-11-29, all `dry_run: true`: `mon-research-ca`,
+  `tue-apply-fill-tier-a`, `wed-research-a2`. Set `dry_run` false on a version to let its
+  schedule queue work.
 
 Sample, Tuesday apply fill for Tier A:
 
