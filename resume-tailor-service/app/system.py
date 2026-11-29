@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -14,7 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Body, Header, HTTPException
 
 from app import (
     agent_health,
@@ -33,6 +34,8 @@ router = APIRouter()
 REPO = Path(__file__).resolve().parents[2]
 _AI_USAGE = REPO / "logs" / "ai-usage.json"
 _AI_POLICY = REPO / "tools" / "ai-meter" / "policy.json"
+_CLAUDE_USAGE = Path(__file__).resolve().parents[1] / "data" / "claude_usage.json"
+_CODEX_SESSIONS = Path.home() / ".codex" / "sessions"
 _STARTED_AT = datetime.now(timezone.utc)
 
 _POST_APPLY = {"applied", "outreach", "interview", "offer", "rejected"}
@@ -132,24 +135,128 @@ def funnel(jobs: list[dict], today: date | None = None) -> dict:
     }
 
 
+def _codex_limits(sessions_dir: Path = _CODEX_SESSIONS) -> dict | None:
+    if not sessions_dir.is_dir():
+        return None
+    try:
+        files = sorted(sessions_dir.rglob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
+    except OSError:
+        return None
+    for path in files[:30]:
+        try:
+            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        for line in reversed(lines[-150:]):
+            if "rate_limits" not in line:
+                continue
+            try:
+                obj = json.loads(line)
+            except ValueError:
+                continue
+            rl = (obj.get("payload") or {}).get("rate_limits")
+            if not isinstance(rl, dict) or not rl.get("primary"):
+                continue
+            primary = rl.get("primary") or {}
+            secondary = rl.get("secondary") or {}
+
+            def _fmt_reset(epoch: object) -> str | None:
+                if not isinstance(epoch, (int, float)):
+                    return None
+                return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat()
+
+            return {
+                "plan": rl.get("plan_type"),
+                "five_hour": {
+                    "used_pct": primary.get("used_percent"),
+                    "resets_at": _fmt_reset(primary.get("resets_at")),
+                },
+                "weekly": {
+                    "used_pct": secondary.get("used_percent"),
+                    "resets_at": _fmt_reset(secondary.get("resets_at")),
+                } if secondary else None,
+                "updated_at": obj.get("timestamp"),
+            }
+    return None
+
+
+def parse_claude_usage(text: str) -> dict | None:
+    """Parse pasted Claude Code `/usage` output into 5-hour and weekly percentages."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    pct_re = re.compile(r"(\d+(?:\.\d+)?)\s*%\s*used", re.IGNORECASE)
+    reset_re = re.compile(r"Resets?\s+(.+)", re.IGNORECASE)
+
+    def _extract(section_keys: tuple[str, ...]) -> dict | None:
+        for idx, line in enumerate(lines):
+            low = line.lower()
+            if any(key in low for key in section_keys):
+                window = lines[idx : idx + 5]
+                pct = None
+                reset = None
+                for item in window:
+                    if pct is None:
+                        m = pct_re.search(item)
+                        if m:
+                            pct = float(m.group(1))
+                    if reset is None:
+                        r = reset_re.search(item)
+                        if r:
+                            reset = r.group(1).strip()
+                if pct is not None:
+                    return {"used_pct": pct, "resets_text": reset}
+        return None
+
+    five_hour = _extract(("current session", "5-hour", "5 hour", "session"))
+    weekly = _extract(("current week", "weekly", "week (all"))
+    if five_hour is None and weekly is None:
+        # Fallback: pick first two `% used` lines in order.
+        matches = [float(m.group(1)) for line in lines if (m := pct_re.search(line))]
+        if not matches:
+            return None
+        five_hour = {"used_pct": matches[0], "resets_text": None}
+        weekly = {"used_pct": matches[1], "resets_text": None} if len(matches) > 1 else None
+    return {
+        "five_hour": five_hour,
+        "weekly": weekly,
+        "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+
+
+def _claude_limits(path: Path = _CLAUDE_USAGE) -> dict | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def _ai_usage() -> dict | None:
     try:
         usage = json.loads(_AI_USAGE.read_text(encoding="utf-8"))
         budgets = json.loads(_AI_POLICY.read_text(encoding="utf-8")).get("budgets", {})
     except (OSError, ValueError):
-        return None
-    providers = [
-        {"provider": name, "day": spend.get("day", 0), "week": spend.get("week", 0),
-         "calls_day": spend.get("calls_day", 0),
-         "day_budget": budgets.get(name, {}).get("day"),
-         "week_budget": budgets.get(name, {}).get("week")}
-        for name, spend in usage.get("providers", {}).items()
-        if spend.get("week") or name in budgets
-    ]
+        usage, budgets = {}, {}
+
+    merged: dict[str, dict] = {}
+    for name, spend in (usage.get("providers") or {}).items():
+        canon = "cursor" if name == "cursor-ide" else name
+        if canon == "opencode":
+            continue
+        row = merged.setdefault(canon, {"provider": canon, "day": 0.0, "week": 0.0, "calls_day": 0,
+                                       "day_budget": budgets.get(canon, {}).get("day"),
+                                       "week_budget": budgets.get(canon, {}).get("week")})
+        row["day"] += float(spend.get("day", 0) or 0)
+        row["week"] += float(spend.get("week", 0) or 0)
+        row["calls_day"] += int(spend.get("calls_day", 0) or 0)
+
+    providers = [row for row in merged.values() if row["week"] or row["calls_day"] or row["provider"] in budgets]
     return {
         "generated_at": usage.get("generated_at"),
         "providers": providers,
         "agents": agent_health.agent_health(agent_runs.LOG_DIR),
+        "limits": {
+            "codex": _codex_limits(),
+            "claude": _claude_limits(),
+        },
     }
 
 
@@ -171,6 +278,25 @@ def stats(refresh: bool = False) -> dict:
     if refresh or _stats_cache["value"] is None or time.monotonic() - _stats_cache["at"] > _STATS_TTL:
         _stats_cache.update(at=time.monotonic(), value=_stats())
     return _stats_cache["value"]
+
+
+@router.post("/api/system/claude-usage")
+def save_claude_usage(
+    payload: dict = Body(...),
+    x_job_machine: str | None = Header(default=None),
+) -> dict:
+    _require_dashboard(x_job_machine)
+    text = str(payload.get("text") or "")
+    parsed = parse_claude_usage(text)
+    if parsed is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Could not find any `% used` lines in the pasted /usage text.",
+        )
+    _CLAUDE_USAGE.parent.mkdir(parents=True, exist_ok=True)
+    _CLAUDE_USAGE.write_text(json.dumps(parsed, indent=2), encoding="utf-8")
+    _stats_cache.update(at=0.0, value=None)
+    return parsed
 
 
 @router.get("/api/system/telemetry")

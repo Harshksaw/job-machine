@@ -462,6 +462,19 @@ export function dismissResearch(id: string): Promise<{ ok: boolean }> {
   return jsonRequest(`/api/research/${encodeURIComponent(id)}/dismiss`, { ...DASHBOARD_POST }, "Failed to dismiss.");
 }
 
+export interface ToolWindow {
+  used_pct: number | null;
+  resets_at?: string | null;
+  resets_text?: string | null;
+}
+
+export interface ToolLimit {
+  plan?: string | null;
+  five_hour?: ToolWindow | null;
+  weekly?: ToolWindow | null;
+  updated_at?: string | null;
+}
+
 export interface SystemStats {
   generated_at: string;
   totals: {
@@ -495,6 +508,10 @@ export interface SystemStats {
       detail: string;
       at: string | null;
     }[];
+    limits?: {
+      codex?: ToolLimit | null;
+      claude?: ToolLimit | null;
+    };
   } | null;
   service: { started_at: string; database: string };
 }
@@ -544,6 +561,18 @@ export interface TelemetrySummary {
 
 export function getSystemStats(refresh = false): Promise<SystemStats> {
   return jsonRequest(`/api/system/stats${refresh ? "?refresh=true" : ""}`, {}, "Failed to load stats.");
+}
+
+export function saveClaudeUsage(text: string): Promise<ToolLimit> {
+  return jsonRequest(
+    "/api/system/claude-usage",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Job-Machine": "dashboard" },
+      body: JSON.stringify({ text }),
+    },
+    "Failed to parse Claude /usage output."
+  );
 }
 
 export function listConnections(): Promise<ConnectionInfo[]> {
