@@ -27,6 +27,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SERVICE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SERVICE))
+from app.regions import hiring_priority, reviewed_tier, work_priority_tier  # noqa: E402
+
 REPO = SERVICE.parent
 API = "http://127.0.0.1:8420"
 TOOLS = ("cursor", "codex", "opencode", "antigravity", "gemini")
@@ -51,8 +54,12 @@ def call(path: str, body: dict | None = None):
 
 
 def tier_of(job: dict) -> str | None:
-    match = TIER.search((job.get("notes") or "") + " " + (job.get("next_action") or ""))
-    return match.group(1) if match else None
+    assigned = job.get("reviewed_tier") or reviewed_tier(job.get("research_brief"), job.get("next_action"))
+    if not assigned:
+        old_notes = TIER.findall(job.get("notes") or "")
+        assigned = old_notes[-1] if old_notes else ""
+    return work_priority_tier(assigned, job.get("fit_score"), job.get("work_mode") or "",
+                              (job.get("discovery_region") or {}).get("posted", "")) or None
 
 
 def parse_tools(value: str | None) -> list[str]:
@@ -80,14 +87,20 @@ def pick(args) -> int:
     for job in jobs:
         if job["status"] not in statuses or job["id"] in busy:
             continue
-        if (job.get("fit_score") or 0) < args.min_fit:
+        floor = max(args.min_fit, 8) if args.lane == "outreach" else args.min_fit
+        if (job.get("fit_score") or 0) < floor:
             continue
         if args.tier and tier_of(job) != args.tier:
             continue
         if args.lane == "outreach" and (job.get("person_count") or 0) > 0:
             continue
         rows.append(job)
-    rows.sort(key=lambda job: (-(job.get("fit_score") or 0), job.get("updated_at") or ""))
+    # Same order as the dashboard: tier and location, then priority (dream, high, normal, low such
+    # as big companies), then best fit.
+    rank = {"dream": 0, "high": 1, "normal": 2, "low": 3}
+    rows.sort(key=lambda job: (hiring_priority(job, tier_of(job) or "").order,
+                               rank.get(job.get("priority"), 2),
+                               -(job.get("fit_score") or 0), job.get("updated_at") or ""))
     rows = rows[: args.n]
     if not rows:
         print(f"No {args.lane} candidates match (min fit {args.min_fit}, tier {args.tier or 'any'}).")

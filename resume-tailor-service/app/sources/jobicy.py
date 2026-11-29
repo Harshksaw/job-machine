@@ -21,6 +21,7 @@ import urllib.request
 from typing import Callable
 
 from app import job_store, research_store
+from app.titles import SENIOR_TITLE
 from app.regions import tag_item
 
 API = "https://jobicy.com/api/v2/remote-jobs"
@@ -35,7 +36,6 @@ PRESETS: dict[str, dict] = {
     },
 }
 
-_SENIOR = re.compile(r"senior|staff|principal|lead|manager|director|head|\bsr\b", re.I)
 
 
 class JobicyError(RuntimeError):
@@ -115,8 +115,7 @@ def run_search(preset: str, fetch: Callable[[str], dict] | None = None) -> dict:
     dropped: dict[str, int] = {}
     for job in seen.values():
         title = html.unescape(job.get("jobTitle") or "")
-        level = job.get("jobLevel") or ""
-        if _SENIOR.search(title) or (_SENIOR.search(level) and "entry" not in level.lower()):
+        if SENIOR_TITLE.search(title):
             skipped += 1
             continue
         item = to_research(job, preset)

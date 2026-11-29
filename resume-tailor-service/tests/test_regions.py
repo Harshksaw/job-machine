@@ -10,22 +10,22 @@ from app.regions import Classification, classify_location, is_india
         ("Canada", "A", "canada"),
         ("Remote - Canada", "A", "canada"),
         ("USA, Canada", "A", "canada"),
-        ("North America", "A", "canada"),
+        ("North America", "A", "americas"),
         ("Toronto, ON", "A", "canada"),
-        ("Americas", "A", "canada"),
+        ("Americas", "A", "americas"),
         ("Worldwide", "A", "worldwide"),
         ("Anywhere in the World", "A", "worldwide"),
         ("Global", "A", "worldwide"),
         ("Europe, Canada", "A", "canada"),
-        ("", "A", "unspecified"),
-        ("Remote", "A", "unspecified"),
+        ("", "unknown", "unspecified"),
+        ("Remote", "unknown", "unspecified"),
         # Tier A2: limited to US, UK, Australia, New Zealand or another non India country.
         ("USA", "A2", "us"),
         ("US", "A2", "us"),
         ("United States", "A2", "us"),
         ("US Only", "A2", "us"),
         ("Remote (U.S.)", "A2", "us"),
-        ("US time zones", "A2", "us"),
+        ("US time zones", "unknown", "unspecified"),
         ("United Kingdom", "A2", "uk"),
         ("UK", "A2", "uk"),
         ("London, England", "A2", "uk"),
@@ -54,7 +54,7 @@ from app.regions import Classification, classify_location, is_india
         ("Liechtenstein", "E", "europe"),
         ("Czechia", "E", "europe"),
         ("Spain, Portugal, Poland", "E", "europe"),
-        ("Remote (CET +/- 2 hours)", "E", "europe"),
+        ("Remote (CET +/- 2 hours)", "unknown", "unspecified"),
     ],
 )
 def test_classify_location_tiers(location, tier, region):
@@ -152,3 +152,35 @@ def test_a_company_based_in_serbia_is_tier_e():
 def test_exclusions_and_work_authorization_narrow_the_place(location, tier, region):
     where = classify_location(location)
     assert (where.tier, where.region) == (tier, region)
+
+
+def test_customer_location_is_not_the_company_base():
+    assert classify_location("Canada", description="We serve customers based in India.").region == "canada"
+
+
+def test_bare_remote_is_kept_for_research_without_confirming_canada():
+    from app.regions import tag_item
+    item = {"location": "Remote"}
+    assert tag_item(item).tier == "unknown"
+    assert item["open_to_canada"] is None
+
+@pytest.mark.parametrize("scope, region", [
+    ("Canada, UK hours", "canada"),
+    ("Anywhere in the US", "us"),
+    ("North America (US residents only)", "us"),
+    ("Worldwide, US work authorization required, UK hours", "us"),
+    ("Worldwide, work European hours", "worldwide"),
+    ("Must be available during US Eastern business hours", "unspecified"),
+])
+def test_hiring_location_is_separate_from_team_hours(scope, region):
+    assert classify_location("Remote", scope).region == region
+
+
+def test_reviewed_europe_tier_sorts_by_actual_hiring_scope_before_fit():
+    from app.regions import hiring_priority
+    scopes = ["Germany", "", "Worldwide", "Canada", "North America"]
+    rows = [{"reviewed_tier": "E", "source": "Fantastic Jobs (ats)", "location": "Berlin",
+             "discovery_region": {"tier": "E", "remote_scope": scope}} for scope in scopes]
+    ranked = sorted(rows, key=lambda row: hiring_priority(row).order)
+    assert [row["discovery_region"]["remote_scope"] for row in ranked] == [
+        "Canada", "North America", "Worldwide", "Germany", ""]

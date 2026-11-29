@@ -7,7 +7,7 @@
     .venv/bin/python scripts/cursor_queue.py run outreach         # people and drafts
 
 Targeting (AGENTS.md "Search policy since 2026-11-25"): remote only, nothing based in India,
-small startups first, big companies set aside. Tier A (open to Canada or anywhere) first,
+small startups first, big companies sorted lower (priority low, never skipped for size). Tier A (open to Canada or anywhere) first,
 then Tier A2 (limited to the US, UK, Australia, New Zealand or another non India country),
 then Tier B, Tier E (European companies or Europe only roles) last. Outreach is Tier A only. Each `run` starts one `cursor-agent -p` per batch, waits for it, then
 starts the next, so a lane never holds more than one agent. A lock file per lane stops a
@@ -31,7 +31,8 @@ from pathlib import Path
 API = "http://127.0.0.1:8420"
 SERVICE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SERVICE))
-from app.regions import is_india  # noqa: E402
+from app.titles import SENIOR_TITLE
+from app.regions import hiring_priority, is_india, reviewed_tier, work_priority_tier  # noqa: E402
 REPO = SERVICE.parent
 STATE = SERVICE / "data" / "cursor_queue_state.json"
 LOG_DIR = REPO / "logs" / "cursor-queue"
@@ -45,12 +46,14 @@ TOOLS = {
 }
 BATCH_TIMEOUT = 45 * 60
 
-_SENIOR = re.compile(r"senior|\bsr\b|staff|principal|\blead\b|manager|director|head of", re.I)
 _ENG = re.compile(r"software|developer|full.?stack|back.?end|front.?end|machine learning|\bml\b|\bai\b|"
                   r"forward deployed|platform|engineer", re.I)
-_OFF_ROLE = re.compile(r"support|sales|customer|solutions|gtm|\bqa\b|test|consult|trainer|mechanical|"
-                       r"industrial|manufactur|hardware|field|success|specialist|intern", re.I)
-_NOT_REMOTE = re.compile(r"hybrid|on.?site|onsite|in.person|office", re.I)
+_OFF_ROLE = re.compile(
+    r"\b(?:support|sales|customer|solutions|gtm|qa|test|consultant|trainer|mechanical|"
+    r"industrial|manufacturing|hardware|field|success|specialist|intern|internship)\b", re.I,
+)
+_NOT_REMOTE = re.compile(r"\b(?:hybrid|on[ -]?site|in[ -]person|in[ -]office|office[ -]based)\b", re.I)
+
 
 LANES = {
     # SUPERSEDED (M7, spec section 9): see SUPERSEDED below. Kept until the pipeline has
@@ -68,14 +71,15 @@ SUPERSEDED = {
 }
 
 _COMMON = """You are a Cursor agent for Harsh Saw's Job Machine. Read AGENTS.md and docs/AGENT-PLAYBOOK.md
-first; their rules win. Targeting: remote only, nothing based in India (even when another region
+first; their rules win. Targeting (policy 2026-11-29): remote first, but hybrid and on site roles in Canada or the US are
+allowed too, as are new grad and 1 to 3 year roles and big companies; nothing based in India (even when another region
 is also listed), small startups (under about 200 people, seed to Series B) first, big companies
-(big names or 1,000+ staff) skipped with note "big company, set aside". Country order: Canada, US,
+(big names or 1,000+ staff) are kept: set `priority` to `low` with note "big company, lower priority" and work them after the small startups. Never skip for size alone. Country order: Canada, US,
 UK, Australia, New Zealand, other, Europe last. Remote open to Canada or anywhere is "Tier A".
 Remote limited to US, UK, Australian, New Zealand or another non India country's residents is NOT
 a skip: with fit 7+ write "Tier A2" (second priority). A European company or a Europe only role is
 "Tier E" (last), unless it is really good (remote, fit 8+, posted in the last 14 days): then "Tier A2".
-Answer Tier A2 and Tier E forms authorized there No, sponsorship Yes. Claim each
+Use the country the form asks about for authorization. For team hours use the time zone preference in the bank. Claim each
 dossier before you work it (AGENTS.md) with the title "Claimed by cursor_queue <lane>". A claim with that same title is yours from an
 earlier batch: take it over. Only other titles count as another agent and skip any claimed by another agent in the last 2 hours.
 Never fabricate: every claim traces to resume-tailor-service/content/resume_bank.yaml. Never press
@@ -87,8 +91,8 @@ Work ONLY the items listed below, then stop and print one line per item: id, com
 _TASKS = {
     "score": _COMMON + """
 Lane: score. NO BROWSER. Use web fetch and the job API only.
-For each item: confirm the role is fully remote and which countries a hire may live in (read the full
-description), find company size, stage and funding from public pages, then:
+For each item: confirm whether the role is remote, hybrid or on site and which countries a hire may live in (read the full
+description; on site outside Canada and the US is a skip), find company size, stage and funding from public pages, then:
 - dossier: rescore fit against the bank (no experience level penalty for a 2 to 5 year band), write
   `Tier A`, `Tier A2`, `Tier E` or `Tier B` plus size, stage and source links at the start of research_brief, and set
   status `skipped` with the reason if it fails targeting. GET fresh before PUT and send every field.
@@ -152,15 +156,19 @@ def _send(method: str, path: str, body: dict | None = None):
 
 
 def _right_role(role: str) -> bool:
-    return bool(_ENG.search(role)) and not _SENIOR.search(role) and not _OFF_ROLE.search(role)
+    title = re.split(r"\s+[|/–-]\s+|[,:(]", role, maxsplit=1)[0]
+    return bool(_ENG.search(role)) and not SENIOR_TITLE.search(role) and not _OFF_ROLE.search(title)
+
+
+ALLOW_ONSITE = True  # policy 2026-11-29: hybrid and on site in Canada or the US are allowed; eligibility checks the country
 
 
 def _remote(job: dict) -> bool:
-    """False only when the dossier says hybrid or on site; unknown goes to scoring."""
-    text = f"{job.get('work_mode') or ''} {job.get('location') or ''}"
-    if not (job.get("work_mode") or "").strip():
+    """False only when the dossier says hybrid or on site and on site is not allowed; unknown goes to scoring."""
+    if ALLOW_ONSITE:
         return True
-    return "remote" in text.lower() and not _NOT_REMOTE.search(text)
+    text = f"{job.get('work_mode') or ''} {job.get('location') or ''}"
+    return not _NOT_REMOTE.search(text) and (job.get("work_mode") or "").strip().lower() != "office"
 
 
 def _india(text: str | None) -> bool:
@@ -168,21 +176,20 @@ def _india(text: str | None) -> bool:
 
 
 # Exact tier token at the start of research_brief or next_action: "Tier A2" is not "Tier A".
-_TIER = re.compile(r"\s*tier\s+(a2|a|b|e)(?![a-z0-9])", re.I)
 # Apply lane order (BACKLOG-RUN-PROMPT.md "The queue"): Tier A, A2, B, then Tier E (Europe) last.
-TIER_ORDER = {"A": 0, "A2": 1, "B": 2, "E": 3}
 APPLY_MIN_FIT = {"A": 8, "A2": 7, "B": 7, "E": 7}
 
 
 def _tier_token(text: str | None) -> str | None:
-    match = _TIER.match(text or "")
-    return match.group(1).upper() if match else None
+    return reviewed_tier(text or "") or None
 
 
-def _tier(job: dict) -> str | None:
+def _assigned_tier(job: dict) -> str | None:
     """Tier is written at the start of research_brief. The jobs list leaves that field
     out, so a tier at the start of next_action counts, and a fit of 7 or more with no
     tier yet is checked on the full dossier."""
+    if job.get("reviewed_tier"):
+        return job["reviewed_tier"]
     for key in ("research_brief", "next_action"):
         token = _tier_token(job.get(key))
         if token:
@@ -194,12 +201,26 @@ def _tier(job: dict) -> str | None:
     return _tier_token(job["research_brief"])
 
 
+def _tier(job: dict) -> str | None:
+    assigned = _assigned_tier(job)
+    if not assigned:
+        return None
+    return work_priority_tier(assigned, job.get("fit_score"), job.get("work_mode") or "",
+                              (job.get("discovery_region") or {}).get("posted", ""))
+
+
 def _tier_a(job: dict) -> bool:
     return _tier(job) == "A"
 
 
 def _tier_a2(job: dict) -> bool:
     return _tier(job) == "A2"
+
+
+def _is_yc(job: dict) -> bool:
+    # Harsh's YC application quota is limited (2026-11-29), so YC listings stay out of the apply lane.
+    return "ycombinator" in (job.get("job_url") or "").lower() or "workatastartup" in (job.get("job_url") or "").lower() \
+        or "yc" in (job.get("source") or "").lower().split("/")[0].split()
 
 
 def build_plan() -> dict:
@@ -219,6 +240,8 @@ def build_plan() -> dict:
             continue
         fit = job.get("fit_score") or 0
         tier = _tier(job)
+        if _is_yc(job):
+            continue
         if tier in APPLY_MIN_FIT and fit >= APPLY_MIN_FIT[tier]:
             plan["apply"].append(job["id"])
         else:
@@ -231,13 +254,17 @@ def build_plan() -> dict:
         else:
             plan["score"].append(f"research:{item['id']}")
     plan["outreach"] = [j["id"] for j in jobs
-                        if j["status"] in ("applied", "ready") and _tier_a(j)
+                        if j["status"] in ("applied", "ready") and (j.get("fit_score") or 0) >= 8 and _tier_a(j)
                         and not (j.get("people") or j.get("person_count"))]
-    # Best first: higher fit.
     by_id = {j["id"]: j for j in jobs}
     # Tier A (open to Canada) first, then Tier A2 (US, UK, Australia, New Zealand or another
     # non India country), Tier B, Tier E (Europe) last; best fit first inside a tier.
-    plan["apply"].sort(key=lambda i: (TIER_ORDER[_tier(by_id[i])], -(by_id[i].get("fit_score") or 0)))
+    def queue_order(job_id: str):
+        job = by_id[job_id]
+        return hiring_priority(job, _tier(job) or "").order, -(job.get("fit_score") or 0)
+
+    plan["apply"].sort(key=queue_order)
+    plan["outreach"].sort(key=queue_order)
     # Review is the careful pass for the jobs that matter most: Tier A and A2 only.
     plan["review"] = [i for i in plan["apply"] if _tier(by_id[i]) in ("A", "A2")]
     return plan
@@ -330,7 +357,7 @@ def cmd_cleanup(args: argparse.Namespace) -> None:
         _send("PUT", f"/api/jobs/{row['id']}", {**{k: v for k, v in job.items() if k not in keep_out}, "status": "skipped"})
         _send("POST", f"/api/jobs/{row['id']}/activity",
               {"kind": "note", "title": f"Skipped by cursor_queue cleanup: {row['reason']}",
-               "detail": "Search policy 2026-11-25: remote only, engineering below senior, nothing based in India.",
+               "detail": "Search policy 2026-11-29: remote, hybrid or on site in Canada or the US, engineering below senior, nothing based in India.",
                "session": "cursor_queue cleanup"})
     for row in plan["cleanup_research"]:
         _send("POST", f"/api/research/{row['id']}/dismiss")

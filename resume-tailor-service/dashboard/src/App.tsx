@@ -174,23 +174,23 @@ export default function App() {
         Skip to content
       </a>
 
-      <header className="flex shrink-0 items-center gap-4 border-b border-zinc-700 bg-surface px-4 lg:px-6">
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-700/80 bg-surface px-4 lg:px-6 shadow-sm">
         <button
           type="button"
           onClick={() => go("inbox")}
-          className="flex shrink-0 items-center gap-2.5 py-2.5 text-left"
+          className="flex shrink-0 items-center gap-2.5 text-left rounded-md p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-teal-600 text-white">
-            <BriefcaseBusiness className="h-3.5 w-3.5" aria-hidden />
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white shadow-sm">
+            <BriefcaseBusiness className="h-4 w-4" aria-hidden />
           </span>
-          <span className="text-sm font-semibold tracking-tight text-zinc-50">
+          <span className="text-sm font-bold tracking-tight text-white hidden sm:inline">
             Job Machine
           </span>
         </button>
 
         <nav
           aria-label="Primary"
-          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+          className="flex min-w-0 flex-1 items-center overflow-x-auto rounded-lg border border-zinc-700 bg-zinc-950/70 p-1 divide-x divide-zinc-700/80 shadow-sm"
         >
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -201,19 +201,19 @@ export default function App() {
                 type="button"
                 onClick={() => go(item.target)}
                 aria-current={active ? "page" : undefined}
-                className="jm-nav-tab py-3"
+                className="jm-nav-tab h-8.5 px-3 text-xs sm:text-sm"
               >
                 <Icon
-                  className={`h-4 w-4 ${active ? "text-teal-300" : "text-zinc-400"}`}
+                  className={`h-4 w-4 shrink-0 ${active ? "text-teal-300" : "text-zinc-400"}`}
                   aria-hidden
                 />
-                <span>{item.label}</span>
+                <span className="font-medium">{item.label}</span>
                 {item.count > 0 && (
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums ${
+                    className={`rounded-full px-2 py-0.5 text-xs font-semibold leading-none tabular-nums border ${
                       item.group === "inbox" || item.group === "people"
-                        ? "bg-teal-950 text-teal-200 ring-1 ring-inset ring-teal-700"
-                        : "jm-secondary bg-zinc-800 text-zinc-200"
+                        ? "bg-teal-950 text-teal-200 border-teal-600 shadow-sm"
+                        : "jm-secondary bg-zinc-800 text-zinc-200 border-zinc-600"
                     }`}
                   >
                     {item.count}
@@ -224,18 +224,18 @@ export default function App() {
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-2">
           {activeGroup === "jobs" && (
             <div
               role="group"
               aria-label="Jobs view mode"
-              className="hidden items-center gap-0.5 rounded-md border border-zinc-700 bg-zinc-900 p-0.5 sm:flex"
+              className="hidden items-center rounded-lg border border-zinc-700 bg-zinc-950/70 p-1 divide-x divide-zinc-700 sm:flex shadow-sm"
             >
               <button
                 type="button"
                 onClick={() => go("workspace")}
                 aria-pressed={view === "workspace"}
-                className="jm-tab h-7 px-2 text-xs"
+                className="jm-tab h-8 px-2.5 text-xs"
               >
                 <List className="h-3.5 w-3.5" aria-hidden />
                 List
@@ -244,7 +244,7 @@ export default function App() {
                 type="button"
                 onClick={() => go("board")}
                 aria-pressed={view === "board"}
-                className="jm-tab h-7 px-2 text-xs"
+                className="jm-tab h-8 px-2.5 text-xs"
               >
                 <Columns3 className="h-3.5 w-3.5" aria-hidden />
                 Board
@@ -256,13 +256,13 @@ export default function App() {
             <div
               role="group"
               aria-label="Automation view mode"
-              className="hidden items-center gap-0.5 rounded-md border border-zinc-700 bg-zinc-900 p-0.5 sm:flex"
+              className="hidden items-center rounded-lg border border-zinc-700 bg-zinc-950/70 p-1 divide-x divide-zinc-700 sm:flex shadow-sm"
             >
               <button
                 type="button"
                 onClick={() => go("pipeline")}
                 aria-pressed={view === "pipeline"}
-                className="jm-tab h-7 px-2 text-xs"
+                className="jm-tab h-8 px-2.5 text-xs"
               >
                 <Workflow className="h-3.5 w-3.5" aria-hidden />
                 Runs
@@ -271,7 +271,7 @@ export default function App() {
                 type="button"
                 onClick={() => go("flow")}
                 aria-pressed={view === "flow"}
-                className="jm-tab h-7 px-2 text-xs"
+                className="jm-tab h-8 px-2.5 text-xs"
               >
                 <GitFork className="h-3.5 w-3.5" aria-hidden />
                 Flow
@@ -280,7 +280,7 @@ export default function App() {
                 type="button"
                 onClick={() => go("activity")}
                 aria-pressed={view === "activity"}
-                className="jm-tab h-7 px-2 text-xs"
+                className="jm-tab h-8 px-2.5 text-xs"
               >
                 <ActivityIcon className="h-3.5 w-3.5" aria-hidden />
                 Activity
@@ -302,16 +302,16 @@ export default function App() {
             onClick={() => setHideSecondary((v) => !v)}
             aria-pressed={hideSecondary}
             title={hideSecondary ? "Show secondary details" : "Hide secondary details"}
-            className={`jm-btn h-8 px-2.5 text-xs ${
+            className={`jm-btn h-8.5 rounded-lg border px-3 text-xs ${
               hideSecondary
-                ? "border border-teal-700 bg-teal-950/80 text-teal-200"
-                : "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
+                ? "border-teal-600 bg-teal-950/80 text-teal-200 font-semibold"
+                : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800 hover:text-white"
             }`}
           >
             {hideSecondary ? (
-              <EyeOff className="h-3.5 w-3.5" aria-hidden />
+              <EyeOff className="h-3.5 w-3.5 text-teal-300" aria-hidden />
             ) : (
-              <Eye className="h-3.5 w-3.5" aria-hidden />
+              <Eye className="h-3.5 w-3.5 text-zinc-400" aria-hidden />
             )}
             <span className="hidden sm:inline">
               {hideSecondary ? "Minimal" : "Hide extra"}
@@ -321,26 +321,30 @@ export default function App() {
           <button
             type="button"
             onClick={() => void refreshAll()}
-            className="jm-btn-ghost h-8 px-2 text-xs text-zinc-300"
+            className="jm-btn h-8.5 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 text-xs text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800 hover:text-white"
             title="Refresh jobs and contacts"
             aria-label="Refresh"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} aria-hidden />
-            <span className="jm-secondary hidden tabular-nums md:inline">{jobs.length}</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin text-teal-300" : "text-zinc-400"}`} aria-hidden />
+            <span className="jm-secondary hidden tabular-nums md:inline font-semibold text-zinc-200">{jobs.length}</span>
           </button>
 
           <button
             type="button"
             onClick={() => go("settings")}
             aria-current={activeGroup === "settings" ? "page" : undefined}
-            className={`jm-nav-tab py-3 ${activeGroup === "settings" ? "text-zinc-50" : ""}`}
+            className={`jm-btn h-8.5 rounded-lg border px-3 text-xs transition-colors ${
+              activeGroup === "settings"
+                ? "border-zinc-500 bg-zinc-800 text-white font-semibold ring-1 ring-zinc-500"
+                : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500 hover:bg-zinc-800 hover:text-white"
+            }`}
             aria-label="Settings"
           >
             <SettingsIcon
               className={`h-4 w-4 ${activeGroup === "settings" ? "text-teal-300" : "text-zinc-400"}`}
               aria-hidden
             />
-            <span className="hidden md:inline">Settings</span>
+            <span className="hidden md:inline font-medium">Settings</span>
           </button>
         </div>
       </header>
@@ -372,12 +376,12 @@ export default function App() {
           />
         ) : view === "activity" ? (
           <Activity onOpenDossier={openDossier} onOpenPipeline={() => go("pipeline")} />
+        ) : view === "workers" ? (
+          <Workers onOpenDossier={openDossier} />
         ) : view === "settings" ? (
           <Settings />
         ) : (
           <div className="h-full overflow-y-auto">
-        ) : view === "workers" ? (
-          <Workers onOpenDossier={openDossier} />
             <People people={people} companies={companies} onChanged={() => void refreshAll()} />
           </div>
         )}

@@ -96,3 +96,19 @@ def test_indiana_is_not_india(api):
     plan = cursor_queue.build_plan()
     assert [row["id"] for row in plan["cleanup_jobs"]] == ["bl"]
     assert plan["apply"] == ["in"]
+
+
+def test_fresh_european_work_priority_uses_the_saved_posting_date():
+    from datetime import datetime, timedelta, timezone
+
+    today = datetime.now(timezone.utc).date()
+    job = {**_job("eu", 8), "reviewed_tier": "E"}
+    for days, tier in [(0, "A2"), (14, "A2"), (15, "E"), (-1, "E")]:
+        job["discovery_region"] = {"posted": (today - timedelta(days=days)).isoformat()}
+        assert cursor_queue._tier(job) == tier
+
+
+def test_cleanup_keeps_internal_tools_and_unknown_work_mode_for_scoring(api):
+    api["jobs"] = [{**_job("tools", 0, role="Software Engineer, Internal Tools"), "work_mode": "unknown"}]
+    plan = cursor_queue.build_plan()
+    assert plan["cleanup_jobs"] == [] and plan["score"] == ["tools"]

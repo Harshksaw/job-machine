@@ -27,6 +27,7 @@ import urllib.request
 from typing import Callable
 
 from app import job_store, research_store
+from app.titles import SENIOR_TITLE
 from app.regions import tag_item
 
 API = "https://himalayas.app/jobs/api/search"
@@ -40,39 +41,33 @@ PRESETS: dict[str, dict] = {
     # No country filter: every region comes back and app.regions tiers it (A, A2, E; India
     # dropped). The country presets below stay for narrower runs.
     "all-entry": {
-        "label": "Himalayas: all remote, entry level (tiered locally)",
+        "label": "Himalayas: all remote (tiered locally)",
         "countries": [None],
         "queries": ["software engineer", "developer", "machine learning", "full stack"],
-        "seniority": "Entry-level",
     },
     "canada-entry": {
-        "label": "Himalayas: Canada remote, entry level",
+        "label": "Himalayas: Canada remote",
         "countries": ["Canada"],
         "queries": ["software engineer", "developer", "machine learning", "full stack"],
-        "seniority": "Entry-level",
     },
     "us-entry": {
-        "label": "Himalayas: US remote, entry level",
+        "label": "Himalayas: US remote",
         "countries": ["US"],
         "queries": ["software engineer", "developer", "machine learning", "full stack"],
-        "seniority": "Entry-level",
     },
     "worldwide-entry": {
-        "label": "Himalayas: worldwide remote, entry level",
+        "label": "Himalayas: worldwide remote",
         "countries": [None],
         "worldwide": True,
         "queries": ["software engineer", "developer", "machine learning", "full stack"],
-        "seniority": "Entry-level",
     },
     "uk-au-entry": {
-        "label": "Himalayas: UK and Australia remote, entry level",
+        "label": "Himalayas: UK and Australia remote",
         "countries": ["UK", "Australia"],
         "queries": ["software engineer", "developer"],
-        "seniority": "Entry-level",
     },
 }
 
-_SENIOR = re.compile(r"senior|staff|principal|lead|manager|director|head|\bsr\b", re.I)
 
 
 class HimalayasError(RuntimeError):
@@ -123,7 +118,9 @@ def _salary(job: dict) -> str:
 def to_research(job: dict, preset: str) -> dict:
     # Documented as objects ({alpha2, name, slug}); the live feed has sent plain strings.
     places = [p.get("name", "") if isinstance(p, dict) else str(p) for p in job.get("locationRestrictions") or []]
-    scope = ", ".join(p for p in places if p) or "Worldwide"
+    scope = ", ".join(p for p in places if p)
+    if job.get("locationRestrictions") == []:
+        scope = "Worldwide"
     url = job.get("applicationLink") or job.get("guid") or ""
     tracked = job_store.find_matching_job(job.get("companyName") or "", job.get("title") or "", url)
     item = {
@@ -151,7 +148,7 @@ def _search(preset: dict, fetch: Callable[[dict], dict]) -> list[dict]:
     for country in preset["countries"]:
         for query in preset["queries"]:
             for page in range(1, MAX_PAGES + 1):
-                params = {"q": query, "seniority": preset["seniority"], "sort": "recent", "page": page}
+                params = {"q": query, "sort": "recent", "page": page}
                 if country:
                     params["country"] = country
                 if preset.get("worldwide"):
@@ -174,7 +171,7 @@ def run_search(preset: str, fetch: Callable[[dict], dict] | None = None) -> dict
     new, duplicates, skipped = [], [], 0
     dropped: dict[str, int] = {}
     for job in jobs:
-        if _SENIOR.search(job.get("title") or ""):
+        if SENIOR_TITLE.search(job.get("title") or ""):
             skipped += 1
             continue
         item = to_research(job, preset)

@@ -107,6 +107,14 @@ export default function JobOverview({ jobId, draft, onChange, onPeopleChanged, d
             {draft.research_brief ? "Research again" : "Research this job"}
           </button>
         </div>
+        {draft.discovery_region && (
+          <p className="text-xs text-zinc-400">
+            Discovery region · {draft.discovery_region.tier === "unknown" ? "Hiring location unconfirmed"
+              : draft.discovery_region.tier === "drop" ? "Outside search policy" : `Tier ${draft.discovery_region.tier}`}
+            {draft.discovery_region.remote_scope && ` · ${draft.discovery_region.remote_scope}`}
+            {draft.discovery_region.posted && ` · Posted ${draft.discovery_region.posted}`}
+          </p>
+        )}
         {researchMessage && <p className="text-xs text-zinc-400">{researchMessage}</p>}
         <p className="text-xs text-zinc-500">
           The research CLI is superseded by the packet pipeline. With "Use the pipeline for research" on in Settings,
@@ -187,21 +195,21 @@ export default function JobOverview({ jobId, draft, onChange, onPeopleChanged, d
           )}
 
           {analysis.evidence.length > 0 && (
-            <div className="overflow-x-auto rounded-md border border-zinc-800">
+            <div className="overflow-x-auto rounded-md border border-zinc-700">
               <table className="w-full min-w-[620px] text-left text-sm">
-                <thead className="bg-zinc-900 text-xs uppercase text-zinc-500">
+                <thead className="bg-zinc-900/60 border-b border-zinc-700 text-xs uppercase font-semibold text-zinc-300">
                   <tr>
-                    <th className="px-3 py-2 font-medium">Requirement</th>
-                    <th className="px-3 py-2 font-medium">Match</th>
-                    <th className="px-3 py-2 font-medium">Verified proof</th>
-                    <th className="px-3 py-2 font-medium">Sources</th>
+                    <th className="px-3.5 py-2.5 font-medium">Requirement</th>
+                    <th className="px-3.5 py-2.5 font-medium">Match</th>
+                    <th className="px-3.5 py-2.5 font-medium">Verified proof</th>
+                    <th className="px-3.5 py-2.5 font-medium">Sources</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800">
+                <tbody className="divide-y divide-zinc-700/80">
                   {analysis.evidence.map((item, index) => (
                     <tr key={`${item.requirement}-${index}`}>
-                      <td className="px-3 py-2.5 text-zinc-200">{item.requirement}</td>
-                      <td className="px-3 py-2.5">
+                      <td className="px-3.5 py-2.5 text-zinc-200">{item.requirement}</td>
+                      <td className="px-3.5 py-2.5">
                         <span
                           className={`rounded-md border px-1.5 py-0.5 text-xs ${
                             item.strength === "strong"
@@ -214,10 +222,10 @@ export default function JobOverview({ jobId, draft, onChange, onPeopleChanged, d
                           {item.strength}
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 leading-relaxed text-zinc-400">
+                      <td className="px-3.5 py-2.5 leading-relaxed text-zinc-300">
                         {item.proof || "No direct evidence"}
                       </td>
-                      <td className="px-3 py-2.5 font-mono text-[11px] text-zinc-500">
+                      <td className="px-3.5 py-2.5 font-mono text-[11px] text-zinc-400">
                         {item.source_ids.join(", ") || "—"}
                       </td>
                     </tr>
@@ -230,8 +238,8 @@ export default function JobOverview({ jobId, draft, onChange, onPeopleChanged, d
           {(analysis.gaps.length > 0 || analysis.positioning.length > 0) && (
             <div className="grid gap-5 md:grid-cols-2">
               <div>
-                <h4 className="text-xs font-semibold uppercase text-zinc-500">Gaps</h4>
-                <ul className="mt-2 space-y-1.5 text-sm text-zinc-400">
+                <h4 className="text-xs font-semibold uppercase text-zinc-300">Gaps</h4>
+                <ul className="mt-2 space-y-1.5 text-sm text-zinc-300">
                   {analysis.gaps.map((gap) => (
                     <li key={gap} className="border-l-2 border-rose-700 pl-2">
                       {gap}
@@ -240,10 +248,10 @@ export default function JobOverview({ jobId, draft, onChange, onPeopleChanged, d
                 </ul>
               </div>
               <div>
-                <h4 className="text-xs font-semibold uppercase text-zinc-500">
+                <h4 className="text-xs font-semibold uppercase text-zinc-300">
                   Positioning
                 </h4>
-                <ul className="mt-2 space-y-1.5 text-sm text-zinc-400">
+                <ul className="mt-2 space-y-1.5 text-sm text-zinc-300">
                   {analysis.positioning.map((item) => (
                     <li key={item} className="border-l-2 border-teal-800 pl-2">
                       {item}

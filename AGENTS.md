@@ -127,9 +127,14 @@ is remote limited to US, UK, Australian, New Zealand or another non India countr
 with fit 7 or higher it is second priority. **Tier E** is a European company or a Europe only
 role: kept, never silently dropped, but worked last, unless it is really good (remote, fit 8 or
 higher, posted in the last 14 days), which makes it Tier A2. Anything based in India is
-dropped, even when another region is also listed. For Tier A2 and Tier E forms answer
-honestly: authorized in that country No, sponsorship Yes. The
-board is for discovery; apply on the employer's own ATS when the listing links to one. YC's site
+dropped, even when another region is also listed. Answer authorization for the country the form names. For a Canadian hire, use the
+Canada answers even when the employer is based abroad. For a role restricted to another
+country, use the applicable authorization and sponsorship answers below. The
+board is for discovery; apply on the employer's own ATS when the listing links to one.
+Within each work tier, sort by the hiring location before fit. A posting naming Canada
+comes first, followed by a hiring region that includes Canada, worldwide hiring, then
+the stated country order. Keep unconfirmed hiring locations for review. Headquarters,
+office addresses and working hours alone do not establish where someone can be hired. YC's site
 mechanics (URL shape, apply-button selectors, dedupe key) are unverified until an agent
 actually runs a live session against workatastartup.com; capture what's learned in
 `docs/AGENT-PLAYBOOK.md` the same way Wellfound and ZipRecruiter are documented there. Do
@@ -140,13 +145,15 @@ following `prompts/research-sweep.md`, and the Fantastic Jobs "Research" presets
 and Australia remote) stage finds with `POST /api/research` instead of creating dossiers.
 Promotion to a `discovered` dossier happens from the dashboard Search tab or
 `POST /api/research/<id>/promote`. Fantastic Jobs is a 500 job trial: only through the
-dashboard presets, which enforce the budget. **Search policy since 2026-11-25 (country order updated 2026-11-27):** remote only, no hybrid, no experience level filter (senior
+dashboard presets, which enforce the budget. **Search policy since 2026-11-25 (country order updated 2026-11-27):** remote first, but hybrid and on site roles in Canada or the US are allowed (updated 2026-11-29, eligibility still skips on site elsewhere), new grad and 1 to 3 year roles are in, big companies are kept at lower priority, and there is no experience level filter (senior
 and above is still dropped by title). Nothing based in India, even when another region also matches. Country order: Canada
 (`remote-ca`, straight to dossiers), then US, UK, Australia, New Zealand, any other country, Europe last
 (`remote-us`, `remote-uk`, `remote-au`, `remote-eu`, staged in research). Tiers A, A2 and E are
 defined under "Remote boards" above. Batch work through
-`resume-tailor-service/scripts/cursor_queue.py`. Prefer small startups: big names and
-employers with 1,000+ staff are kept aside as dismissed research items, never worked. The old `job_registry (RDS)` pipeline and its
+`resume-tailor-service/scripts/cursor_queue.py`. Prefer small startups: work them first. Big names and
+employers with 1,000+ staff are still applied to, but sorted lower: keep the dossier's status, set its
+`priority` to `low` with the note "big company, lower priority", and work it after the small startups in
+the same tier. Never skip a role for company size alone. The old `job_registry (RDS)` pipeline and its
 dossiers were removed on 2026-11-07.
 
 There is **no** RDS `job_registry`, **no** `jobs-pipeline/` directory, and **no** local
@@ -172,6 +179,10 @@ Numbers and personal specifics live in `docs/PERSONAL-ANSWERS.md`. The policy is
   in <city>" = No.
 - **Availability:** final-year student, grad Dec 2026, currently interning. Not available
   for immediate, all-in, drop-everything roles.
+- **Working hours on forms:** Use the saved `profile.time_zone_flexibility` preference in
+  the resume bank for questions about working the team's local hours or overlapping a
+  named time zone. For current location or current time zone use actual home details.
+  Residence, relocation, work authorization and sponsorship follow their own answers above.
 - **Demographic and self-ID questions:** voluntary, leave blank. Do not answer on his
   behalf.
 - Anything not covered here and not in `docs/PERSONAL-ANSWERS.md` is a rule 5 pause.
@@ -331,10 +342,13 @@ the playbook.
   free `big-pickle` only, Gemini flash lite only) is in `docs/AGENT-PLAYBOOK.md` under
   "Batch runner and fallback CLIs".
   Lanes and the live queue are in the newest `SESSION-HANDOFF-*.md`.
-- **Search Gmail before filling any form (since 2026-11-23).** The local database stops at
-  the Nov 7 snapshot, so a dossier marked `ready` may already be applied or rejected. Search
-  the inbox for "thank you for applying" plus the company name. A confirmation or rejection
-  means mark the dossier and stop. Notion and Scale AI were filled twice this way.
+- **Search Gmail after filling, and again right before Submit (since 2026-11-29).** Filling a
+  form has no side effects, so Gmail never blocks it. The local database stops at the Nov 7
+  snapshot, so a dossier marked `ready` may already be applied or rejected. After the form is
+  filled, and again immediately before any Submit, search the inbox for "thank you for applying"
+  plus the company name. A confirmation or rejection means mark the dossier and do not submit.
+  If Gmail is unavailable at handoff, hand off anyway with "Gmail unchecked, verify before
+  Submit". An empty mail store is not a pass. Notion and Scale AI were filled twice before this.
 - **Per job research (since 2026-11-09).** The dashboard Overview tab has a "Research
   this job" button that starts Cursor on the `research-job` task in
   `resume-tailor-service/app/agent_runs.py`: full JD, `apply_url` (the employer's own

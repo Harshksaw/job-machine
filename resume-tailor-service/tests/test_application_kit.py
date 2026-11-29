@@ -560,3 +560,12 @@ def test_generate_answer_can_start_from_prior_errors():
     assert "answer is too long" in prompts[0]
     generate_answer(_job(), bank, "Why this team?", complete=complete, max_retries=0)
     assert "previous answer" not in prompts[1]
+
+def test_form_answer_uses_saved_time_zone_preference():
+    bank = load_bank(BASE_DIR / "content" / "resume_bank.yaml")
+    def complete(prompt):
+        assert "Flexible about working hours" in prompt
+        return json.dumps({"answer": "Yes, I can work those hours.",
+                           "source_ids": ["profile.time_zone_flexibility"], "needs_user_input": False})
+    answer = generate_answer(_job(), bank, "Can you work our UK business hours?", complete=complete)
+    assert answer.answer == "Yes, I can work those hours." and not answer.needs_user_input

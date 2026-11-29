@@ -84,10 +84,10 @@ def test_harvest_tiers_every_row_and_counts_per_source():
     ]
     assert set(summary) == {"run_at", "sources"}
     assert summary["sources"]["Board1"] == {
-        "fetched": 5, "kept": {"A": 1, "A2": 1, "E": 1}, "dropped": {"india": 1, "title": 1},
+        "fetched": 5, "kept": {"A": 1, "A2": 1, "E": 1, "unknown": 0}, "dropped": {"india": 1, "title": 1},
     }
     assert summary["sources"]["Board2"] == {
-        "fetched": 2, "kept": {"A": 0, "A2": 1, "E": 0}, "dropped": {"stale": 1},
+        "fetched": 2, "kept": {"A": 0, "A2": 1, "E": 0, "unknown": 0}, "dropped": {"stale": 1},
     }
 
 
@@ -111,7 +111,7 @@ def test_main_writes_output_and_summary_to_data_by_default(tmp_path, monkeypatch
     rows = json.loads(out.read_text())
     assert [(r["tier"], r["region"]) for r in rows] == [("A2", "uk")]
     summary = json.loads(remote_boards.summary_path(out).read_text())
-    assert summary["sources"]["Only"]["kept"] == {"A": 0, "A2": 1, "E": 0}
+    assert summary["sources"]["Only"]["kept"] == {"A": 0, "A2": 1, "E": 0, "unknown": 0}
     assert "Only: fetched 1" in capsys.readouterr().err
 
 
@@ -142,3 +142,13 @@ def test_harvest_reads_company_base_from_the_description():
     kept, summary = remote_boards.harvest([("B", lambda: [india, europe])], since="2026-11-01", known_jobs=[])
     assert [(r["company"], r["tier"]) for r in kept] == [("Eur", "E")]
     assert summary["sources"]["B"]["dropped"] == {"india": 1}
+
+
+def test_internal_tools_and_distinct_specializations_survive_a_thin_feed():
+    rows = [_row("Canada", role=f"Software Engineer ({team})", url=f"https://example.com/{i}")
+            for i, team in enumerate(("Internal Tools", "Mobile"))]
+    for row in rows:
+        row.update(seniority="Senior", jd_text="See employer listing")
+    kept, _ = remote_boards.harvest([("Board", lambda: rows)], since="2026-01-01", known_jobs=[])
+    assert [row["role"] for row in kept] == [row["role"] for row in rows]
+    assert all(row["needs_full_jd"] for row in kept)

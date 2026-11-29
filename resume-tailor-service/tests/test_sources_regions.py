@@ -84,3 +84,9 @@ def test_himalayas_has_a_preset_with_no_country_filter():
     seen = []
     himalayas.run_search("all-entry", fetch=lambda params: seen.append(params) or {"jobs": []})
     assert seen and all("country" not in p and "worldwide" not in p for p in seen)
+
+
+def test_himalayas_default_search_has_no_experience_filter():
+    calls = []
+    himalayas.run_search("all-entry", fetch=lambda params: calls.append(params) or {"jobs": []})
+    assert calls and all("seniority" not in params for params in calls)

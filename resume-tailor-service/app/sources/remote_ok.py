@@ -18,6 +18,7 @@ import urllib.request
 from typing import Callable
 
 from app import job_store, research_store
+from app.titles import SENIOR_TITLE
 from app.regions import tag_item
 
 API = "https://remoteok.com/api"
@@ -30,7 +31,6 @@ PRESETS: dict[str, dict] = {
     },
 }
 
-_SENIOR = re.compile(r"senior|staff|principal|lead|manager|director|head|\bsr\b", re.I)
 _ENGINEERING = re.compile(
     r"engineer|developer|programmer|software|full.?stack|back.?end|front.?end|\bml\b|\bai\b|"
     r"machine learning|data engineer|devops|platform|sre\b",
@@ -79,8 +79,8 @@ def to_research(job: dict, preset: str) -> dict:
         "company": company,
         "role": role,
         "url": url,
-        "location": location or "Worldwide",
-        "remote_scope": location or "Worldwide",
+        "location": location,
+        "remote_scope": location,
         "visa": None,
         "experience": "",
         "salary": _salary(job.get("salary_min"), job.get("salary_max")),
@@ -105,7 +105,7 @@ def run_search(preset: str, fetch: Callable[[], list] | None = None) -> dict:
     dropped: dict[str, int] = {}
     for job in jobs:
         title = job.get("position") or ""
-        if not _ENGINEERING.search(title) or _SENIOR.search(title):
+        if not _ENGINEERING.search(title) or SENIOR_TITLE.search(title):
             skipped += 1
             continue
         item = to_research(job, preset)

@@ -276,7 +276,7 @@ def test_fantastic_research_items_carry_tier_and_drop_india():
 
 def test_fantastic_dossier_capture_notes_the_tier():
     fantastic.run_search("remote-ca", 1, fetch=lambda _: [
-        _fantastic_job(1, "Can", "Vancouver, British Columbia, Canada")])
+        _fantastic_job(1, "Can", "Vancouver, British Columbia, Canada", "Canada")])
     [job] = job_store.load_jobs()
     assert "Tier A (canada)" in job.notes
 
@@ -297,7 +297,18 @@ def test_fantastic_european_office_alongside_others_is_not_a_european_company():
     assert (item["tier"], item["region"]) == ("A", "worldwide")
 
 
-def test_fantastic_open_to_canada_falls_back_to_the_office_when_scope_is_missing():
+def test_fantastic_office_does_not_confirm_hiring_location():
     fantastic.run_search("remote-us", 1, fetch=lambda _: [_fantastic_job(6, "Van", "Vancouver, British Columbia, Canada")])
     [item] = research_store.list_items()
-    assert item["tier"] == "A" and item["open_to_canada"] is True
+    assert item["tier"] == "unknown" and item["open_to_canada"] is None
+
+
+def test_new_zealand_preset_stages_for_review_with_the_shared_budget():
+    params = []
+    fantastic.run_search("remote-nz", 1, fetch=lambda p: params.append(p) or [
+        _fantastic_job(20, "Kiwi", "Auckland, New Zealand", "New Zealand")])
+    item, = research_store.list_items()
+    assert params[0]["location_advanced"] == "New <-> Zealand"
+    assert (item["tier"], item["region"]) == ("A2", "new zealand")
+    assert job_store.load_jobs() == []
+    assert fantastic.usage_summary()["jobs_used"] == 1

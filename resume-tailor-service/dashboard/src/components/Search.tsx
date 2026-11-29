@@ -223,8 +223,8 @@ export default function Search({ onJobsChanged, onOpenDossier }: Props) {
               <a href={item.url} target="_blank" rel="noreferrer" className="font-medium text-zinc-100 hover:underline">
                 {item.company} · {item.role}
               </a>
-              <span className={item.open_to_canada ? "text-xs text-teal-300" : "text-xs text-amber-300"}>
-                {item.remote_scope || "scope unspecified"}
+              <span title={item.remote_scope} className={item.open_to_canada ? "text-xs text-teal-300" : "text-xs text-amber-300"}>
+                {item.hiring_label || item.remote_scope || "Hiring location unconfirmed"}
               </span>
               <span className="text-xs text-zinc-500">
                 {item.preset} {item.posted} {item.salary}

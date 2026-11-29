@@ -113,65 +113,71 @@ body.jm-hide-secondary .jm-secondary {
 
 @layer components {
   .jm-input {
-    @apply w-full rounded-md border border-zinc-600 bg-zinc-950 px-3 py-2 text-sm text-zinc-50 placeholder:text-zinc-500 transition-colors hover:border-zinc-500 focus:border-teal-400;
+    @apply w-full rounded-md border border-zinc-600 bg-zinc-950 px-3 py-2 text-sm text-white placeholder:text-zinc-400 transition-colors hover:border-zinc-400 focus:border-teal-400 focus:outline-none focus:ring-1 focus:ring-teal-400;
   }
 
   .jm-btn {
-    @apply inline-flex h-9 items-center justify-center gap-2 rounded-md px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
+    @apply inline-flex h-9 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
   }
 
   .jm-btn-primary {
-    @apply jm-btn bg-teal-600 text-white shadow-sm hover:bg-teal-500;
+    @apply jm-btn bg-teal-600 text-white font-semibold shadow-sm hover:bg-teal-500 focus-visible:ring-2 focus-visible:ring-teal-400;
   }
 
   .jm-btn-secondary {
-    @apply jm-btn border border-zinc-600 bg-zinc-800 text-zinc-50 hover:border-zinc-500 hover:bg-zinc-700;
+    @apply jm-btn border border-zinc-600 bg-zinc-800 text-white font-medium hover:border-zinc-400 hover:bg-zinc-700;
   }
 
   .jm-btn-ghost {
-    @apply jm-btn text-zinc-200 hover:bg-zinc-800 hover:text-zinc-50;
+    @apply jm-btn text-zinc-200 hover:bg-zinc-800 hover:text-white;
   }
 
   .jm-icon-btn {
-    @apply inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-50 disabled:opacity-40;
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white disabled:opacity-40;
   }
 
   .jm-badge {
-    @apply inline-flex items-center gap-1.5 rounded border border-zinc-600 bg-zinc-800 px-2 py-0.5 text-xs font-medium leading-5 text-zinc-100;
+    @apply inline-flex items-center gap-1.5 rounded-full border border-zinc-600 bg-zinc-800/90 px-2.5 py-0.5 text-xs font-semibold leading-5 text-zinc-100 shadow-sm;
   }
 
   .jm-panel {
-    @apply rounded-lg border border-zinc-700 bg-surface;
+    @apply rounded-xl border border-zinc-700 bg-surface;
     box-shadow: var(--shadow-card);
   }
 
   .jm-section-title {
-    @apply mb-3 flex items-center gap-2 border-b border-zinc-700 pb-2 text-sm font-semibold text-zinc-50;
+    @apply mb-3 flex items-center gap-2 border-b border-zinc-700 pb-2 text-sm font-semibold text-white;
+  }
+
+  .jm-tab-bar {
+    @apply inline-flex items-center rounded-lg border border-zinc-700 bg-zinc-950/80 p-1 divide-x divide-zinc-700 shadow-sm;
   }
 
   .jm-tab {
-    @apply relative inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-zinc-300 transition-colors hover:text-zinc-50;
+    @apply relative inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-xs sm:text-sm font-medium text-zinc-300 transition-all hover:bg-zinc-800/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400;
   }
 
   .jm-tab[aria-pressed="true"],
   .jm-tab[aria-selected="true"],
   .jm-tab[aria-current="page"] {
-    @apply bg-zinc-800 text-zinc-50 ring-1 ring-inset ring-zinc-600;
+    @apply bg-zinc-800 text-white font-semibold ring-1 ring-inset ring-zinc-500 shadow-sm;
   }
 
   .jm-nav-tab {
-    @apply relative inline-flex shrink-0 items-center gap-2 px-3 py-2 text-sm font-medium text-zinc-300 transition-colors hover:text-zinc-50;
+    @apply relative inline-flex shrink-0 items-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium text-zinc-300 transition-all hover:bg-zinc-800/50 hover:text-white;
   }
 
   .jm-nav-tab[aria-current="page"] {
-    @apply text-zinc-50;
+    @apply bg-zinc-800/95 text-white font-semibold shadow-sm ring-1 ring-inset ring-zinc-600;
   }
 
   .jm-nav-tab[aria-current="page"]::after {
     content: "";
     position: absolute;
-    inset: auto 0.5rem 0;
-    border-block-end: 2px solid var(--jm-accent);
+    inset: auto 0.5rem 0.15rem;
+    height: 2px;
+    border-radius: 9999px;
+    background-color: var(--jm-accent);
   }
 
   .jm-row {

@@ -176,17 +176,17 @@ export default function JobDetail({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-canvas">
-      <header className="border-b border-zinc-800 px-4 py-4 lg:px-6">
+      <header className="border-b border-zinc-700/80 bg-surface/50 px-4 py-4 lg:px-6">
         <div className="flex flex-col gap-3">
           <div className="min-w-0 flex-1">
             <input
-              className="w-full border-0 bg-transparent p-0 text-lg font-semibold tracking-tight text-zinc-50 outline-none placeholder:text-zinc-600"
+              className="w-full border-0 bg-transparent p-0 text-lg font-semibold tracking-tight text-white outline-none placeholder:text-zinc-500"
               value={draft.company}
               onChange={(event) => change("company", event.target.value)}
               aria-label="Company"
             />
             <input
-              className="mt-0.5 w-full border-0 bg-transparent p-0 text-sm text-zinc-400 outline-none placeholder:text-zinc-700"
+              className="mt-0.5 w-full border-0 bg-transparent p-0 text-sm text-zinc-300 outline-none placeholder:text-zinc-500"
               value={draft.role}
               onChange={(event) => change("role", event.target.value)}
               aria-label="Role"
@@ -232,7 +232,7 @@ export default function JobDetail({
                 href={safeHref(draft.job_url)!}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-md p-2 text-zinc-500 hover:bg-zinc-800 hover:text-cyan-300"
+                className="rounded-md p-2 text-zinc-400 hover:bg-zinc-800 hover:text-teal-300"
                 aria-label="Open job listing"
                 title="Open job listing"
               >
@@ -269,7 +269,7 @@ export default function JobDetail({
               type="button"
               onClick={() => void remove()}
               disabled={busy !== null}
-              className="rounded-md p-2 text-zinc-600 hover:bg-zinc-800 hover:text-rose-300"
+              className="rounded-md p-2 text-zinc-400 hover:bg-zinc-800 hover:text-rose-300"
               aria-label="Delete dossier"
               title="Delete dossier"
             >
@@ -283,7 +283,7 @@ export default function JobDetail({
         </div>
       </header>
 
-      <nav className="flex shrink-0 overflow-x-auto border-b border-zinc-800 px-2">
+      <nav className="flex h-12 shrink-0 items-stretch overflow-x-auto border-b border-zinc-700/80 bg-zinc-950/40 divide-x divide-zinc-700/70">
         {tabs.map((item) => {
           const Icon = item.icon;
           const count =
@@ -298,16 +298,16 @@ export default function JobDetail({
               type="button"
               onClick={() => void switchTab(item.id)}
               disabled={busy === "tab"}
-              className={`flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium ${
+              className={`flex shrink-0 items-center gap-2 px-4 text-sm font-medium transition-colors ${
                 tab === item.id
-                  ? "border-teal-400 text-teal-200"
-                  : "border-transparent text-zinc-400 hover:text-zinc-100"
+                  ? "border-b-2 border-teal-400 bg-zinc-800/80 text-white font-semibold"
+                  : "border-b-2 border-transparent text-zinc-300 hover:bg-zinc-800/40 hover:text-white"
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
-              {item.label}
+              <Icon className={`h-4 w-4 ${tab === item.id ? "text-teal-300" : "text-zinc-400"}`} />
+              <span>{item.label}</span>
               {count != null && (
-                <span className="rounded-md bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-500">
+                <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-200 border border-zinc-600">
                   {count}
                 </span>
               )}

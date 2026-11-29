@@ -24,6 +24,8 @@ profile_facts:
     text: "Open to relocation."
   - id: profile.work_mode
     text: "No remote-only restriction."
+  - id: profile.time_zone_flexibility
+    text: "Flexible about working hours and willing to work the local hours of a remote team in another region."
   - id: profile.company_preference
     text: "Startups are preferred."
 

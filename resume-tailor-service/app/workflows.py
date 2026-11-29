@@ -21,6 +21,7 @@ ROOT = SERVICE / "data" / "workflows"
 STAGES = {"research": ["research-job"], "prepare": ["research-job", "fill-application"]}
 ACTIVE = {"queued", "running"}
 LIMIT = 45 * 60
+SLOTS = int(os.environ.get("JM_WORKER_SLOTS", "6"))
 
 
 @contextmanager
@@ -185,7 +186,7 @@ def attempt(run, tool, session):
 @contextmanager
 def worker_slot():
     while True:
-        for slot in range(2):
+        for slot in range(SLOTS):
             with (ROOT / f"slot-{slot}.lock").open("a") as handle:
                 try:
                     fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)

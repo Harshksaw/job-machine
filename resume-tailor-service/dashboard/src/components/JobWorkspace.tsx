@@ -149,23 +149,23 @@ export default function JobWorkspace({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-zinc-800 bg-surface">
-      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 px-3 py-2.5">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-zinc-700 bg-surface shadow-sm">
+      <div className="flex flex-wrap items-center gap-2.5 border-b border-zinc-700/80 bg-zinc-900/40 px-3.5 py-3">
         <div className="relative w-full sm:w-64">
           <label htmlFor="dossier-search" className="visually-hidden">Search dossiers</label>
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" aria-hidden />
           <input
             id="dossier-search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search dossiers"
-            className="jm-input h-9 py-1.5 pl-9"
+            className="jm-input h-9.5 py-1.5 pl-9"
           />
         </div>
         <select
           value={status}
           onChange={(event) => setStatus(event.target.value)}
-          className="jm-input h-9 w-auto py-1.5"
+          className="jm-input h-9.5 w-auto py-1.5"
           aria-label="Filter by status"
         >
           <option value="active">Active</option>
@@ -176,7 +176,7 @@ export default function JobWorkspace({
             </option>
           ))}
         </select>
-        <span className="text-xs tabular-nums text-zinc-500">
+        <span className="text-xs font-semibold tabular-nums text-zinc-300">
           {shown.length} of {jobs.length}
         </span>
         <button

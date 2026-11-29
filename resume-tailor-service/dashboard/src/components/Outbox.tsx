@@ -143,8 +143,8 @@ export default function Outbox({ people, onChanged }: Props) {
   const row = (draft: MailDraft) => (
     <li key={draft.id}>
       <button type="button" onClick={() => setSelectedId(draft.id)} aria-current={draft.id === selectedId}
-        className={`w-full rounded-lg px-3 py-2 text-left ${draft.id === selectedId ? "bg-raised" : "hover:bg-zinc-900/60"}`}>
-        <div className="truncate text-sm font-medium text-zinc-100">{draft.subject || "No subject"}</div>
+        className={`w-full rounded-lg px-3 py-2 text-left transition-colors ${draft.id === selectedId ? "bg-zinc-800 text-white ring-1 ring-inset ring-zinc-500 shadow-sm" : "text-zinc-300 hover:bg-zinc-800/60 hover:text-white"}`}>
+        <div className="truncate text-sm font-semibold text-white">{draft.subject || "No subject"}</div>
         <div className="truncate text-xs text-zinc-400">{describeDraft(draft)}</div>
       </button>
     </li>

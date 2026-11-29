@@ -24,7 +24,8 @@ from pathlib import Path
 from typing import Callable
 
 from app import job_store, research_store
-from app.models import JobCaptureInput
+from app.models import DiscoveryRegion, JobCaptureInput
+from app.titles import SENIOR_TITLE
 from app.regions import Classification, classify_location, is_india, open_to_canada
 
 API = "https://data.fantastic.jobs/v1/active-ats"
@@ -34,8 +35,8 @@ MAX_LIMIT = 50
 
 _TITLE = (
     "(software | developer | full <-> stack | backend | frontend | "
-    "machine <-> learning | AI | applied <-> AI | forward <-> deployed) & "
-    "!(senior | staff | principal | lead | manager | director | head | founding | "
+    "machine <-> learning | AI | applied <-> AI | forward <-> deployed | React <-> Native | mobile <-> engineer | ML <-> engineer) & "
+    "!(senior | staff | principal | lead | manager | director | head | "
     "support | sales | customer | solutions | GTM | QA | test | consultant | trainer | "
     "mechanical | industrial | manufacturing | hardware | field | success | specialist | "
     "intern | internship)"
@@ -66,17 +67,23 @@ PRESETS: dict[str, dict] = {
         "default_limit": 25,
         "params": {**_BASE, "location_advanced": "United <-> States", "source": _SMALL_ATS},
     },
+    "remote-uk": {
+        "label": "Research: remote UK",
+        "stage": "research",
+        "default_limit": 10,
+        "params": {**_BASE, "location_advanced": "United <-> Kingdom", "source": _SMALL_ATS},
+    },
     "remote-au": {
         "label": "Research: remote Australia",
         "stage": "research",
         "default_limit": 10,
         "params": {**_BASE, "location_advanced": "Australia", "source": _SMALL_ATS},
     },
-    "remote-uk": {
-        "label": "Research: remote UK",
+    "remote-nz": {
+        "label": "Research: remote New Zealand",
         "stage": "research",
         "default_limit": 10,
-        "params": {**_BASE, "location_advanced": "United <-> Kingdom", "source": _SMALL_ATS},
+        "params": {**_BASE, "location_advanced": "New <-> Zealand", "source": _SMALL_ATS},
     },
     "remote-eu": {
         "label": "Research: remote Europe",
@@ -100,7 +107,6 @@ _BIG_NAMES = {
 }
 
 
-_TOO_SENIOR = re.compile(r"senior|\bsr\b|staff|principal|\blead\b|manager|director|head of", re.I)
 
 
 def _offices(job: dict) -> str:
@@ -118,11 +124,11 @@ def classify(job: dict) -> Classification:
     offices = _offices(job)
     if is_india(offices):
         return classify_location("India")
-    where = classify_location(raw or offices, description=job.get("description_text") or "")
+    where = classify_location(raw, description=job.get("description_text") or "")
     places = [p for p in (job.get("locations_derived") or []) if str(p).strip()] \
         if isinstance(job.get("locations_derived"), list) else [offices] if offices else []
     european = bool(places) and all(classify_location(str(p)).region == "europe" for p in places)
-    if where.tier in ("A", "A2") and european:
+    if where.tier != "drop" and european:
         return classify_location("Europe")
     return where
 
@@ -154,16 +160,14 @@ def _raw_scope(job: dict) -> str:
     return "; ".join(str(p) for p in [*parts, *requirements] if p)
 
 
-def remote_scope(job: dict) -> tuple[str, bool]:
+def remote_scope(job: dict) -> tuple[str, bool | None]:
     """Where the employer lets remote hires live, and whether Canada fits (app.regions)."""
     raw = _raw_scope(job)
-    return raw or "unspecified", bool(raw) and open_to_canada(raw)
+    return raw or "unspecified", open_to_canada(raw)
 
 
 def to_research(job: dict, preset: str) -> dict:
     scope, canada_ok = remote_scope(job)
-    if not _raw_scope(job):  # no scope given: the office list is the only place we have
-        canada_ok = open_to_canada(_offices(job))
     where = classify(job)
     capture = to_capture(job, "")
     tracked = job_store.find_matching_job(capture.company, capture.role, capture.job_url)
@@ -237,6 +241,8 @@ def to_capture(job: dict, session: str) -> JobCaptureInput:
     locations = job.get("locations_derived") or []
     where = classify(job)
     return JobCaptureInput(
+        discovery_region=DiscoveryRegion(tier=where.tier, region=where.region,
+                                         remote_scope=_raw_scope(job), posted=(job.get("date_posted") or "")[:10]),
         company=(job.get("organization") or "").strip() or "Unknown",
         role=(job.get("title") or "").strip() or "Unknown",
         job_url=job.get("url") or "",
@@ -282,7 +288,7 @@ def run_search(
         dropped: dict[str, int] = {}
         staged = PRESETS[preset].get("stage") == "research"
         for job in jobs:
-            if _TOO_SENIOR.search(job.get("title") or ""):
+            if SENIOR_TITLE.search(job.get("title") or ""):
                 continue
             where = classify(job)
             if where.tier == "drop":  # India, or not remote

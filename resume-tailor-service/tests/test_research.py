@@ -75,3 +75,21 @@ def test_promote_keeps_the_tier_in_the_dossier_notes():
         "remote_scope": "USA"}).json()["item"]
     promoted = client.post(f"/api/research/{posted['id']}/promote", headers=H).json()
     assert "Tier A2 (us)" in job_store.get_job(promoted["dossier_id"]).notes
+
+
+def test_geo_evidence_survives_promotion_legacy_editor_and_summary():
+    client = TestClient(app)
+    staged = client.post("/api/research", headers=H, json={
+        "company": "Scope", "role": "Developer", "source": "Remotive", "url": "https://example.com/scope",
+        "remote_scope": "Germany", "posted": "2026-11-20",
+    }).json()["item"]
+    job_id = client.post(f"/api/research/{staged['id']}/promote", headers=H).json()["dossier_id"]
+    saved = client.get(f"/api/jobs/{job_id}").json()
+    evidence = saved.pop("discovery_region")
+    assert evidence == {"tier": "E", "region": "europe", "remote_scope": "Germany", "posted": "2026-11-20"}
+    assert saved["work_mode"] == "remote"
+    saved["research_brief"] = "Tier B, employer reviewed"
+    assert client.put(f"/api/jobs/{job_id}", json=saved).status_code == 200
+    summary = client.get("/api/jobs").json()[0]
+    assert summary["discovery_region"] == evidence
+    assert summary["reviewed_tier"] == "B"

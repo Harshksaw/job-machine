@@ -30,7 +30,7 @@ def test_nightly_deletes_only_explicitly_closed(monkeypatch):
     monkeypatch.setattr(
         liveness,
         "check",
-        lambda url: ("closed", "gone") if "closed" in url else ("unknown", "unavailable"),
+        lambda url, role="": ("closed", "gone") if "closed" in url else ("unknown", "unavailable"),
     )
 
     report = liveness.run_nightly("http://service", older_than_days=30)
@@ -48,7 +48,7 @@ def test_nightly_dry_run_does_not_delete(monkeypatch):
             {"id": "closed", "job_url": "https://closed.example/job", "status": "ready", "updated_at": old}
         ])) if method == "GET" else (_ for _ in ()).throw(AssertionError("must not delete"))
     )
-    monkeypatch.setattr(liveness, "check", lambda url: ("closed", "gone"))
+    monkeypatch.setattr(liveness, "check", lambda url, role="": ("closed", "gone"))
 
     report = liveness.run_nightly("http://service", older_than_days=30, dry_run=True)
 
@@ -61,3 +61,30 @@ def test_liveness_check_preserves_unknown_for_network_error(monkeypatch):
     assert liveness.check("https://boards.greenhouse.io/acme/jobs/123") == (
         "unknown", "greenhouse http 0"
     )
+
+
+def test_wellfound_bare_url_is_never_closed(monkeypatch):
+    calls = []
+    monkeypatch.setattr(liveness, "_get", lambda url: calls.append(url) or (404, url, ""))
+    monkeypatch.setattr(liveness.time, "sleep", lambda _: None)
+
+    # A bare /jobs/<id> 404s even for live roles, and with no title there is no slug to try.
+    assert liveness.check("https://wellfound.com/jobs/4612846")[0] == "unknown"
+    assert calls == []
+    # With the role title the slug form is checked, and only 410 means closed.
+    assert liveness.check("https://wellfound.com/jobs/4612846", "Machine Learning Engineer")[0] == "unknown"
+    assert calls == ["https://wellfound.com/jobs/4612846-machine-learning-engineer"]
+
+
+def test_wellfound_slug_410_is_closed_and_200_is_live(monkeypatch):
+    monkeypatch.setattr(liveness.time, "sleep", lambda _: None)
+    monkeypatch.setattr(liveness, "_get", lambda url: (410, url, ""))
+    assert liveness.check("https://wellfound.com/jobs/1-founding-engineer") == ("closed", "wellfound 410 gone")
+    monkeypatch.setattr(liveness, "_get", lambda url: (200, url, ""))
+    assert liveness.check("https://wellfound.com/jobs/1-founding-engineer") == ("live", "wellfound 200")
+    monkeypatch.setattr(liveness, "_get", lambda url: (429, url, ""))
+    assert liveness.check("https://wellfound.com/jobs/1-founding-engineer")[0] == "unknown"
+
+
+def test_wellfound_slug_ignores_the_company_suffix(monkeypatch):
+    assert liveness._wellfound_slug("Founding Frontend Engineer @MathGPT") == "founding-frontend-engineer"

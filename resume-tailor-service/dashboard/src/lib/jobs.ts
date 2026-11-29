@@ -1,4 +1,4 @@
-import type { JobWorkspace, JobWorkspaceInput } from "../types";
+import type { JobSummary, JobWorkspace, JobWorkspaceInput } from "../types";
 
 export const JOB_STATUSES = [
   "discovered",
@@ -81,6 +81,7 @@ export function toJobInput(job: JobWorkspace): JobWorkspaceInput {
     work_mode: job.work_mode,
     compensation: job.compensation,
     status: job.status,
+    discovery_region: job.discovery_region,
     priority: job.priority,
     fit_score: job.fit_score,
     jd_text: job.jd_text,
@@ -186,11 +187,15 @@ export function inInboxQueue(
 }
 
 export function sortInbox<
-  T extends { fit_score: number | null; updated_at: string; priority: string },
+  T extends { fit_score: number | null; updated_at: string; priority: string; hiring_priority?: JobSummary["hiring_priority"] },
 >(jobs: T[]): T[] {
   const rank = (priority: string) =>
     priority === "dream" ? 0 : priority === "high" ? 1 : priority === "normal" ? 2 : 3;
   return [...jobs].sort((a, b) => {
+    const tier = (a.hiring_priority?.tier_rank ?? 4) - (b.hiring_priority?.tier_rank ?? 4);
+    if (tier !== 0) return tier;
+    const location = (a.hiring_priority?.location_rank ?? 9) - (b.hiring_priority?.location_rank ?? 9);
+    if (location !== 0) return location;
     const fit = (b.fit_score ?? -1) - (a.fit_score ?? -1);
     if (fit !== 0) return fit;
     const pri = rank(a.priority) - rank(b.priority);

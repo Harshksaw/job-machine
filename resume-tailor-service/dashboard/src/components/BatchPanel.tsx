@@ -62,7 +62,7 @@ export default function BatchPanel({
         <Layers className="h-4 w-4 text-teal-300" aria-hidden /> Run a batch of dossiers
       </h3>
       <p className="mt-2 text-xs text-zinc-400">
-        Picks dossiers, highest fit first (never applied, skipped or archived ones unless you pick that status), and runs the packet pipeline on each: fetch, eligibility, fit, kit and form answers. It
+        Picks dossiers by tier, hiring location, then fit (never applied, skipped or archived ones unless you pick that status), and runs the packet pipeline on each: fetch, eligibility, fit, kit and form answers. It
         stops at packet ready; nothing is sent.
       </p>
       {selected.length > 0 && (

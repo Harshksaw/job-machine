@@ -44,8 +44,8 @@ function Tile({ label, value, hint }: { label: string; value: string | number; h
   return (
     <div className="jm-panel px-4 py-3">
       <p className="jm-section-title">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums text-zinc-50">{value}</p>
-      {hint && <p className="text-xs text-zinc-500">{hint}</p>}
+      <p className="mt-1 text-2xl font-semibold tabular-nums text-white">{value}</p>
+      {hint && <p className="text-xs font-medium text-zinc-400">{hint}</p>}
     </div>
   );
 }
@@ -157,16 +157,16 @@ export default function Settings() {
                 <BarChart3 className="h-4 w-4 text-teal-300" aria-hidden /> By source
               </h2>
               <table className="mt-3 w-full text-sm tabular-nums">
-                <thead className="text-left text-xs text-zinc-500">
+                <thead className="border-b border-zinc-700 bg-zinc-900/40 text-left text-xs font-semibold text-zinc-300">
                   <tr>
-                    <th className="pb-1 font-medium">Source</th>
-                    <th className="pb-1 text-right font-medium">Applied</th>
-                    <th className="pb-1 text-right font-medium">Heard back</th>
-                    <th className="pb-1 text-right font-medium">Rate</th>
-                    <th className="pb-1 text-right font-medium">Rejected</th>
+                    <th className="py-2 pr-2 font-semibold">Source</th>
+                    <th className="py-2 text-right font-semibold">Applied</th>
+                    <th className="py-2 text-right font-semibold">Heard back</th>
+                    <th className="py-2 text-right font-semibold">Rate</th>
+                    <th className="py-2 text-right font-semibold">Rejected</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800 text-zinc-300">
+                <tbody className="divide-y divide-zinc-700/80 text-zinc-200">
                   {stats.by_source.map((row) => (
                     <tr key={row.source}>
                       <td className="py-1.5 text-zinc-100">{row.source}</td>

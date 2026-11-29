@@ -129,10 +129,10 @@ export default function JobResume({ job, busy, onTailor }: Props) {
   if (!id) {
     return (
       <div className="flex min-h-[32rem] flex-col items-center justify-center gap-4 px-6 text-center">
-        <FileOutput className="h-9 w-9 text-zinc-700" />
+        <FileOutput className="h-9 w-9 text-zinc-400" />
         <div>
-          <h3 className="text-sm font-semibold text-zinc-300">No tailored resume</h3>
-          <p className="mt-1 text-xs text-zinc-600">
+          <h3 className="text-sm font-semibold text-zinc-200">No tailored resume</h3>
+          <p className="mt-1 text-xs text-zinc-400">
             {job.jd_text.trim()
               ? "Generate from the saved job description."
               : "Save the full job description first."}
@@ -157,16 +157,16 @@ export default function JobResume({ job, busy, onTailor }: Props) {
 
   return (
     <div className="grid min-h-[calc(100vh-14rem)] grid-cols-1 lg:grid-cols-[minmax(0,0.9fr)_minmax(480px,1.1fr)]">
-      <div className="overflow-y-auto border-b border-zinc-800 lg:border-b-0 lg:border-r">
-        <div className="flex items-center gap-2 border-b border-zinc-800 px-4 py-3">
-          <span className="text-xs text-zinc-500">
+      <div className="overflow-y-auto border-b border-zinc-700/80 lg:border-b-0 lg:border-r lg:border-zinc-700/80">
+        <div className="flex items-center gap-2 border-b border-zinc-700/80 px-4 py-3">
+          <span className="text-xs font-medium text-zinc-300">
             {meta ? `${meta.pages} page${meta.pages === 1 ? "" : "s"}` : "Artifact"}
           </span>
           <a
             href={`/api/tailored/${encodeURIComponent(id)}/pdf`}
             target="_blank"
             rel="noopener noreferrer"
-            className="ml-auto rounded-md p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-100"
+            className="ml-auto rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
             aria-label="Open tailored resume PDF"
             title="Open PDF"
           >

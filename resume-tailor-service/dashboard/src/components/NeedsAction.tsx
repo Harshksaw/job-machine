@@ -73,7 +73,7 @@ export default function NeedsAction({ runs, jobs, now, onOpenDossier, onRetry }:
         </span>
       </h2>
 
-      <div role="tablist" aria-label="Needs action groups" className="mb-2 flex gap-1">
+      <div role="tablist" aria-label="Needs action groups" className="mb-2.5 jm-tab-bar">
         {(
           [
             ["runs", "Agent runs", runItems.length],
@@ -86,10 +86,18 @@ export default function NeedsAction({ runs, jobs, now, onOpenDossier, onRetry }:
             role="tab"
             aria-selected={shown === id}
             onClick={() => setTab(id)}
-            className={`jm-tab h-8 px-3 text-xs ${shown === id ? "text-zinc-50" : "text-zinc-400"}`}
+            className={`jm-tab h-8.5 px-3.5 text-xs font-semibold ${
+              shown === id
+                ? "bg-zinc-800 text-white ring-1 ring-inset ring-zinc-500 shadow-sm"
+                : "text-zinc-300 hover:text-white"
+            }`}
           >
-            {label}
-            <span className="ml-1.5 tabular-nums text-zinc-400">{count}</span>
+            <span>{label}</span>
+            <span className={`ml-1.5 tabular-nums text-xs font-semibold px-1.5 py-0.2 rounded-full border ${
+              shown === id
+                ? "bg-zinc-700 text-white border-zinc-500"
+                : "bg-zinc-800 text-zinc-300 border-zinc-600/70"
+            }`}>{count}</span>
           </button>
         ))}
       </div>

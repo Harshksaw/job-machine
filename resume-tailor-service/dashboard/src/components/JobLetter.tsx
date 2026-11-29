@@ -47,12 +47,12 @@ export default function JobLetter({
           >
             Cover letter
           </label>
-          <span className="text-xs text-zinc-600">{words} words</span>
+          <span className="text-xs text-zinc-400 font-medium">{words} words</span>
           <button
             type="button"
             onClick={() => void copy()}
             disabled={!draft.cover_letter}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
+            className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white disabled:opacity-30"
           >
             {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
             {copied ? "Copied" : "Copy"}
@@ -82,16 +82,16 @@ export default function JobLetter({
 
       {draft.fit_analysis && draft.fit_analysis.evidence.length > 0 && (
         <section className="px-4 py-5 lg:px-6">
-          <h3 className="text-xs font-semibold uppercase text-zinc-500">
+          <h3 className="text-xs font-semibold uppercase text-zinc-300">
             Claim ledger
           </h3>
-          <div className="mt-3 divide-y divide-zinc-800 border-y border-zinc-800">
+          <div className="mt-3 divide-y divide-zinc-700/80 border-y border-zinc-700/80">
             {draft.fit_analysis.evidence
               .filter((item) => item.source_ids.length > 0)
               .map((item, index) => (
                 <div key={`${item.requirement}-${index}`} className="py-3">
-                  <div className="text-sm text-zinc-300">{item.proof}</div>
-                  <div className="mt-1 font-mono text-[11px] text-zinc-600">
+                  <div className="text-sm text-zinc-200">{item.proof}</div>
+                  <div className="mt-1 font-mono text-[11px] text-zinc-400">
                     {item.source_ids.join(", ")}
                   </div>
                 </div>

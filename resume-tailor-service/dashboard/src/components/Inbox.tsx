@@ -198,30 +198,38 @@ export default function Inbox({ onOpenDossier, onPeopleChanged, onJobsChanged }:
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-zinc-800 bg-surface">
-      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 px-3 py-2.5">
-        <div className="flex flex-wrap gap-0.5" role="group" aria-label="Inbox queues">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-zinc-700 bg-surface shadow-sm">
+      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-700/80 bg-zinc-900/40 px-3.5 py-3">
+        <div className="jm-tab-bar flex-wrap" role="group" aria-label="Inbox queues">
           {INBOX_QUEUES.map((key) => (
             <button
               key={key}
               type="button"
               onClick={() => setQueue(key)}
               aria-pressed={queue === key}
-              className="jm-tab"
+              className="jm-tab h-8 px-3 text-xs"
             >
-              {INBOX_QUEUE_LABEL[key]}
-              <span className="tabular-nums text-xs text-zinc-500">
+              <span>{INBOX_QUEUE_LABEL[key]}</span>
+              <span className={`tabular-nums text-xs font-semibold px-1.5 py-0.2 rounded-full border ${
+                queue === key
+                  ? "bg-zinc-700 text-white border-zinc-500"
+                  : "bg-zinc-800 text-zinc-300 border-zinc-600/70"
+              }`}>
                 {queueCounts[key]}
               </span>
             </button>
           ))}
         </div>
-        <span className="mx-1 hidden h-5 w-px bg-zinc-800 sm:block" aria-hidden />
+        <span className="mx-1 hidden h-6 w-px bg-zinc-700 sm:block" aria-hidden />
         <button
           type="button"
           onClick={() => setMinFit(minFit === 8 ? null : 8)}
           aria-pressed={minFit === 8}
-          className="jm-tab"
+          className={`jm-tab h-8 rounded-lg border px-3 text-xs font-semibold ${
+            minFit === 8
+              ? "border-teal-500 bg-teal-950 text-teal-200 ring-1 ring-teal-500 shadow-sm"
+              : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500 hover:text-white"
+          }`}
         >
           Fit 8+
         </button>
@@ -281,9 +289,9 @@ export default function Inbox({ onOpenDossier, onPeopleChanged, onJobsChanged }:
         </div>
       ) : (
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(12rem,38vh)_minmax(0,1fr)] lg:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)] lg:grid-rows-1">
-          <aside className="min-h-0 overflow-y-auto border-b border-zinc-800 p-2 lg:border-b-0 lg:border-r">
+          <aside className="min-h-0 overflow-y-auto border-b border-zinc-700/80 p-2 lg:border-b-0 lg:border-r lg:border-zinc-700/80">
             <h2 className="visually-hidden">Tickets</h2>
-            <p className="px-3 pb-1 pt-1 text-xs text-zinc-500">
+            <p className="px-3 pb-1 pt-1 text-xs font-medium text-zinc-400">
               {shown.length} {shown.length === 1 ? "ticket" : "tickets"}
             </p>
             {(queue === "needs-you" || queue === "all") && (
@@ -390,6 +398,7 @@ function TicketRow({
         <span className={`jm-badge ${statusClass}`}>
           {JOB_STATUS_LABEL[job.status] ?? job.status}
         </span>
+        {job.hiring_priority && <span>{job.hiring_priority.label}</span>}
         {job.queued_person_count > 0 ? (
           <span className="inline-flex items-center gap-1 text-sky-300">
             <Send className="h-3 w-3" aria-hidden />

@@ -11,6 +11,7 @@ Nomads, Remote OK. No board is asked to filter by country: every listing is fetc
   country outside India and Europe.
 - Tier E: remote limited to Europe (EU, EEA, Switzerland and the rest of Europe outside the
   UK), or a European company. Kept, worked last.
+- Unknown: remote, with no hiring location given. Kept for research.
 - Dropped: anything based in India, even when another region also matches.
 
 The job description is read for where the company is based ("headquartered in X",
@@ -44,10 +45,11 @@ from pathlib import Path
 SERVICE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SERVICE))
 from app.job_store import canonical_job_url, load_jobs  # noqa: E402
+from app.titles import SENIOR_TITLE  # noqa: E402
 from app.regions import classify_location  # noqa: E402
 
 DEFAULT_OUT = SERVICE / "data" / "remote_candidates.json"
-TIERS = ("A", "A2", "E")
+TIERS = ("A", "A2", "E", "unknown")
 
 TITLE_KEEP = re.compile(
     r"engineer|developer|programmer|software|full.?stack|back.?end|front.?end|\bml\b|\bai\b|"
@@ -55,12 +57,10 @@ TITLE_KEEP = re.compile(
     re.I,
 )
 TITLE_DROP = re.compile(
-    r"senior|\bsr\b|staff|principal|lead|manager|director|head of|architect|\bvp\b|"
-    r"intern|co-?op|summer student|\biii\b|\biv\b|recruit|sales|marketing|support|"
-    r"review lead|translator|annotat|content|writer|tutor|trainer",
+    r"\b(?:intern(?:ship)?|co-?op|summer student|recruit(?:er|ing)?|sales|marketing|support|"
+    r"translator|annotation|content writer|writer|tutor|trainer)\b",
     re.I,
 )
-SENIORITY_DROP = re.compile(r"senior|director|executive|lead", re.I)
 
 
 # An honest client name. Remotive and Remote OK refuse the bare Python-urllib default.
@@ -82,29 +82,28 @@ def strip_html(text: str) -> str:
 def himalayas() -> list[dict]:
     rows = []
     for query in ("software engineer", "developer", "machine learning", "full stack"):
-        for seniority in ("Entry-level", "Mid-level"):
-            for page in range(1, 6):
-                # No country filter: every region is tiered locally by classify_location.
-                params = urllib.parse.urlencode({"q": query, "seniority": seniority, "page": page})
-                data = fetch_json(f"https://himalayas.app/jobs/api/search?{params}")
-                for job in data.get("jobs", []):
-                    rows.append(
-                        {
-                            "source": "Himalayas",
-                            "company": job.get("companyName", ""),
-                            "role": job.get("title", ""),
-                            "job_url": job.get("guid") or job.get("applicationLink", ""),
-                            "location": _places(job.get("locationRestrictions")),
-                            "seniority": ", ".join(job.get("seniority") or []),
-                            "salary": _salary(job.get("minSalary"), job.get("maxSalary"),
-                                              job.get("currency"), job.get("salaryPeriod")),
-                            "posted": _epoch(job.get("pubDate")),
-                            "jd_text": strip_html(job.get("description", "")),
-                        }
-                    )
-                if len(data.get("jobs", [])) < 20:
-                    break
-                time.sleep(1)
+        for page in range(1, 6):
+            # No country filter: every region is tiered locally by classify_location.
+            params = urllib.parse.urlencode({"q": query, "page": page})
+            data = fetch_json(f"https://himalayas.app/jobs/api/search?{params}")
+            for job in data.get("jobs", []):
+                rows.append(
+                    {
+                        "source": "Himalayas",
+                        "company": job.get("companyName", ""),
+                        "role": job.get("title", ""),
+                        "job_url": job.get("guid") or job.get("applicationLink", ""),
+                        "location": _places(job.get("locationRestrictions")),
+                        "seniority": ", ".join(job.get("seniority") or []),
+                        "salary": _salary(job.get("minSalary"), job.get("maxSalary"),
+                                          job.get("currency"), job.get("salaryPeriod")),
+                        "posted": _epoch(job.get("pubDate")),
+                        "jd_text": strip_html(job.get("description", "")),
+                    }
+                )
+            if len(data.get("jobs", [])) < 20:
+                break
+            time.sleep(1)
     return rows
 
 
@@ -189,7 +188,7 @@ def remote_ok() -> list[dict]:
 def _places(restrictions) -> str:
     """Himalayas documents objects ({alpha2, name, slug}); the live feed has sent strings."""
     names = [p.get("name", "") if isinstance(p, dict) else str(p) for p in restrictions or []]
-    return ", ".join(n for n in names if n) or "Worldwide"
+    return "Worldwide" if restrictions == [] else ", ".join(n for n in names if n)
 
 
 def _salary(low, high, currency, period) -> str:
@@ -210,17 +209,15 @@ def _company_key(company: str) -> str:
 
 
 def _role_key(role: str) -> str:
-    """Role identity that ignores parentheticals, 'remote', and punctuation."""
-    role = re.sub(r"\([^)]*\)|\[[^\]]*\]|\bremote\b", " ", role.lower())
+    """Role identity preserves specializations and ignores the remote label and punctuation."""
+    role = re.sub(r"\bremote\b", " ", role.lower())
     return " ".join(re.findall(r"[a-z0-9]+", role))
 
 
 def keep(row: dict, since: str) -> str:
     """Return a drop reason, or '' to keep the row. Writes `tier` and `region` on the row."""
-    if not TITLE_KEEP.search(row["role"]) or TITLE_DROP.search(row["role"]):
+    if not TITLE_KEEP.search(row["role"]) or SENIOR_TITLE.search(row["role"]) or TITLE_DROP.search(row["role"]):
         return "title"
-    if SENIORITY_DROP.search(row["seniority"]) and "entry" not in row["seniority"].lower():
-        return "seniority"
     where = classify_location(row["location"], row.get("remote_scope", ""), description=row["jd_text"])
     row["tier"], row["region"] = where.tier, where.region
     row["_rank"] = where.rank
@@ -229,7 +226,9 @@ def keep(row: dict, since: str) -> str:
     if row["posted"] and row["posted"] < since:
         return "stale"
     if len(row["jd_text"]) < 300:
-        return "no jd"
+        if not row.get("job_url"):
+            return "no jd or listing link"
+        row["needs_full_jd"] = True
     return ""
 
 
@@ -272,9 +271,9 @@ def harvest(sources=None, since: str | None = None, known_jobs=None, *, days: in
             statuses = touched.get(key[0], set()) & {"applied", "applying", "interview", "rejected"}
             row["company_history"] = ", ".join(sorted(statuses))
             url = canonical_job_url(row["job_url"])
-            if not reason and (url in known_urls or key in known_keys):
+            if not reason and ((url and url in known_urls) or key in known_keys):
                 reason = "already in dossiers"
-            if not reason and (url in seen or key in seen):
+            if not reason and ((url and url in seen) or key in seen):
                 reason = "duplicate across boards"
             if reason:
                 counts["dropped"][reason] = counts["dropped"].get(reason, 0) + 1

@@ -270,9 +270,9 @@ def test_remote_boards_reuses_the_script_harvest(tmp_path):
     assert json.loads(out_path.read_text())[0]["role"] == "Backend Engineer"
     assert len(job_store.list_summaries()) == 1  # harvest only
     # The merged harvest tiers every row and writes the funnel summary beside the rows.
-    assert out["listings"][0]["tier"] == "A" and out["kept_by_tier"] == {"A": 1, "A2": 0, "E": 0}
+    assert out["listings"][0]["tier"] == "A" and out["kept_by_tier"] == {"A": 1, "A2": 0, "E": 0, "unknown": 0}
     summary = json.loads((tmp_path / "candidates.summary.json").read_text())
-    assert summary["sources"]["Fake"] == {"fetched": 3, "kept": {"A": 1, "A2": 0, "E": 0},
+    assert summary["sources"]["Fake"] == {"fetched": 3, "kept": {"A": 1, "A2": 0, "E": 0, "unknown": 0},
                                           "dropped": {"already in dossiers": 1, "title": 1}}
     assert "down" in summary["sources"]["Dead"]["error"]
     assert out["summary_file"] == str(tmp_path / "candidates.summary.json")

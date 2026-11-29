@@ -28,7 +28,7 @@ interface Props {
 }
 
 const field =
-  "w-full rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500/30";
+  "w-full rounded-md border border-zinc-600 bg-zinc-950 px-3 py-2 text-sm text-white placeholder:text-zinc-400 focus:border-teal-400 focus:outline-none focus:ring-1 focus:ring-teal-400 transition-colors";
 
 function toInput(answer: ApplicationAnswer): ApplicationAnswerInput {
   return {
@@ -108,7 +108,7 @@ function AnswerRow({
           <span>{draft.clarification}</span>
         </div>
       )}
-      <label className="block text-xs font-medium text-zinc-500">
+      <label className="block text-xs font-semibold text-zinc-300">
         Question
         <textarea
           className={`${field} mt-1 min-h-20 resize-y`}
@@ -116,7 +116,7 @@ function AnswerRow({
           onChange={(event) => set("question", event.target.value)}
         />
       </label>
-      <label className="block text-xs font-medium text-zinc-500">
+      <label className="block text-xs font-semibold text-zinc-300">
         Answer
         <textarea
           className={`${field} mt-1 min-h-40 resize-y leading-relaxed`}
@@ -131,7 +131,7 @@ function AnswerRow({
         />
       </label>
       <div className="grid gap-3 sm:grid-cols-[1fr_180px]">
-        <label className="block text-xs font-medium text-zinc-500">
+        <label className="block text-xs font-semibold text-zinc-300">
           Constraints
           <input
             className={`${field} mt-1`}
@@ -139,7 +139,7 @@ function AnswerRow({
             onChange={(event) => set("constraints", event.target.value)}
           />
         </label>
-        <label className="block text-xs font-medium text-zinc-500">
+        <label className="block text-xs font-semibold text-zinc-300">
           Status
           <select
             className={`${field} mt-1`}

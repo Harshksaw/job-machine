@@ -74,17 +74,41 @@ export default function People({ people, companies, onChanged }: Props) {
 
   const chip = "inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-xs text-zinc-300 hover:border-teal-700 hover:text-teal-200";
 
-  const tab = (id: "people" | "outbox", label: string) => (
-    <button type="button" onClick={() => setView(id)} aria-pressed={view === id}
-      className={`rounded-md px-3 py-1.5 text-sm ${view === id ? "bg-raised text-zinc-100" : "text-zinc-400 hover:text-zinc-100"}`}>
-      {label}
-    </button>
+  const tabGroup = (
+    <div className="jm-tab-bar" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        onClick={() => setView("people")}
+        aria-selected={view === "people"}
+        className={`jm-tab h-8.5 px-3.5 text-xs font-semibold ${
+          view === "people"
+            ? "bg-zinc-800 text-white ring-1 ring-inset ring-zinc-500 shadow-sm"
+            : "text-zinc-300 hover:text-white"
+        }`}
+      >
+        People ({people.length})
+      </button>
+      <button
+        type="button"
+        role="tab"
+        onClick={() => setView("outbox")}
+        aria-selected={view === "outbox"}
+        className={`jm-tab h-8.5 px-3.5 text-xs font-semibold ${
+          view === "outbox"
+            ? "bg-zinc-800 text-white ring-1 ring-inset ring-zinc-500 shadow-sm"
+            : "text-zinc-300 hover:text-white"
+        }`}
+      >
+        Outbox
+      </button>
+    </div>
   );
 
   if (view === "outbox") {
     return (
       <div className="space-y-3">
-        <div className="flex gap-1">{tab("people", "People")}{tab("outbox", "Outbox")}</div>
+        <div>{tabGroup}</div>
         <Outbox people={people} onChanged={onChanged} />
       </div>
     );
@@ -92,7 +116,7 @@ export default function People({ people, companies, onChanged }: Props) {
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-1">{tab("people", "People")}{tab("outbox", "Outbox")}</div>
+      <div>{tabGroup}</div>
       {error && (
         <p role="alert" className="rounded-lg border border-rose-700 bg-rose-950/40 px-3 py-2 text-sm text-rose-200">
           {error}
@@ -129,20 +153,20 @@ export default function People({ people, companies, onChanged }: Props) {
       </div>
 
       {shown.length === 0 ? (
-        <div className="jm-panel p-10 text-center text-sm text-zinc-500">
+        <div className="jm-panel p-10 text-center text-sm text-zinc-400">
           No people match. Click “Add person” to start your outreach list.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-surface">
+        <div className="overflow-x-auto rounded-xl border border-zinc-700 bg-surface shadow-sm">
           <table className="w-full text-sm">
-            <thead className="border-b border-zinc-800 text-left text-xs font-medium uppercase tracking-wider text-zinc-500">
+            <thead className="border-b border-zinc-700 bg-zinc-900/60 text-left text-xs font-semibold uppercase tracking-wider text-zinc-300">
               <tr>
-                <th className="px-3 py-2">Name</th><th className="px-3 py-2">Company</th>
-                <th className="px-3 py-2">Status</th><th className="px-3 py-2">Links</th>
-                <th className="px-3 py-2">Hook</th><th className="px-3 py-2">Message</th><th className="px-3 py-2"></th>
+                <th className="px-3.5 py-2.5">Name</th><th className="px-3.5 py-2.5">Company</th>
+                <th className="px-3.5 py-2.5">Status</th><th className="px-3.5 py-2.5">Links</th>
+                <th className="px-3.5 py-2.5">Hook</th><th className="px-3.5 py-2.5">Message</th><th className="px-3.5 py-2.5"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800">
+            <tbody className="divide-y divide-zinc-700/80">
               {shown.map((p) => (
                 <tr key={p.id} className="align-top hover:bg-zinc-900/60">
                   <td className="px-3 py-3">

@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Callable, ContextManager
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+from app.regions import reviewed_tier
 from app.models import (
     Application,
     ApplicationAnswer,
@@ -139,7 +140,7 @@ def _put(tx, job: JobWorkspace) -> None:
     tx.put(
         job.model_dump(mode="json"),
         {
-            "summary": _summary(job).model_dump(mode="json"),
+            "summary": _summary(job).model_dump(mode="json", exclude={"hiring_priority"}),
             "canonical_url": canonical_job_url(job.job_url) or None,
             "match_key": _job_key(job.company, job.role),
             "status": job.status,
@@ -208,6 +209,8 @@ def get_job(job_id: str) -> JobWorkspace | None:
 
 def _summary(job: JobWorkspace) -> JobSummary:
     return JobSummary(
+        discovery_region=job.discovery_region,
+        reviewed_tier=reviewed_tier(job.research_brief, job.next_action),
         id=job.id,
         company=job.company,
         role=job.role,
@@ -377,6 +380,8 @@ def update_job(
             return None
 
         before = _input_from_job(current)
+        if "discovery_region" not in data.model_fields_set:
+            normalized = normalized.model_copy(update={"discovery_region": before.discovery_region})
         changed_fields = [
             key
             for key in JobWorkspaceInput.model_fields
@@ -1007,6 +1012,7 @@ def _capture_job(data: JobCaptureInput) -> tuple[JobWorkspace, bool]:
         return (
             add_job(
                 JobWorkspaceInput(
+                    discovery_region=data.discovery_region,
                     company=data.company,
                     role=data.role,
                     job_url=data.job_url,
@@ -1049,6 +1055,8 @@ def _capture_job(data: JobCaptureInput) -> tuple[JobWorkspace, bool]:
             patch[field] = value
     if data.status is not None:
         patch["status"] = data.status
+    if data.discovery_region is not None:
+        patch["discovery_region"] = data.discovery_region
     if data.fit_score is not None:
         patch["fit_score"] = data.fit_score
 

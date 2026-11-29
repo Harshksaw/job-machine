@@ -8,6 +8,7 @@ UK, Australia, New Zealand, any other country, Europe last. Nothing based in Ind
     classify_location("Germany")         -> tier E,  region europe
     classify_location("US, India")       -> tier drop, reason india
 
+A listing without a hiring location stays unknown for research.
 Tier A: open to Canada, or anywhere. Tier A2: limited to the US, UK, Australia, New Zealand
 or another country outside India and Europe. Tier E: limited to Europe (EU, EEA,
 Switzerland and the rest of geographic Europe outside the UK); kept, but last. India excludes a role even when another region also matches.
@@ -16,20 +17,21 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import date, datetime, timezone
 
 
 @dataclass(frozen=True)
 class Classification:
-    tier: str  # "A", "A2", "E" or "drop"
+    tier: str  # "A", "A2", "E", "unknown" or "drop"
     region: str  # canada, worldwide, unspecified, us, uk, australia, new zealand, other, europe, ""
     reason: str = ""  # why it was dropped; empty when kept
     rank: int = 99  # country order: lower is worked first
 
 
-# Lower rank is worked first. Tier A regions share rank 0.
+# Lower rank is worked first within the same tier.
 RANK = {
-    "canada": 0, "worldwide": 0, "unspecified": 0,
-    "us": 1, "uk": 2, "australia": 3, "new zealand": 4, "other": 5, "europe": 6,
+    "canada": 0, "americas": 1, "worldwide": 2, "unspecified": 9,
+    "us": 3, "uk": 4, "australia": 5, "new zealand": 6, "other": 7, "europe": 8,
 }
 
 _INDIA = re.compile(
@@ -40,10 +42,11 @@ _INDIA = re.compile(
 _NOT_REMOTE = re.compile(r"\bhybrid\b|\bon.?site\b|\bin.?office\b|\bin.person\b", re.I)
 
 _CANADA = re.compile(
-    r"\bcanada\b|\bcanadian\b|\bnorth america\b|\btoronto\b|\bvancouver\b|\bmontreal\b|\bcalgary\b|\bottawa\b|"
-    r"(?<!latin )(?<!south )(?<!central )\bamericas\b",
+    r"\bcanada\b|\bcanadian\b|\btoronto\b|\bvancouver\b|\bmontreal\b|\bcalgary\b|\bottawa\b|"
+    r"\bedmonton\b|\bmontréal\b|\bquébec\b|\bquebec\b",
     re.I,
 )
+_AMERICAS = re.compile(r"\bnorth america\b|(?<!latin )(?<!south )(?<!central )\bamericas\b", re.I)
 _WORLDWIDE = re.compile(r"\bworld.?wide\b|\banywhere\b|\bglobal(ly)?\b|\bworld\b", re.I)
 # Strict: uppercase "US" only, so prose such as "work with us" never reads as the US.
 _US_CASED = re.compile(r"(?<![A-Za-z])US(?![A-Za-z])")
@@ -85,7 +88,7 @@ _EUROPE = re.compile(
 )
 # Words that carry no place, so "Remote" or "Remote - " alone reads as unspecified.
 _FILLER = re.compile(
-    r"\bremote\b|\bonly\b|\bbased\b|\bfully\b|\bfirst\b|\bjob\b|\btime ?zones?\b|[^a-z]+", re.I
+    r"\bunspecified\b|\bunknown\b|\bremote\b|\bonly\b|\bbased\b|\bfully\b|\bfirst\b|\bjob\b|\btime ?zones?\b|[^a-z]+", re.I
 )
 
 
@@ -95,6 +98,10 @@ _BASE_IN = re.compile(
     r"\b(?:headquartered|headquarters|hq|based|located)\s+(?:(?:is|are)\s+)?(?:in|out of)\s+"
     r"(?:the\s+)?(?P<place>[^.,;:\n()]{1,60})",
     re.I,
+)
+_OTHER_SUBJECT = re.compile(
+    r"\b(?:customers?|clients?|merchants?|partners?|users?|suppliers?)\s+"
+    r"(?:(?:who|that|which)\s+)?(?:(?:are|is)\s+)?$", re.I,
 )
 # "X-based" counts only when it describes the company: followed (after at most two words,
 # such as "AI" or "software") by a company noun, or ending the clause. "India based
@@ -110,14 +117,18 @@ _PLACE_BASED = re.compile(
 
 def company_base(description: str | None) -> str:
     """'india' or 'europe' when the description says the company is based there, else ''."""
+    description = description or ""
+    base = ""
     for pattern in (_BASE_IN, _PLACE_BASED):
-        for match in pattern.finditer(description or ""):
+        for match in pattern.finditer(description):
+            if pattern is _BASE_IN and _OTHER_SUBJECT.search(description[:match.start()]):
+                continue
             place = re.split(r"\s+(?:and|or|with|but)\s+", match.group("place"), maxsplit=1)[0]
             if is_india(place):
                 return "india"
             if _EUROPE.search(place) and not _UK.search(place):
-                return "europe"
-    return ""
+                base = "europe"
+    return base
 
 
 def is_india(text: str | None) -> bool:
@@ -139,14 +150,21 @@ def classify_location(location: str, remote_scope: str = "", *, description: str
     `description` (the job description) is read only for where the company is based: an
     India based company is dropped, a European company drops to Tier E.
     """
+    # An India location or explicit hybrid/on site mode remains an exclusion even
+    # when another field lists a broader hiring scope.
+    raw_location = _EXCLUDED.sub(" ", _SCHEDULE.sub(" ", location or ""))
+    if is_india(raw_location):
+        return _drop("india")
+    if _NOT_REMOTE.search(raw_location):
+        return _drop("not remote")
     where = _classify_place(location, remote_scope)
     if where.tier == "drop":
         return where
     base = company_base(description)
     if base == "india":
         return _drop("india")
-    if base == "europe" and where.tier in ("A", "A2"):
-        return _kept("E", "europe")
+    if base == "europe":
+        return Classification("E", "europe", rank=where.rank)
     return where
 
 
@@ -163,18 +181,46 @@ _WORK_AUTH = re.compile(
 )
 
 
+# Scheduling clauses describe the hours a hire works, independent of residency.
+_SCHEDULE = re.compile(
+    r"\b(?:US|U\.S\.|UK|Canadian|Canada|North American?|European|Europe|Australian|India|Indian|"
+    r"Pacific|Eastern|Central|Mountain|London|Sydney|New York|Tokyo)"
+    r"\s+(?:(?:Eastern|Pacific|Central|Mountain)\s+)?(?:(?:business|working|office|core|local)\s+)?(?:hours|time(?:[ -]?zones?)?)\b"
+    r"|\b(?:UTC|GMT|CET|CEST|PST|PDT|EST|EDT|PT|ET)\b(?:\s*(?:\+/-|[+-])\s*\d+(?::\d+)?)?",
+    re.I,
+)
+_SCOPE_FILLER = re.compile(r"\b(?:must|be|able|to|work|available|during|overlap|with|some|required|hours?|business|working|core|time|zones?)\b", re.I)
+
+
+def _without_schedule(value: str) -> str:
+    if not _SCHEDULE.search(value):
+        return value
+    rest = _SCHEDULE.sub(" ", value)
+    return rest if _FILLER.sub("", _SCOPE_FILLER.sub(" ", rest)) else ""
+
+
 def _classify_place(location: str, remote_scope: str) -> Classification:
-    text = " ".join(part.strip() for part in (location or "", remote_scope or "") if part and part.strip())
+    # An explicit hiring scope is stronger evidence than an office or board location.
+    scope = _without_schedule((remote_scope or "").strip())
+    text = scope if scope and _FILLER.sub("", scope) else _without_schedule(location or "")
     excluded = " ".join(match.group("places") for match in _EXCLUDED.finditer(text))
     text = _EXCLUDED.sub(" ", text)
-    no_canada = bool(_CANADA.search(excluded))
+    no_canada = bool(_CANADA.search(excluded) or _AMERICAS.search(excluded))
     if is_india(text):
         return _drop("india")
     if _NOT_REMOTE.search(text):
         return _drop("not remote")
-    if _CANADA.search(text):
+    # Broad region and marketing terms can accompany a narrower residence requirement.
+    # Retain the full country list in e.g. "Canada and US residents only".
+    if re.search(r"\b(?:US|USA|UK|Canada|Australia|New Zealand|United States|United Kingdom)"
+                 r"\s+(?:residents?\s+)?only\b", text, re.I):
+        text = _AMERICAS.sub(" ", _WORLDWIDE.sub(" ", text))
+    if _CANADA.search(text) and not no_canada:
         return _kept("A", "canada")
-    worldwide = bool(_WORLDWIDE.search(text))
+    if _AMERICAS.search(text) and not no_canada:
+        return _kept("A", "americas")
+    limited_anywhere = re.search(r"\banywhere (?:in|within)\b(?! (?:the )?world\b)", text, re.I)
+    worldwide = bool(_WORLDWIDE.search(text)) and not limited_anywhere
     if worldwide and not no_canada and not _WORK_AUTH.search(text):
         return _kept("A", "worldwide")
     if _US_CASED.search(text) or _US.search(text):
@@ -193,17 +239,18 @@ def _classify_place(location: str, remote_scope: str) -> Classification:
         # Open elsewhere but Canada is carved out: never Tier A.
         return _kept("A2", "other")
     if worldwide:
-        return _kept("A", "worldwide")
+        return _kept("unknown", "unspecified")
     if not _FILLER.sub("", text):
-        return _kept("A", "unspecified")
+        return _kept("unknown", "unspecified")
     # A place we do not list (Brazil, Philippines, a city): another non India country.
     return _kept("A2", "other")
 
 
-def open_to_canada(location: str, remote_scope: str = "") -> bool:
+def open_to_canada(location: str, remote_scope: str = "") -> bool | None:
     """True when the place itself lets someone living in Canada take the role (Tier A by
     place alone; the company base does not change this fact)."""
-    return _classify_place(location, remote_scope).tier == "A"
+    tier = _classify_place(location, remote_scope).tier
+    return None if tier == "unknown" else tier == "A"
 
 
 def tag_item(item: dict) -> Classification:
@@ -214,3 +261,67 @@ def tag_item(item: dict) -> Classification:
     item["tier"], item["region"] = where.tier, where.region
     item["open_to_canada"] = open_to_canada(location, scope)
     return where
+
+
+_REVIEWED_TIER = re.compile(r"^\s*tier\s+(a2|a|b|e)\b", re.I)
+
+
+def reviewed_tier(*fields: str | None) -> str:
+    """The work tier assigned at the start of a research brief or next action."""
+    for field in fields:
+        match = _REVIEWED_TIER.match(field or "")
+        if match:
+            return match.group(1).upper()
+    return ""
+
+
+def work_priority_tier(tier: str, fit: int | None, work_mode: str, posted: str) -> str:
+    """Apply the fresh European role exception when the queue is read."""
+    if tier != "E" or (fit or 0) < 8 or (work_mode or "").strip().lower() not in {
+        "remote", "fully remote", "remote solely", "remote only",
+    }:
+        return tier
+    try:
+        age = datetime.now(timezone.utc).date() - date.fromisoformat((posted or "")[:10])
+    except ValueError:
+        return tier
+    return "A2" if 0 <= age.days <= 14 else tier
+
+_TIER_ORDER = {"A": 0, "A2": 1, "B": 2, "E": 3, "unknown": 4, "drop": 5}
+_LOCATION_LABELS = {
+    "canada": "Hires in Canada", "americas": "Hiring region includes Canada",
+    "worldwide": "Hires worldwide", "us": "Hires in the US", "uk": "Hires in the UK",
+    "australia": "Hires in Australia", "new zealand": "Hires in New Zealand",
+    "europe": "Hires in Europe", "other": "Other hiring region",
+    "unspecified": "Hiring location unconfirmed",
+}
+
+
+@dataclass(frozen=True)
+class HiringPriority:
+    tier_rank: int
+    location_rank: int
+    label: str
+
+    @property
+    def order(self) -> tuple[int, int]:
+        return self.tier_rank, self.location_rank
+
+
+def hiring_priority(job: dict, assigned: str = "") -> HiringPriority:
+    discovery = job.get("discovery_region") or {}
+    scope = discovery.get("remote_scope") or job.get("remote_scope") or ""
+    location = job.get("location") or ""
+    if "fantastic jobs" in (job.get("source") or "").lower() or re.search(
+        r"\b(?:office|headquarters|HQ)\b", location, re.I
+    ):
+        location = ""
+    place = _classify_place(location, scope)
+    tier = assigned or job.get("reviewed_tier") or reviewed_tier(job.get("next_action"))
+    if not tier:
+        legacy = re.findall(r"\bTier (A2|A|B|E)\b", job.get("notes") or "")
+        tier = discovery.get("tier") or job.get("tier") or (legacy[-1] if legacy else place.tier)
+    tier = work_priority_tier(tier, job.get("fit_score"), job.get("work_mode") or "",
+                              discovery.get("posted") or job.get("posted") or "")
+    return HiringPriority(_TIER_ORDER.get(tier, 4), place.rank,
+                          _LOCATION_LABELS.get(place.region, "Outside search policy"))

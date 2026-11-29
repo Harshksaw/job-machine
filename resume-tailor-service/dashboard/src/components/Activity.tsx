@@ -383,12 +383,12 @@ export default function Activity({
       <div className="jm-secondary">
         <Section icon={ScrollText} title="Recent events" note={sessionFilter ? `filtered to ${sessionFilter}` : "newest first, from every session"}>
           {sessions.length > 0 && (
-            <div className="mb-3 flex flex-wrap items-center gap-1.5">
+            <div className="mb-3 jm-tab-bar flex-wrap">
               <button
                 type="button"
                 onClick={() => setSessionFilter("")}
                 aria-pressed={sessionFilter === ""}
-                className="jm-tab h-7 px-2 text-xs"
+                className="jm-tab h-8 px-3 text-xs"
               >
                 All sessions ({sessions.length})
               </button>
@@ -398,7 +398,7 @@ export default function Activity({
                   type="button"
                   onClick={() => setSessionFilter((cur) => (cur === s.session ? "" : s.session))}
                   aria-pressed={sessionFilter === s.session}
-                  className="jm-tab h-7 px-2 text-xs"
+                  className="jm-tab h-8 px-3 text-xs"
                   title={`Last activity ${ago(s.last_event_at, now)}`}
                 >
                   {s.session} ({s.event_count})

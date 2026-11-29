@@ -17,6 +17,7 @@ import urllib.request
 from typing import Callable
 
 from app import job_store, research_store
+from app.titles import SENIOR_TITLE
 from app.regions import tag_item
 
 API = "https://www.workingnomads.com/api/exposed_jobs/"
@@ -29,7 +30,6 @@ PRESETS: dict[str, dict] = {
     },
 }
 
-_SENIOR = re.compile(r"senior|staff|principal|lead|manager|director|head|\bsr\b", re.I)
 
 
 class WorkingNomadsError(RuntimeError):
@@ -66,8 +66,8 @@ def to_research(job: dict, preset: str) -> dict:
         "company": company,
         "role": role,
         "url": url,
-        "location": location or "Worldwide",
-        "remote_scope": location or "Worldwide",
+        "location": location,
+        "remote_scope": location,
         "visa": None,
         "experience": (job.get("category_name") or "").strip(),
         "salary": "",
@@ -90,7 +90,7 @@ def run_search(preset: str, fetch: Callable[[], list] | None = None) -> dict:
         if job.get("category_name") not in categories:
             off_category += 1
             continue
-        if _SENIOR.search(job.get("title") or ""):
+        if SENIOR_TITLE.search(job.get("title") or ""):
             skipped += 1
             continue
         kept.append(job)

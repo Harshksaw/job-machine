@@ -1,6 +1,8 @@
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import AliasChoices, BaseModel, Field, field_validator
+from pydantic import AliasChoices, BaseModel, Field, computed_field, field_validator
+
+from app.regions import HiringPriority, hiring_priority
 
 
 class TailorRequest(BaseModel):
@@ -318,7 +320,17 @@ class SessionSummary(BaseModel):
     last_title: str = ""
 
 
+class DiscoveryRegion(BaseModel):
+    """Geographic classification and its source inputs before fit and employer review."""
+
+    tier: Literal["A", "A2", "E", "unknown", "drop"]
+    region: str = ""
+    remote_scope: str = ""
+    posted: str = ""
+
+
 class JobWorkspaceInput(BaseModel):
+    discovery_region: DiscoveryRegion | None = None
     company: str
     role: str
     job_url: str = ""
@@ -373,6 +385,8 @@ class JobWorkspaceInput(BaseModel):
 class JobCaptureInput(BaseModel):
     """Small automation-friendly upsert payload for browser search sessions."""
 
+    discovery_region: DiscoveryRegion | None = None
+
     company: str
     role: str
     job_url: str = ""
@@ -421,6 +435,8 @@ class JobWorkspace(JobWorkspaceInput):
 
 
 class JobSummary(BaseModel):
+    discovery_region: DiscoveryRegion | None = None
+    reviewed_tier: str = ""
     id: str
     company: str
     role: str
@@ -445,6 +461,11 @@ class JobSummary(BaseModel):
     revision_count: int
     created_at: str
     updated_at: str
+
+    @computed_field
+    @property
+    def hiring_priority(self) -> HiringPriority:
+        return hiring_priority(self.model_dump(exclude={"hiring_priority"}))
 
 
 class FollowUpNudge(BaseModel):

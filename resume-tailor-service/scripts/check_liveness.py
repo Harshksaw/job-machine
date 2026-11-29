@@ -42,8 +42,26 @@ def _get(url: str) -> tuple[int, str, str]:
         return 0, url, str(error)
 
 
-def check(url: str) -> tuple[str, str]:
+def _wellfound_slug(role: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"@.*", "", role.lower())).strip("-")
+
+
+def check(url: str, role: str = "") -> tuple[str, str]:
     url = url or ""
+    match = re.search(r"wellfound\.com/jobs/(\d+)(-[\w-]+)?", url)
+    if match:
+        # Wellfound answers 404 for a bare /jobs/<id> even when the role is live, so a bare
+        # URL proves nothing. Only the slug form says 410 Gone for a removed listing.
+        slug = match.group(2) or (f"-{_wellfound_slug(role)}" if _wellfound_slug(role) else "")
+        if not slug:
+            return "unknown", "bare wellfound url and no role title to build the slug"
+        status, _, _ = _get(f"https://wellfound.com/jobs/{match.group(1)}{slug}")
+        time.sleep(2.5)  # it rate limits (429) quickly
+        if status == 410:
+            return "closed", "wellfound 410 gone"
+        if status == 200:
+            return "live", "wellfound 200"
+        return "unknown", f"wellfound http {status}"
     if "linkedin.com" in url:
         match = re.search(r"(?:/view/(?:[^/?]*-)?|currentJobId=)(\d{8,})", url)
         if not match:
@@ -120,7 +138,7 @@ def _nightly_candidates(jobs: list[dict], *, older_than_days: int) -> list[dict]
             continue
         updated_at = _parse_timestamp(job.get("updated_at", ""))
         if updated_at is not None and updated_at <= cutoff:
-            candidates.append({"id": job["id"], "url": job["job_url"]})
+            candidates.append({"id": job["id"], "url": job["job_url"], "role": job.get("role", "")})
     return candidates
 
 
@@ -144,7 +162,7 @@ def run_nightly(
 
     results: dict[str, dict] = {}
     for item in _nightly_candidates(jobs, older_than_days=older_than_days):
-        state, evidence = check(item["url"])
+        state, evidence = check(item["url"], item.get("role", ""))
         result = {"state": state, "evidence": evidence, "url": item["url"]}
         # This is intentionally an equality test. Unknown, live, failed requests, and
         # any future state must retain their dossiers.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { inInboxQueue, inboxBlocker } from "../src/lib/jobs.ts";
+import { inInboxQueue, inboxBlocker, sortInbox } from "../src/lib/jobs.ts";
 
 test("needs-you includes blocked answers and queued outreach", () => {
   assert.equal(
@@ -63,4 +63,15 @@ test("inboxBlocker prefers the action a human needs to take", () => {
     inboxBlocker({ next_action: "Hold for later", notes: "ignored" }),
     "Hold for later"
   );
+});
+
+test("tier and hiring location precede fit in the Inbox", () => {
+  const job = (name: string, tier: number, region: number, fit: number) => ({
+    name, fit_score: fit, updated_at: "", priority: "normal",
+    hiring_priority: { tier_rank: tier, location_rank: region, label: name },
+  });
+  const jobs = [job("Other tier", 3, 0, 10), job("Worldwide", 0, 2, 9),
+    job("Canada", 0, 0, 7), job("Canada higher fit", 0, 0, 8)];
+  assert.deepEqual(sortInbox(jobs).map(j => j.name),
+    ["Canada higher fit", "Canada", "Worldwide", "Other tier"]);
 });

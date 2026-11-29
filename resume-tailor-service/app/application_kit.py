@@ -537,6 +537,9 @@ Use only verified candidate facts and relevant company/JD context. Answer the
 question immediately, then support it with the smallest useful amount of
 specific evidence. Do not add a greeting or sign-off. Do not invent. Cite every
 candidate claim through source_ids.
+For working hours or time zone overlap, use profile.time_zone_flexibility when present
+and refer to the hours the form asks about. Current time zone, residence, relocation
+and permission to work are separate questions. Use only facts established for each.
 {_VOICE} If a truthful answer requires an unknown
 personal preference or decision, set needs_user_input=true, leave answer empty,
 and state exactly what must be confirmed.

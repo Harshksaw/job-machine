@@ -72,6 +72,7 @@ def _values(ctx: StepContext) -> dict[str, object]:
         "role": job.role,
         "location": _or_none(job.location),
         "work_mode": _or_none(job.work_mode),
+        "remote_scope": _or_none(job.discovery_region.remote_scope if job.discovery_region else ""),
         "compensation": _or_none(job.compensation),
         "job_url": _or_none(job.job_url),
         "apply_url": _or_none(job.apply_url),

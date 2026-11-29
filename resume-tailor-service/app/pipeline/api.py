@@ -168,7 +168,7 @@ SETTLED_STATUSES = frozenset({"applying", "applied", "outreach", "interview", "o
 
 
 def _filtered(rule: RunFilter) -> list[str]:
-    """Dossier ids matching the filter, highest fit first. With no status, only open
+    """Dossier ids matching the filter, in work tier, hiring location and fit order. With no status, only open
     dossiers qualify (not SETTLED_STATUSES). Dossiers that already have a queued or
     running packet run count toward the limit and are reported as skipped."""
     rows = [
@@ -176,7 +176,7 @@ def _filtered(rule: RunFilter) -> list[str]:
         if (summary.status == rule.status if rule.status else summary.status not in SETTLED_STATUSES)
         and (rule.min_fit is None or (summary.fit_score or 0) >= rule.min_fit)
     ]
-    rows.sort(key=lambda summary: (-(summary.fit_score or 0), summary.created_at))
+    rows.sort(key=lambda summary: (summary.hiring_priority.order, -(summary.fit_score or 0), summary.created_at))
     return [summary.id for summary in rows[: rule.limit]]
 
 

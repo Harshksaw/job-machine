@@ -9,8 +9,8 @@ from pydantic import BaseModel, Field
 
 from app import agent_runs, fantastic, job_store, research_store, workflows
 from app.pipeline import funnel
-from app.regions import classify_location
-from app.models import JobCaptureInput
+from app.regions import classify_location, hiring_priority
+from app.models import DiscoveryRegion, JobCaptureInput
 
 router = APIRouter()
 
@@ -137,27 +137,37 @@ class ResearchItem(BaseModel):
 @router.get("/api/research")
 def research(preset: str | None = None, status: str | None = None) -> list[dict]:
     items = research_store.list_items(preset, status)
-    return [{k: v for k, v in item.items() if k != "jd_text"} for item in items]
+    rows = []
+    for item in items:
+        row = {k: v for k, v in item.items() if k != "jd_text"}
+        rank = hiring_priority(row)
+        rows.append((rank.order, {**row, "hiring_label": rank.label}))
+    return [row for _, row in sorted(rows, key=lambda entry: entry[0])]
 
 
 @router.post("/api/research", status_code=201)
 def add_research(data: ResearchItem, x_job_machine: str | None = Header(default=None)) -> dict:
     _require_dashboard(x_job_machine)
     item = data.model_dump()
+    region = _discovery_region(item)
+    item.update(tier=region.tier, region=region.region)
     tracked = job_store.find_matching_job(data.company, data.role, data.url)
     item["tracked_dossier"] = tracked.id if tracked else None
     doc, created = research_store.add(item)
     return {"created": created, "item": {k: v for k, v in doc.items() if k != "jd_text"}}
 
 
-def _tier_note(item: dict) -> str:
-    """Tier from the staged item, or worked out from its scope when an agent posted it."""
-    tier, region = item.get("tier"), item.get("region")
-    if not tier:
-        where = classify_location(item.get("location") or "", item.get("remote_scope") or "",
-                                  description=item.get("jd_text") or "")
+def _discovery_region(item: dict) -> DiscoveryRegion:
+    tier, region = item.get("tier"), item.get("region") or ""
+    scope = item.get("remote_scope") or ""
+    if tier == "A" and region == "unspecified":
+        tier = "unknown"
+    if tier not in {"A", "A2", "E", "drop", "unknown"}:
+        where = classify_location(item.get("location") or "", scope, description=item.get("jd_text") or "")
         tier, region = where.tier, where.region
-    return f"Tier {tier} ({region or 'unknown'})." if tier != "drop" else "Tier: based in India or not remote."
+        if tier == "A" and item.get("open_to_canada") is False:
+            tier, region = "unknown", "unspecified"
+    return DiscoveryRegion(tier=tier, region=region, remote_scope=scope, posted=item.get("posted") or "")
 
 
 @router.post("/api/research/{item_id}/promote")
@@ -166,13 +176,16 @@ def promote(item_id: str, x_job_machine: str | None = Header(default=None)) -> d
     item = research_store.get(item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="research item not found")
+    region = _discovery_region(item)
     job, created = job_store.capture_job(JobCaptureInput(
+        discovery_region=region,
         company=item["company"], role=item["role"], job_url=item.get("url", ""),
         source=item.get("source", "Research"), location=item.get("location", ""),
-        work_mode="remote" if "remote" in item.get("preset", "") else "",
-        status="discovered", jd_text=item.get("jd_text", ""),
+        work_mode="remote" if ("remote" in item.get("preset", "") or
+                               item.get("source") in {"Himalayas", "Remotive", "Jobicy", "Working Nomads", "Remote OK"}) else "",
+        jd_text=item.get("jd_text", ""),
         notes=f"Promoted from research ({item.get('preset')}). Remote scope: {item.get('remote_scope') or 'unspecified'}. "
-              f"Open to Canada: {item.get('open_to_canada')}. {_tier_note(item)} Needs a fit score.",
+              f"Open to Canada: {item.get('open_to_canada')}. Tier {region.tier} ({region.region or 'unknown'}). Needs a fit score.",
         next_action="Score fit (AGENTS.md rule 2)",
         session=f"Research {item.get('preset')}",
     ))

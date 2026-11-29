@@ -32,7 +32,7 @@ prompt if they ever disagree.
    quick reply. No buzzwords, no tidy three part lists, no "I am excited to" openers.
 8. Eligibility: Canada authorized, no sponsorship. US roles: authorized No, sponsorship
    Yes, never offer TN, pick H-1B where visa types are listed. Tier A2 and Tier E roles
-   (limited to residents of another country): authorized there No, sponsorship Yes. If a
+   (limited to residents of another country): authorized there No, sponsorship Yes. For working hours and time zone overlap, use the working hours rule in AGENTS.md. If a
    school is not in a dropdown, pick Other.
 
 ## Targeting (since 2026-11-25)
@@ -56,8 +56,8 @@ agent per lane, with tab caps. Run `score` first: it writes the Tier that fills 
   that is still eligible. Write `Tier A`, `Tier A2`, `Tier E` or `Tier B` at the start of
   `research_brief`. Never start Tier B while Tier A or A2 has work left. Outreach is Tier A
   only.
-- Big names and companies with 1,000+ staff: skip with note "big company, set aside".
-  Do not spend time on them.
+- Big names and companies with 1,000+ staff: keep them, set `priority` to `low` with the note
+  "big company, lower priority", and work them after the small startups. Never skip for size alone.
 
 ## The queue
 

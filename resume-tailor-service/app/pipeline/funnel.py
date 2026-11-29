@@ -153,7 +153,7 @@ def _tier_of(item: dict) -> tuple[str, bool]:
     app.regions.classify_location on the location, remote scope and job description. Any
     tier not read from the `tier` field is provisional. A listing the classifier drops
     (India, not remote) is "excluded"; one with no location at all is "unknown"."""
-    explicit = str(item.get("tier") or "").strip()
+    explicit = str((item.get("discovery_region") or {}).get("tier") or item.get("tier") or "").strip()
     if explicit:
         upper = explicit.upper()
         if upper in ("A", "A2", "E"):
@@ -272,7 +272,7 @@ def _int(value: object) -> int:
 # --- the tree ---------------------------------------------------------------------------
 
 _JOB_FIELDS = ("id", "company", "role", "source", "location", "work_mode", "status", "fit_score", "notes",
-               "created_at", "updated_at", "tier", "jd_text")
+               "created_at", "updated_at", "tier", "discovery_region", "jd_text")
 
 
 def _latest_packet_runs() -> dict[str, str]:

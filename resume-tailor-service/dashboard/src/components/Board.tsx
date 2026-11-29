@@ -57,14 +57,14 @@ export default function Board({ jobs, onOpen }: Props) {
             className="jm-input pl-9"
           />
         </div>
-        <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-surface p-1">
+        <div className="jm-tab-bar">
           {[null, 6, 8].map((value) => (
             <button
               key={value ?? "any"}
               type="button"
               onClick={() => setMinFit(value)}
               aria-pressed={minFit === value}
-              className="jm-tab"
+              className="jm-tab h-8 px-3 text-xs"
             >
               {value == null ? "Any fit" : `Fit ${value}+`}
             </button>

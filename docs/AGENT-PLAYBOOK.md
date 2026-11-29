@@ -690,6 +690,14 @@ no plist. Fix that worked: kill the listener on 8420, then run
 confirm the new pid's environment has no proxy entries. Run `install-launchd.sh --check` at
 session start.
 
+## Headless opencode workers (2026-11-29)
+
+`opencode run` auto rejects any path outside the repo ("permission requested:
+external_directory (/tmp/*); auto-rejecting"), and the worker then exits 0 with no
+completion report. 13 of 57 workflow runs died this way. The repo root `opencode.json`
+allows the temp directories and the skills folder. Keep scratch files under those paths
+or inside the repo, and add a pattern there rather than turning the whole check off.
+
 ---
 
 ## Dossier database (Neon Postgres, since 2026-11-06)
@@ -867,3 +875,45 @@ from the API before acting on a dossier.
 Reads and writes both go through the live API, never the file: `GET /api/jobs`,
 `GET /api/jobs/{id}` to fetch, `PATCH /api/jobs/{id}` and the activity routes to update
 (harsh's standing rule, 2026-11-28). Reading the file or editing it directly is a bug.
+
+## Submit protocol and reconciliation (2026-11-29)
+
+Goal: the dossier store always says whether an application went out, even when Harsh submits
+by hand between agent runs. The gate is evidence, not a printed warning.
+
+**Before pressing Submit** (all must hold, otherwise stop and log a `note` with the reason):
+1. Re-GET the dossier. Stop on status `applied`, `interview`, `offer` or `rejected`, on any
+   `applied` event, or on another agent's claim under 2 hours old.
+2. Check the live platform. A button or banner reading `Applied`, "already applied" or
+   "application received" means it is done. Log it as an `applied` event (see below), do not
+   submit again.
+3. Search Gmail for the company and a confirmation. A match means done.
+4. Every required field is filled from the bank or `docs/PERSONAL-ANSWERS.md`, no captcha, no
+   `needs_user_input`, remote and eligible. Anything else is a handoff to Harsh.
+
+**Write the intent first.** Immediately before the click, POST a `note` titled
+`Submit attempt <agent> <session>`. Immediately after, verify the result on the page and POST
+exactly one of:
+- `applied`: title names the company and role, detail holds the evidence (confirmation text,
+  confirmation URL or id, or the button flipping to `Applied` after a reload) and the source
+  (`agent submit`, `Harsh by hand`, or `found already applied`). Then set status `applied`.
+- `note` titled `Submit unverified`: the click happened but no confirmation was seen.
+  Status stays `applying`.
+
+**Edge cases.**
+- *Harsh submitted by hand.* No attempt note exists. The next agent that sees the `Applied`
+  state or a Gmail confirmation logs `applied` with source `Harsh by hand` and the evidence.
+  If Harsh says it in chat ("did X myself"), log it the same way with his words as the detail.
+- *Crash or timeout after the click.* An attempt note with no `applied` and no
+  `Submit unverified` after it is unknown. The next agent must verify on the platform and in
+  Gmail first. It never retries the click blindly.
+- *Wrongly logged `applied`.* Never delete it. POST a `decision` event that names the event
+  being reversed and why, then reset the status. Prachub and RepoPlug were reset this way.
+- *Platform says Applied, dossier says applying* (Venura, 2026-11-28). Treat the platform as
+  truth, log `applied` with source `found already applied`, and do not resend.
+- *Duplicate postings* of the same role under two ids: log the `applied` on both dossiers.
+- *Ambiguous error alert* with the button still `Apply`: log `Submit unverified`, do not retry,
+  re-check after a reload.
+
+Gated means the checks above, not a human approval step. Outreach messages and connection
+invites are separate: they go out only after Harsh approves the exact text.

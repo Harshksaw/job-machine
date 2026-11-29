@@ -105,7 +105,7 @@ def greenhouse(board: dict, get_json: Callable[[str], object] = _get_json) -> li
             "company": board["company"], "role": job.get("title", ""),
             "url": job.get("absolute_url", ""), "source": "Greenhouse",
             "location": (job.get("location") or {}).get("name", ""),
-            "posted": job.get("updated_at", "")[:10], "jd_text": _text(job.get("content")),
+            "posted": (job.get("first_published") or "")[:10], "jd_text": _text(job.get("content")),
         }
         for job in data.get("jobs", [])
     ]

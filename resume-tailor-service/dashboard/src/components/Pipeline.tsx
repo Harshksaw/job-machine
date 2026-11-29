@@ -364,19 +364,19 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
         )}
         <div className="mt-2 overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs text-zinc-500">
+            <thead className="border-b border-zinc-700 bg-zinc-900/40 text-left text-xs font-semibold text-zinc-300">
               <tr>
-                <th className="pb-1 pr-2 font-medium">Step</th>
-                <th className="pb-1 pr-2 font-medium">Adapter</th>
-                <th className="pb-1 pr-2 font-medium">Attempts</th>
-                <th className="pb-1 pr-2 font-medium">Pass rate</th>
-                <th className="pb-1 pr-2 font-medium">p50</th>
-                <th className="pb-1 pr-2 font-medium">p90</th>
-                <th className="pb-1 pr-2 font-medium">Cost</th>
-                <th className="pb-1 font-medium">Last error</th>
+                <th className="py-2 pr-2 font-semibold">Step</th>
+                <th className="py-2 pr-2 font-semibold">Adapter</th>
+                <th className="py-2 pr-2 font-semibold">Attempts</th>
+                <th className="py-2 pr-2 font-semibold">Pass rate</th>
+                <th className="py-2 pr-2 font-semibold">p50</th>
+                <th className="py-2 pr-2 font-semibold">p90</th>
+                <th className="py-2 pr-2 font-semibold">Cost</th>
+                <th className="py-2 font-semibold">Last error</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800 text-zinc-300">
+            <tbody className="divide-y divide-zinc-700/80 text-zinc-200">
               {(stats?.steps ?? []).map((row) => (
                 <tr key={`${row.step}:${row.adapter}`}>
                   <td className="py-1.5 pr-2 text-zinc-100">{row.step}</td>

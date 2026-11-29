@@ -4,6 +4,7 @@ Company: {{company}}
 Role: {{role}}
 Location: {{location}}
 Work mode: {{work_mode}}
+Hiring locations from discovery: {{remote_scope}}
 Listing: {{job_url}}
 
 Job description:
@@ -20,9 +21,11 @@ The job is ineligible only when the posting clearly says one of these:
   annotation, manufacturing, hospitality or recruiting).
 - It is on site or hybrid somewhere outside Canada and the US.
 - It is based in India, or limits hires to India, even when another region is also named.
-- It explicitly says no visa sponsorship, US citizens or green card holders only, or
+- For a US restricted role, it explicitly says no visa sponsorship, US citizens or green card holders only, or
   that candidates must already be authorized to work in the US. A posting that is
   silent on sponsorship is eligible.
+
+A request to work a team's local hours is a scheduling requirement. Only classify it as a residence restriction when the posting also limits where hires may live.
 
 A remote role limited to the residents of one or more countries is still eligible when
 Canada is not named:

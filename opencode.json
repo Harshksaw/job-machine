@@ -1,0 +1,21 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "job-machine": {
+      "type": "local",
+      "command": ["bash", "-c", "cd /Users/harshsaw/job-machine/resume-tailor-service && exec .venv/bin/python -m app.mcp_server"],
+      "enabled": true,
+      "timeout": 30000
+    }
+  },
+  "permission": {
+    "external_directory": {
+      "/tmp/*": "allow",
+      "/private/tmp/*": "allow",
+      "/var/folders/*": "allow",
+      "/private/var/folders/*": "allow",
+      "/Users/harshsaw/.agents/skills/*": "allow",
+      "/System/Volumes/Data/Users/harshsaw/job-machine/*": "allow"
+    }
+  }
+}

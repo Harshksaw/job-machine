@@ -142,7 +142,15 @@ export interface JobActivity extends JobActivityInput {
   created_at: string;
 }
 
+interface DiscoveryRegion {
+  tier: "A" | "A2" | "E" | "unknown" | "drop";
+  region: string;
+  remote_scope: string;
+  posted: string;
+}
+
 export interface JobWorkspaceInput {
+  discovery_region?: DiscoveryRegion | null;
   company: string;
   role: string;
   job_url: string;
@@ -184,6 +192,7 @@ export interface JobWorkspace extends JobWorkspaceInput {
 }
 
 export interface JobSummary {
+  hiring_priority?: { tier_rank: number; location_rank: number; label: string };
   id: string;
   company: string;
   role: string;
