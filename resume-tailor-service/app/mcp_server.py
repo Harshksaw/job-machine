@@ -129,6 +129,50 @@ def build_server(api: Api | None = None) -> MCPServer:
         return {"runs": api.request("GET", "/api/pipeline/runs", params=params)}
 
     @server.tool()
+    def list_profiles(name: str = "") -> dict:
+        """One saved run profile by name, or `{"profiles": [...]}`, the newest version of
+        each. A profile is the agent neutral recipe for a day's work: which dossiers, what
+        order, which stages."""
+        if name:
+            return api.request("GET", f"/api/pipeline/profiles/{_safe_id(name, 'profile name')}")
+        return {"profiles": api.request("GET", "/api/pipeline/profiles")}
+
+    @server.tool()
+    def profile_schema() -> dict:
+        """The JSON Schema a run profile must satisfy. Read it before save_profile."""
+        return api.request("GET", "/api/pipeline/profile-schema")
+
+    @server.tool()
+    def save_profile(profile: dict[str, Any]) -> dict:
+        """Save a new version of a run profile (validated against profile_schema). Profiles
+        default to dry_run true, so saving one never queues work."""
+        name = _safe_id(str(profile.get("name", "")), "profile name")
+        return api.request("PUT", f"/api/pipeline/profiles/{name}", json=profile, headers=_WRITE_HEADERS)
+
+    @server.tool()
+    def plan_profile(name: str) -> dict:
+        """Dry run a profile against the live dossiers: every item with its decision and
+        reason code, nothing queued. Do this before run_profile."""
+        return api.request("POST", f"/api/pipeline/profiles/{_safe_id(name, 'profile name')}/plan",
+                           headers=_WRITE_HEADERS)
+
+    @server.tool()
+    def run_profile(name: str, dry_run: bool = True) -> dict:
+        """Run a profile. Defaults to a dry run; pass dry_run false to queue the selected
+        items through the packet pipeline and workflows. Never submits an application."""
+        return api.request("POST", f"/api/pipeline/profiles/{_safe_id(name, 'profile name')}/runs",
+                           json={"dry_run": dry_run}, headers=_WRITE_HEADERS)
+
+    @server.tool()
+    def profile_run_status(run_id: str = "", profile: str = "", limit: int = 20) -> dict:
+        """One profile run with its items by id, or `{"runs": [...]}`, the newest runs
+        (optionally of one profile)."""
+        if run_id:
+            return api.request("GET", f"/api/pipeline/profile-runs/{_safe_id(run_id, 'run id')}")
+        return {"runs": api.request("GET", "/api/pipeline/profile-runs",
+                                    params={"profile": profile, "limit": max(1, min(limit, 500))})}
+
+    @server.tool()
     def search_mail_events(company: str = "", outcome: str = "", status: str = "", since: str = "",
                            q: str = "", limit: int = 50) -> list[dict]:
         """Stored mail sync results, newest first. `outcome` is rejected, interview,

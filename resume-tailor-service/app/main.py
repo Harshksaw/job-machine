@@ -12,6 +12,7 @@ from app import (
 )
 from app.bank import load_bank
 from app.pipeline import api as pipeline_api
+from app.pipeline import profiles_api
 from app.pipeline import worker as pipeline_worker
 from app.models import TailorRequest, TailorResponse, TailoredResumeMeta
 from app.slug import safe_slug
@@ -115,6 +116,7 @@ app.include_router(workers.router)
 # Agents and models settings (spec 13.5) and pipeline runs. The worker pool is started
 # by the lifespan above, only when PIPELINE_WORKERS > 0.
 app.include_router(pipeline_api.router)
+app.include_router(profiles_api.router)
 
 # Traces every request; exports only when OTEL_EXPORTER_OTLP_ENDPOINT is set.
 telemetry.setup(app)

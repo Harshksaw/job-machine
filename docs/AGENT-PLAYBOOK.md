@@ -917,3 +917,46 @@ exactly one of:
 
 Gated means the checks above, not a human approval step. Outreach messages and connection
 invites are separate: they go out only after Harsh approves the exact text.
+
+## Run profiles (since 2026-11-29)
+
+A run profile is a saved, versioned JSON recipe for one kind of day's work: which dossiers
+to pick, in what order, which stages to run, how many, and when to stop. Code plans, agents
+only execute one bounded step per dossier. A profile never names a model or CLI: the agent
+for a step comes from Settings (`pipeline_config`) or workflow routing, so changing an agent
+changes every profile at once.
+
+- **Where:** `app/pipeline/profiles.py` (model, versioned storage, run log),
+  `planner.py` (pure plan: every dossier becomes `selected`, `excluded` with a reason code,
+  or `cap_reached`), `profile_runner.py` (dispatch), `profiles_api.py` (routes). Collections
+  in the shared doc store: `run_profiles`, `profile_runs`, `profile_run_items`.
+- **API** (`/api/pipeline`, writes need `X-Job-Machine: dashboard`): `GET /profile-schema`,
+  `GET /profiles`, `GET|PUT /profiles/{name}`, `GET /profiles/{name}/versions`,
+  `POST /profiles/{name}/plan` (dry run, queues nothing), `POST /profiles/{name}/runs`
+  (body `{"dry_run": false}` to dispatch), `GET /profile-runs[/{id}]`.
+- **MCP** (`job-machine` server, same for every agent): `profile_schema`, `list_profiles`,
+  `save_profile`, `plan_profile`, `run_profile` (dry run by default), `profile_run_status`.
+- **Safe by default:** new profiles are `dry_run: true`; a disabled profile only plans.
+  `plan_profile` first, read the reason codes, then `run_profile` with `dry_run: false`.
+- **Hard gates in the planner, not in prompts:** settled statuses, active runs or workflows,
+  senior titles, `exclude_sources` (`yc` matches YC and Work at a Startup), the fit floor 6 for
+  `apply_fill`, per tier `min_fit`, tier, work mode, hiring country for hybrid or on site.
+- **Dispatch maps to existing executors:** `discover` -> `tasks.enqueue_if_idle`
+  (`remote_boards`, `ats_watchlist`), `research` and `kit` -> packet pipeline, `apply_fill` ->
+  `workflows.start(goal="prepare")`. `outreach_draft` has no executor yet and logs
+  `unsupported_stage`. Dispatch only queues; the claim gates still run when work starts.
+- **Tier:** read from the reviewed tier in `research_brief` or `next_action`, else the
+  location classifier (`tier_source` in each item's `inputs` says which).
+- **Not built yet:** day of week schedules (a profile's `schedule` is stored but nothing
+  fires it), the dashboard editor, Fantastic Jobs as a profile source (it stays on the
+  budgeted dashboard presets), cost caps from `/api/pipeline/stats`.
+
+Sample, Tuesday apply fill for Tier A:
+
+```json
+{"name":"tue-apply-tier-a","dry_run":true,"schedule":{"days":["tue"],"at":"10:00"},
+ "select":{"tiers":["A"],"min_fit":{"A":8},"exclude_sources":["yc"],"company_size":"prefer_small"},
+ "order":["tier","hiring_location","company_size","fit_desc"],
+ "stages":[{"stage":"apply_fill","max_items":6}],
+ "stop_when":{"consecutive_failures":2}}
+```

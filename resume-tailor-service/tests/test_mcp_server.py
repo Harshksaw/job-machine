@@ -12,7 +12,7 @@ from app import job_store, jobs, people_store, session_store
 from app.mail import store as mail_store
 from app.mcp_server import Api, build_server
 from app.models import JobWorkspaceInput
-from app.pipeline import api, store
+from app.pipeline import api, profiles, profiles_api, store
 
 
 @pytest.fixture
@@ -24,14 +24,17 @@ def server(monkeypatch, tmp_path):
     monkeypatch.setattr(store, "_JSON_BACKENDS", {})
     monkeypatch.setattr(mail_store, "DATA_DIR", tmp_path)
     monkeypatch.setattr(mail_store, "_JSON_BACKENDS", {})
+    monkeypatch.setattr(profiles, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(profiles, "_JSON_BACKENDS", {})
     app = FastAPI()
     app.include_router(jobs.router)
     app.include_router(api.router)
+    app.include_router(profiles_api.router)
     return build_server(Api(TestClient(app)))
 
 
-def call(server, name, **args):
-    result = asyncio.run(server.call_tool(name, args))
+def call(server, tool, /, **args):
+    result = asyncio.run(server.call_tool(tool, args))
     assert not result.is_error, result.content
     data = result.structured_content
     if data is None:  # a plain dict return comes back as JSON text
@@ -39,9 +42,9 @@ def call(server, name, **args):
     return data["result"] if isinstance(data, dict) and set(data) == {"result"} else data
 
 
-def call_error(server, name, **args):
+def call_error(server, tool, /, **args):
     try:
-        result = asyncio.run(server.call_tool(name, args))
+        result = asyncio.run(server.call_tool(tool, args))
     except ToolError as exc:
         return str(exc)
     assert result.is_error
@@ -55,7 +58,23 @@ def _job(**extra):
 def test_lists_the_tools(server):
     names = {tool.name for tool in asyncio.run(server.list_tools())}
     assert names == {"get_dossier", "list_dossiers", "patch_dossier", "enqueue_run", "run_status",
-                     "preview_email", "send_email", "search_mail_events", "search_mail"}
+                     "preview_email", "send_email", "search_mail_events", "search_mail", "list_profiles",
+                     "profile_schema", "save_profile", "plan_profile", "run_profile", "profile_run_status"}
+
+
+def test_profile_tools_save_plan_and_never_dispatch_by_default(server):
+    _job(status="ready", fit_score=8, research_brief="Tier A")
+    assert "stages" in call(server, "profile_schema")["properties"]
+    profile = {"name": "mcp-day", "stages": [{"stage": "apply_fill", "max_items": 3}]}
+    assert call(server, "save_profile", profile=profile)["dry_run"] is True
+    assert call(server, "list_profiles", name="mcp-day")["version"] == 1
+    planned = call(server, "plan_profile", name="mcp-day")
+    assert planned["status"] == "planned" and planned["items"][0]["decision"] == "selected"
+    run = call(server, "run_profile", name="mcp-day")
+    assert run["dry_run"] is True and run["status"] == "planned"
+    assert len(call(server, "profile_run_status", profile="mcp-day")["runs"]) == 2
+    assert call(server, "profile_run_status", run_id=run["id"])["items"]
+    assert "HTTP 422" in call_error(server, "save_profile", profile={"name": "mcp-day", "stages": []})
 
 
 def test_get_and_list_dossiers(server):
