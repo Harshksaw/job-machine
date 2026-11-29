@@ -8,7 +8,7 @@ instead of curl instructions. It talks HTTP to the service at `JOB_MACHINE_API`
 (default http://127.0.0.1:8420), so it works against whichever copy of the service is
 running and holds no data of its own.
 
-Tools: get_dossier, list_dossiers, patch_dossier, enqueue_run, run_status,
+Tools: get_dossier, list_dossiers, patch_dossier, quick_fill, enqueue_run, run_status,
 preview_email, send_email, search_mail_events (also as search_mail, the spec name). `patch_dossier` changes only the fields the caller names and never
 sets status `applied` (that is an `applied` activity after a real submission, AGENTS.md
 rule 8). `send_email` sends only with the confirm token of an approved `preview_email`.
@@ -106,6 +106,14 @@ def build_server(api: Api | None = None) -> MCPServer:
                           params={"session": session or "mcp"})
         job.pop("revisions", None)
         return job
+
+    @server.tool()
+    def quick_fill(job_id: str, session: str = "") -> dict:
+        """Fill the basic details (name, contact, links, resume, Canada work authorization)
+        of the dossier's Ashby, Greenhouse or Lever form in Ego Lite and hand the space to
+        Harsh. Never submits. Free text questions are listed, not answered."""
+        return api.request("POST", f"/api/jobs/{_safe_id(job_id, 'job id')}/quick-fill",
+                           json={"session": session}, headers=_WRITE_HEADERS, timeout=120)
 
     @server.tool()
     def enqueue_run(pipeline: str, job_ids: list[str] | None = None) -> dict:

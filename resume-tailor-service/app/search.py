@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from app import agent_runs, fantastic, job_store, research_store, workflows
+from app import agent_runs, fantastic, fillers, job_store, research_store, workflows
 from app.pipeline import funnel
 from app.regions import classify_location, hiring_priority
 from app.models import DiscoveryRegion, JobCaptureInput
@@ -92,6 +92,29 @@ def claim_workflow(job_id: str, data: WorkflowClaim, x_job_machine: str | None =
     try:
         return job_store.claim_pipeline_job(job_id, data.session, filling=data.filling)
     except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+
+class QuickFillRequest(BaseModel):
+    session: str = Field(default="", max_length=120)
+    # handoff gives the filled TaskSpace to Harsh; close is for test runs only.
+    finish: Literal["handoff", "close"] = "handoff"
+
+
+@router.post("/api/jobs/{job_id}/quick-fill")
+def quick_fill(
+    job_id: str,
+    data: QuickFillRequest | None = None,
+    x_job_machine: str | None = Header(default=None),
+) -> dict:
+    """Fill the basic details of the dossier's ATS form in Ego Lite. Never submits."""
+    _require_dashboard(x_job_machine)
+    data = data or QuickFillRequest()
+    try:
+        return fillers.quick_fill(job_id, session=data.session, finish=data.finish)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except fillers.QuickFillRefused as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
 
 

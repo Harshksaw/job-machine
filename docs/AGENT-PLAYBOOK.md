@@ -982,3 +982,41 @@ Sample, Tuesday apply fill for Tier A:
  "stages":[{"stage":"apply_fill","max_items":6}],
  "stop_when":{"consecutive_failures":2}}
 ```
+
+## Quick fill (Ego Lite, since 2026-11-29)
+
+A deterministic, LLM free fill of the basic details on an ATS form. It **never submits**.
+
+- **Run it:** `POST /api/jobs/<id>/quick-fill` with header `X-Job-Machine: dashboard`
+  (optional body `{"session": "..."}`), or the `quick_fill` tool of the `job-machine` MCP
+  server. It returns the `spaceId`, the fields filled, the blanks with a reason, and the free
+  text questions (label plus required).
+- **Gates first:** refuses (409) a dossier that is applied or closed, has an `applied` event,
+  matches an applied dossier on company plus role or canonical URL (rule 8), or holds another
+  session's claim under 2 hours old. Then it claims the dossier as `quick fill <date>` through
+  `job_store.claim_pipeline_job`. An unsupported apply URL returns `unsupported` and touches
+  nothing.
+- **What it fills:** resume upload first (the original `resume.pdf`), then name, email, phone,
+  city or country (autocomplete pick), LinkedIn, GitHub, website, and two yes/no answers by
+  label: authorized to work in Canada = Yes, sponsorship = No. Authorization for any other
+  country, demographic questions, unknown selects and radios are left blank and listed. Free
+  text questions stay empty for Harsh.
+- **Values** come from the form field index in `docs/PERSONAL-ANSWERS.md` at runtime, inlined
+  into the script's stdin (ego-browser scripts do not inherit the environment). A blank row
+  means a blank field plus `missing_answers` in the result. Results and the dossier activity
+  name fields, never values.
+- **After it runs:** one activity titled "Quick fill handoff (not submitted)" and a
+  `next_action` that points at the space. The TaskSpace is handed to Harsh (`handOff()`); never
+  reuse it. Gmail is not checked, so the next action says so.
+- **Supported:** Ashby (verified live 2026-11-29: about 6 seconds per form), Greenhouse and
+  Lever (same engine, not yet verified live). Wellfound and board links are unsupported.
+- **Gotcha:** `ego-browser nodejs` prints the script's `console.log` on **stderr**, not
+  stdout. Parse both streams.
+- **Add an ATS:** add a host rule in `pick_filler` (and `form_url` if the form lives on a sub
+  path) in `resume-tailor-service/app/fillers/__init__.py`, then a small
+  `app/fillers/scripts/<ats>.js` that calls `runQuickFill({ready, entry, title, skip, resume})`:
+  a selector proving the form loaded, the field container, its question title, an area to
+  ignore, and the resume input id. The engine in `common.js` discovers, classifies and fills.
+- **Never submit rule:** every click goes through `safeClick` in `common.js`, which refuses
+  text like submit, apply, send, continue or next. No Enter key presses, no `requestSubmit`.
+  `tests/test_fillers.py` checks every script for a direct click or a submit call.
