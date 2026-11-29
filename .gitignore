@@ -66,3 +66,6 @@ logs/agents/
 # repo is PUBLIC. The default path is resume-tailor-service/data/ (ignored above); this
 # pattern also covers an --out anywhere else, such as the repo root.
 remote_candidates*.json
+
+# per-machine secret salt
+.hallmark/

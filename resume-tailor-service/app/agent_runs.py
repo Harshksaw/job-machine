@@ -202,8 +202,10 @@ def _watchdog(proc: subprocess.Popen, log_path: Path) -> None:
 # real research runs on 2026-11-22.)
 # The free tier rotates across models that answered a smoke test on 2026-11-28, so one rate
 # limited or flaky free model does not stall every run. tidepool-alpha-free timed out; skipped.
-OPENCODE_FREE_MODELS = ["opencode/big-pickle", "opencode/deepseek-v4.1-flash-free", "opencode/flint-40b-free",
-                        "opencode/mimo-v2.6-flash-free", "opencode/beam-free"]
+# 2026-11-29: big-pickle finished the apply batches while mimo-v2.6-flash-free stalled on reconcile, outreach and
+# research (45 minute timeouts), so mimo is out and big-pickle is listed three times to weight the draw.
+OPENCODE_FREE_MODELS = ["opencode/big-pickle", "opencode/big-pickle", "opencode/big-pickle",
+                        "opencode/deepseek-v4.1-flash-free", "opencode/flint-40b-free", "opencode/beam-free"]
 OPENCODE_MODELS = {"free": OPENCODE_FREE_MODELS, "go": ["opencode-go/deepseek-v4-pro"]}
 
 
