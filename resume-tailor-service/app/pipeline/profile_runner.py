@@ -15,11 +15,17 @@ agent runs a step is read from Settings by those executors, never from the profi
 """
 from __future__ import annotations
 
+import logging
+import threading
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from app import job_store, workflows
 from app.pipeline import planner, profiles, store, tasks
 from app.pipeline.models import now_iso
 from app.pipeline.pipelines import PACKET_PIPELINE
 
+log = logging.getLogger(__name__)
 PACKET_STAGES = ("research", "kit")
 
 
@@ -94,3 +100,69 @@ def dispatch(run_id: str) -> dict:
 def describe(run_id: str) -> dict:
     """A run with its items, for the API and the MCP tool."""
     return {**profiles.get_run(run_id), "items": profiles.list_items(run_id)}
+
+
+# --- schedules -------------------------------------------------------------------------
+
+_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+TICK_SECONDS = 60
+
+
+def is_due(profile: profiles.RunProfile, now: datetime, last_scheduled: str = "") -> bool:
+    """Whether the profile's slot for today has arrived and has not already run. The slot
+    is `schedule.at` on one of `schedule.days` in `schedule.tz`; a missed slot still fires
+    later the same day (service down at 09:00, back at 09:20), but never twice."""
+    schedule = profile.schedule
+    if schedule is None or not profile.enabled or not schedule.days:
+        return False
+    try:
+        local = now.astimezone(ZoneInfo(schedule.tz))
+    except ZoneInfoNotFoundError:
+        return False
+    if _DAYS[local.weekday()] not in schedule.days:
+        return False
+    hour, minute = map(int, schedule.at.split(":"))
+    slot = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if local < slot:
+        return False
+    return not last_scheduled or datetime.fromisoformat(last_scheduled).astimezone(slot.tzinfo) < slot
+
+
+def run_due(now: datetime | None = None) -> list[dict]:
+    """Start every profile whose slot has arrived. One bad profile never blocks the rest."""
+    now = now or datetime.now(timezone.utc)
+    started = []
+    for profile in profiles.list_profiles():
+        last = next((r.get("scheduled_for", "") for r in profiles.list_runs(profile.name, 200)
+                     if r["trigger"] == "schedule"), "")
+        if not is_due(profile, now, last):
+            continue
+        try:
+            run = start(profile, trigger="schedule")
+            started.append(profiles.update_run(run["id"], scheduled_for=now.isoformat()))
+        except Exception:  # noqa: BLE001
+            log.exception("scheduled profile %s failed", profile.name)
+    return started
+
+
+class ScheduleTicker:
+    """Checks the profile schedules every minute, whether or not the worker pool is on."""
+
+    def __init__(self, tick: float = TICK_SECONDS):
+        self._tick = tick
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, name="profile-schedules", daemon=True)
+
+    def start(self) -> ScheduleTicker:
+        self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _loop(self) -> None:
+        while not self._stop.wait(self._tick):
+            try:
+                run_due()
+            except Exception:  # noqa: BLE001
+                log.exception("profile schedule check failed")

@@ -11,6 +11,7 @@ import {
   type TelemetrySummary,
 } from "../api";
 import AgentsSettings from "./AgentsSettings";
+import RunProfiles from "./RunProfiles";
 
 const STATUS_STYLE: Record<ConnectionResult["status"], { dot: string; text: string; label: string }> = {
   ok: { dot: "bg-teal-600", text: "text-teal-300", label: "OK" },
@@ -289,6 +290,7 @@ export default function Settings() {
       </section>
 
       <AgentsSettings />
+      <RunProfiles />
 
       {telemetry && (
         <section className="jm-panel p-4">

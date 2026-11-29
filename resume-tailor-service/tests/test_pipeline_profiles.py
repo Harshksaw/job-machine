@@ -273,3 +273,39 @@ def test_run_route_can_override_dry_run_to_dispatch(client, monkeypatch):
     client.put("/api/pipeline/profiles/apply-tier-a", json=_profile().model_dump(mode="json"), headers=HEADERS)
     run = client.post("/api/pipeline/profiles/apply-tier-a/runs", json={"dry_run": False}, headers=HEADERS).json()
     assert run["status"] == "dispatched" and len(started) == 1
+
+
+# --- schedules -----------------------------------------------------------------------
+
+from datetime import datetime, timezone  # noqa: E402
+
+
+def _scheduled(**over):
+    return _profile(schedule={"days": ["tue"], "at": "10:00", "tz": "UTC"}, **over)
+
+
+def _utc(day, hour, minute=0):
+    return datetime(2026, 12, day, hour, minute, tzinfo=timezone.utc)  # 2026-12-01 is a Tuesday
+
+
+def test_is_due_waits_for_the_slot_the_day_and_runs_once():
+    profile = _scheduled()
+    assert not profile_runner.is_due(profile, _utc(1, 9, 59))
+    assert profile_runner.is_due(profile, _utc(1, 10, 0))
+    assert profile_runner.is_due(profile, _utc(1, 23, 0))  # a missed slot still fires today
+    assert not profile_runner.is_due(profile, _utc(2, 10, 0))  # Wednesday
+    assert not profile_runner.is_due(profile, _utc(1, 10, 5), last_scheduled=_utc(1, 10, 1).isoformat())
+    assert profile_runner.is_due(profile, _utc(8, 10, 0), last_scheduled=_utc(1, 10, 1).isoformat())
+    assert not profile_runner.is_due(_scheduled(enabled=False), _utc(1, 10, 0))
+    assert not profile_runner.is_due(_profile(), _utc(1, 10, 0))  # no schedule
+    assert not profile_runner.is_due(_profile(schedule={"days": ["tue"], "tz": "Nope/Zone"}), _utc(1, 10, 0))
+
+
+def test_run_due_fires_a_slot_once_and_logs_it_as_scheduled():
+    _job("Good", brief="Tier A")
+    profiles.save_profile(_scheduled())
+    assert len(profile_runner.run_due(_utc(1, 9, 0))) == 0
+    first = profile_runner.run_due(_utc(1, 10, 30))
+    assert [r["trigger"] for r in first] == ["schedule"] and first[0]["status"] == "planned"
+    assert profile_runner.run_due(_utc(1, 11, 0)) == []
+    assert len(profile_runner.run_due(_utc(8, 10, 30))) == 1

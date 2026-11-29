@@ -972,3 +972,66 @@ export function getWorkerLog(kind: WorkerRow["kind"], name: string, lines = 200)
 export function stopWorker(id: string): Promise<Workflow> {
   return jsonRequest(`/api/workers/${id}/stop`, { ...DASHBOARD_POST }, "Failed to stop the worker.");
 }
+
+// Run profiles (/api/pipeline/profiles): saved recipes for a day's work. `plan` only
+// logs a dry run; `run` follows the profile unless `dry_run` is passed.
+export type RunProfileDoc = Record<string, unknown> & { name: string; version: number; dry_run: boolean; enabled: boolean };
+export interface ProfileItem {
+  id: string;
+  stage: string;
+  ref_kind: string;
+  ref_id: string;
+  company: string;
+  role: string;
+  decision: "selected" | "excluded" | "cap_reached";
+  reason: string;
+  outcome: string;
+  detail: string;
+  child_ref: string;
+}
+export interface ProfileRun {
+  id: string;
+  profile: string;
+  profile_version: number;
+  trigger: string;
+  dry_run: boolean;
+  status: string;
+  stop_reason: string;
+  created_at: string;
+  summary: Record<string, { selected: number; excluded: number; cap_reached: number; reasons: Record<string, number> }>;
+  counters: Record<string, number>;
+  items?: ProfileItem[];
+}
+
+export function listRunProfiles(): Promise<RunProfileDoc[]> {
+  return pipelineRequest("/api/pipeline/profiles", {}, "Failed to load run profiles.");
+}
+
+export function saveRunProfile(profile: RunProfileDoc): Promise<RunProfileDoc> {
+  return pipelineRequest(
+    `/api/pipeline/profiles/${encodeURIComponent(profile.name)}`,
+    { method: "PUT", headers: DASHBOARD_WRITE, body: JSON.stringify(profile) },
+    "Failed to save the profile."
+  );
+}
+
+export function planRunProfile(name: string): Promise<ProfileRun> {
+  return pipelineRequest(
+    `/api/pipeline/profiles/${encodeURIComponent(name)}/plan`,
+    { method: "POST", headers: DASHBOARD_WRITE },
+    "Failed to plan the profile."
+  );
+}
+
+export function startRunProfile(name: string, dryRun: boolean): Promise<ProfileRun> {
+  return pipelineRequest(
+    `/api/pipeline/profiles/${encodeURIComponent(name)}/runs`,
+    { method: "POST", headers: DASHBOARD_WRITE, body: JSON.stringify({ dry_run: dryRun }) },
+    "Failed to run the profile."
+  );
+}
+
+export function listProfileRuns(profile = ""): Promise<ProfileRun[]> {
+  const qs = new URLSearchParams({ profile, limit: "15" });
+  return pipelineRequest(`/api/pipeline/profile-runs?${qs.toString()}`, {}, "Failed to load profile runs.");
+}

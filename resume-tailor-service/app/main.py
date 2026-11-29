@@ -12,7 +12,7 @@ from app import (
 )
 from app.bank import load_bank
 from app.pipeline import api as pipeline_api
-from app.pipeline import profiles_api
+from app.pipeline import profile_runner, profiles_api
 from app.pipeline import worker as pipeline_worker
 from app.models import TailorRequest, TailorResponse, TailoredResumeMeta
 from app.slug import safe_slug
@@ -32,9 +32,11 @@ async def lifespan(_app: FastAPI):
     # The pipeline worker pool starts only when PIPELINE_WORKERS > 0 (default 0), so
     # the dashboard runs exactly as before until it is turned on (spec section 8).
     pool = pipeline_worker.start_from_env()
+    ticker = profile_runner.ScheduleTicker().start()
     try:
         yield
     finally:
+        ticker.stop()
         pipeline_worker.stop_pool(pool)
 
 
