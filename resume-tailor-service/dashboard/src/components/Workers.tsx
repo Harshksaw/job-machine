@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Cpu, ScrollText } from "lucide-react";
-import { getWorkerLog, getWorkers, startWorkflow, type WorkerRow, type WorkersSnapshot, type WorkerState } from "../api";
+import { getWorkerLog, getWorkers, startWorkflow, stopWorker, type WorkerRow, type WorkersSnapshot, type WorkerState } from "../api";
 import { ago } from "../lib/activity";
 
 const POLL_MS = 3_000;
@@ -142,6 +142,15 @@ export default function Workers({ onOpenDossier }: { onOpenDossier: (id: string)
     }
   }
 
+  async function stop(w: WorkerRow) {
+    if (!window.confirm(`Stop ${w.name}? You can retry the stage afterwards.`)) return;
+    try {
+      await stopWorker(w.id);
+    } finally {
+      void load();
+    }
+  }
+
   const all = snap ? [...snap.workflows, ...snap.lanes, ...snap.finished, ...snap.logs] : [];
   const idOf = (w: WorkerRow) => `${w.kind}:${w.id}`;
   const current = all.find((w) => idOf(w) === selected) ?? snap?.workflows.find((w) => w.state !== "queued") ?? snap?.lanes.find((w) => w.state !== "stopped") ?? null;
@@ -212,7 +221,20 @@ export default function Workers({ onOpenDossier }: { onOpenDossier: (id: string)
           <h2 className="jm-section-title">Workflow workers <span className="ml-auto text-xs font-normal text-zinc-400">research and prepare assignments</span></h2>
           {snap && snap.workflows.length === 0 && <p className="mt-2 text-xs text-zinc-400">No workflow is running or waiting.</p>}
           <ul className="mt-2 space-y-2">
-            {snap?.workflows.map((w) => <li key={w.id}>{pick(w)}</li>)}
+            {snap?.workflows.map((w) => (
+              <li key={w.id}>
+                {pick(w)}
+                <div className="mt-1 flex justify-end">
+                  <button
+                    type="button"
+                    className={`h-6 px-2 text-xs ${w.state === "stalled" ? "jm-btn-primary" : "jm-btn-ghost"}`}
+                    onClick={() => void stop(w)}
+                  >
+                    Stop
+                  </button>
+                </div>
+              </li>
+            ))}
           </ul>
         </section>
 

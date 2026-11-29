@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import os
 import re
+import signal
+import subprocess
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query
 
 from app import agent_runs, workflows
+from app.search import _require_dashboard
 
 router = APIRouter()
 
@@ -151,3 +155,34 @@ def worker_log(kind: str = Query(pattern="^(workflow|lane|file)$"), name: str = 
     if target is None or not target.is_file():
         return {"lines": [], "size": 0, "quiet_seconds": None}
     return {"lines": tail(target, lines), "size": target.stat().st_size, "quiet_seconds": _age(target)}
+
+
+def _pids(*args: str) -> list[int]:
+    out = subprocess.run(["pgrep", *args], capture_output=True, text=True).stdout
+    return [int(p) for p in out.split()]
+
+
+@router.post("/api/workers/{run_id}/stop")
+def stop_worker(run_id: str, x_job_machine: str | None = Header(default=None)) -> dict:
+    """Kill a workflow's supervisor and its agent, then mark it blocked so Retry stage works."""
+    _require_dashboard(x_job_machine)
+    if not _WORKFLOW_ID.match(run_id):
+        raise HTTPException(status_code=400, detail="invalid workflow id")
+    path = workflows.ROOT / f"{run_id}.json"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="unknown workflow")
+    run = workflows.read(path)
+    if run["status"] not in workflows.ACTIVE:
+        raise HTTPException(status_code=409, detail="Only a queued or running workflow can be stopped")
+    for supervisor in _pids("-f", f"app.workflows {run_id}$"):
+        for child in _pids("-P", str(supervisor)):
+            try:
+                os.killpg(child, signal.SIGTERM)  # the agent runs in its own session
+            except ProcessLookupError:
+                pass
+        try:
+            os.kill(supervisor, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    workflows.save(run, "blocked", "Stopped from the Workers tab. Retry the stage to resume.")
+    return run

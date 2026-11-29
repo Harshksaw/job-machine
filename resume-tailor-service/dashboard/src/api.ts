@@ -968,3 +968,7 @@ export function getWorkerLog(kind: WorkerRow["kind"], name: string, lines = 200)
   const qs = new URLSearchParams({ kind, name, lines: String(lines) });
   return jsonRequest(`/api/workers/log?${qs.toString()}`, {}, "Failed to load the log.");
 }
+
+export function stopWorker(id: string): Promise<Workflow> {
+  return jsonRequest(`/api/workers/${id}/stop`, { ...DASHBOARD_POST }, "Failed to stop the worker.");
+}
