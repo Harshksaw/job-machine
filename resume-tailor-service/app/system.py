@@ -277,7 +277,8 @@ def _stats() -> dict:
 def stats(refresh: bool = False) -> dict:
     if refresh or _stats_cache["value"] is None or time.monotonic() - _stats_cache["at"] > _STATS_TTL:
         _stats_cache.update(at=time.monotonic(), value=_stats())
-    return _stats_cache["value"]
+        return _stats_cache["value"]
+    return {**_stats_cache["value"], "ai_usage": _ai_usage()}
 
 
 @router.post("/api/system/claude-usage")

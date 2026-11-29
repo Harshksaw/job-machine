@@ -75,11 +75,13 @@ function Section({
   icon: Icon,
   title,
   note,
+  action,
   children,
 }: {
   icon: typeof Bot;
   title: string;
   note?: string;
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -88,6 +90,7 @@ function Section({
         <Icon className="h-4 w-4 text-teal-300" aria-hidden />
         {title}
         {note && <span className="ml-auto text-xs font-normal text-zinc-400">{note}</span>}
+        {action && <span className={note ? "ml-2" : "ml-auto"}>{action}</span>}
       </h2>
       {children}
     </section>
@@ -117,12 +120,13 @@ export default function Activity({
   const [claudeText, setClaudeText] = useState("");
   const [claudeError, setClaudeError] = useState("");
   const [savingClaude, setSavingClaude] = useState(false);
+  const [refreshingLimits, setRefreshingLimits] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forceStats = false) => {
     setLoading(true);
     const [wf, stats, ev, adapters, sess] = await Promise.allSettled([
       listWorkflows(),
-      getSystemStats(),
+      getSystemStats(forceStats),
       listSessionEvents(30, sessionFilter || undefined),
       listPipelineAdapters(),
       listSessions(),
@@ -179,6 +183,18 @@ export default function Activity({
       await startWorkflow(row.job_id, row.goal, row.id);
     } finally {
       void load();
+    }
+  }
+
+  async function refreshLimits() {
+    setRefreshingLimits(true);
+    try {
+      const stats = await getSystemStats(true);
+      setAgents(stats.ai_usage?.agents ?? []);
+      setLimits(stats.ai_usage?.limits ?? {});
+      setUpdatedAt(new Date().toISOString());
+    } finally {
+      setRefreshingLimits(false);
     }
   }
 
@@ -251,7 +267,7 @@ export default function Activity({
           <button type="button" className="jm-btn-ghost h-8 px-2 text-xs" onClick={toggleAuto} aria-pressed={auto}>
             Auto refresh every {POLL_MS / 1000}s: {auto ? "on" : "off"}
           </button>
-          <button type="button" className="jm-btn-secondary h-8 px-3 text-xs" onClick={() => void load()}>
+          <button type="button" className="jm-btn-secondary h-8 px-3 text-xs" onClick={() => void load(true)}>
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden />
             Refresh now
           </button>
@@ -260,7 +276,22 @@ export default function Activity({
 
       <LiveBoard adapters={adapterNames} onOpenRun={() => onOpenPipeline?.()} />
 
-      <Section icon={Bot} title="Agents and limits" note="status from latest run and real plan windows">
+      <Section
+        icon={Bot}
+        title="Agents and limits"
+        note="auto-refreshes every 5s"
+        action={
+          <button
+            type="button"
+            onClick={() => void refreshLimits()}
+            disabled={refreshingLimits}
+            className="jm-btn-secondary h-7 px-2.5 text-xs font-normal"
+          >
+            <RefreshCw className={`h-3 w-3 ${refreshingLimits ? "animate-spin" : ""}`} aria-hidden />
+            Refresh limits
+          </button>
+        }
+      >
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           {agents.length === 0 && <p className="text-xs text-zinc-400">No agent data yet.</p>}
           {agents.map((agent) => {
