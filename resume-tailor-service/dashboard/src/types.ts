@@ -279,6 +279,8 @@ export interface PipelineConfig {
   // The dossier Research button enqueues a packet run instead of the research CLI.
   research_via_pipeline?: boolean;
   obscura_fallback?: boolean;
+  // Worker CLIs each workflow stage tries, in order (research-job, fill-application).
+  workflow_order?: Record<string, string[]>;
   version: number;
   updated_at: string;
 }

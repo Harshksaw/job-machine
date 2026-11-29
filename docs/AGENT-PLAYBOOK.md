@@ -918,6 +918,18 @@ exactly one of:
 Gated means the checks above, not a human approval step. Outreach messages and connection
 invites are separate: they go out only after Harsh approves the exact text.
 
+## Workflow worker order (since 2026-11-29)
+
+`POST /api/workflows` supervisors (`app/workflows.py`) pick worker CLIs per stage from
+`workflow_order` in the pipeline config (Settings, Agents, "Workflow worker order"). The
+default puts OpenCode first for `research-job` and Cursor, then Codex, first for
+`fill-application`, because OpenCode often exited form fills without a report. A worker
+that runs out of quota or exits without a `Stage complete` report hands the stage to the
+next one in the list; a worker reported `Stage blocked` or a 45 minute timeout stops the
+assignment, since a timed out fill may leave a browser tab mid form. A stage missing from
+`workflow_order` falls back to `tools/ai-meter/meter.py route heavy`. `exclude` accepts
+any worker name, including `opencode`.
+
 ## Run profiles (since 2026-11-29)
 
 A run profile is a saved, versioned JSON recipe for one kind of day's work: which dossiers

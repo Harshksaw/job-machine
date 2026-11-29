@@ -152,6 +152,19 @@ class StepPrefs(BaseModel):
     canary: Canary | None = None
 
 
+# Workflow worker CLIs (app.agent_runs.TOOLS) and stages (app.workflows.STAGES). Kept here
+# as literals so config never imports the workflow modules; a test pins them in sync.
+WORKFLOW_TOOLS = ("opencode", "cursor", "codex", "antigravity", "gemini")
+WORKFLOW_STAGES = ("research-job", "fill-application")
+# Research is cheap and retried freely, so the free OpenCode tier goes first. A form fill
+# holds a browser tab for up to 45 minutes and OpenCode often exits there without a
+# report (2026-11-29), so fills start on Cursor and Codex and keep OpenCode as a last try.
+DEFAULT_WORKFLOW_ORDER = {
+    "research-job": ["opencode", "cursor", "codex", "antigravity", "gemini"],
+    "fill-application": ["cursor", "codex", "antigravity", "opencode"],
+}
+
+
 class PipelineConfig(BaseModel):
     workers: int = Field(default=4, ge=0, le=32)
     adapters: dict[str, AdapterSpec] = Field(default_factory=dict)
@@ -171,6 +184,9 @@ class PipelineConfig(BaseModel):
     research_via_pipeline: bool = False
     # Render career pages the HTTP lookups cannot read with Obscura (Docker); see pipeline/obscura.py.
     obscura_fallback: bool = False
+    # Which worker CLI each workflow stage tries, in order. A stage left out falls back to
+    # the usage meter route.
+    workflow_order: dict[str, list[str]] = Field(default_factory=lambda: {k: list(v) for k, v in DEFAULT_WORKFLOW_ORDER.items()})
     version: int = 0
     updated_at: str = ""
 
@@ -195,6 +211,10 @@ class PipelineConfig(BaseModel):
             for server in spec.mcp
             if server not in self.mcp_servers
         ]
+        unknown += [f"workflow_order names unknown stage {stage!r}; one of {', '.join(WORKFLOW_STAGES)}"
+                    for stage in self.workflow_order if stage not in WORKFLOW_STAGES]
+        unknown += [f"workflow_order for {stage} names unknown worker {tool!r}; one of {', '.join(WORKFLOW_TOOLS)}"
+                    for stage, tools in self.workflow_order.items() for tool in tools if tool not in WORKFLOW_TOOLS]
         if unknown:
             raise ValueError("; ".join(unknown))
         return self

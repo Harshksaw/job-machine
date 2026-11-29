@@ -67,9 +67,10 @@ def recent():
 
 def start(job_id, goal, retry=None, exclude=None):
     exclude = list(dict.fromkeys(exclude or []))
-    unknown = [tool for tool in exclude if tool not in agent_health.TOOLS]
+    known = list(dict.fromkeys([*agent_runs.TOOLS, *agent_health.TOOLS]))
+    unknown = [tool for tool in exclude if tool not in known]
     if unknown:
-        raise ValueError(f"Unknown worker to exclude: {', '.join(unknown)}. Choose from {', '.join(agent_health.TOOLS)}")
+        raise ValueError(f"Unknown worker to exclude: {', '.join(unknown)}. Choose from {', '.join(known)}")
     ROOT.mkdir(parents=True, exist_ok=True)
     with lock(ROOT / "enqueue.lock", wait=True):
         existing = recent()
@@ -100,7 +101,16 @@ def start(job_id, goal, retry=None, exclude=None):
         return run
 
 
-def route():
+def route(stage="research-job"):
+    """Worker CLIs to try for a stage, in order: Settings workflow_order, else the meter."""
+    from app.pipeline import config
+
+    try:
+        order = config.load_config().workflow_order.get(stage) or []
+    except Exception:  # an unreadable config must not stop the supervisor
+        order = []
+    if order:
+        return list(dict.fromkeys(order))
     meter = agent_runs.REPO / "tools/ai-meter/meter.py"
     result = subprocess.run([sys.executable, str(meter), "route", "heavy"], cwd=agent_runs.REPO,
                             capture_output=True, timeout=540, check=True)
@@ -180,11 +190,13 @@ def attempt(run, tool, session):
                                      "rate limit", "not logged in", "invalid credential", "resource_exhausted"))
     if blocked:
         raise ValueError(blocked.detail or "Worker reported a blocker")
-    if quota and stage == "research-job":
-        run.setdefault("unavailable", []).append(tool)
-        save(run, "running", f"{tool} unavailable. Passing saved research to the next worker.")
-        return False
-    raise ValueError(f"{tool} exited ({code}) without a completion report. Inspect its log and dossier.")
+    # Out of quota, or exited without a report: pass the stage (and the saved work on the
+    # dossier) to the next worker. Only a blocker the worker reported, or a timeout, which
+    # may leave a browser tab mid form, stops the assignment.
+    run.setdefault("unavailable", []).append(tool)
+    why = "unavailable" if quota else f"exited ({code}) without a completion report"
+    save(run, "running", f"{tool} {why}. Passing saved work to the next worker.")
+    return False
 
 
 @contextmanager
@@ -210,14 +222,16 @@ def supervise(run_id):
             for stage in stages[stages.index(run["stage"]):]:
                 run.update(stage=stage, tool="", log="")
                 save(run, "running", "Selecting worker using the usage meter")
-                for tool in route():
+                for tool in route(stage):
                     if tool in run.get("unavailable", []):
                         continue
                     run["tool"] = tool
                     if attempt(run, tool, session):
                         break
                 else:
-                    raise ValueError("Available workers exhausted. Retry after a provider recovers.")
+                    tried = ", ".join(run.get("unavailable", [])) or "none"
+                    raise ValueError(f"Every worker failed or was unavailable ({tried}); last: {run['detail']} "
+                                     "Inspect the logs and dossier before retrying.")
             save(run, "completed", "All stages reported completion")
     except Exception as error:
         save(run, "blocked", str(error)[:1500])

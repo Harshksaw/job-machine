@@ -20,7 +20,7 @@ def test_durable_assignment_fallback_and_handoff(tmp_path, monkeypatch):
     monkeypatch.setattr(wf, "ROOT", tmp_path / "runs")
     monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
     monkeypatch.setattr(wf.subprocess, "Popen", lambda *args, **kwargs: None)
-    monkeypatch.setattr(wf, "route", lambda: ["cursor", "opencode"])
+    monkeypatch.setattr(wf, "route", lambda stage="research-job": ["cursor", "opencode"])
     job = job_store.add_job(JobWorkspaceInput(company="Example", role="Engineer", fit_score=8,
                                               research_brief="Verified research"))
     client = TestClient(app)
@@ -58,7 +58,7 @@ def test_no_completion_without_report(tmp_path, monkeypatch):
     wf.save(run, "queued", "Waiting")
     log = tmp_path / "attempt.log"
     log.write_text("OK")
-    monkeypatch.setattr(wf, "route", lambda: ["cursor"])
+    monkeypatch.setattr(wf, "route", lambda stage="research-job": ["cursor"])
     monkeypatch.setattr(wf.agent_runs, "launch", lambda *args: (SimpleNamespace(wait=lambda timeout: 0), log))
     wf.supervise(run["id"])
     result = json.loads((tmp_path / (run["id"] + ".json")).read_text())
@@ -82,3 +82,43 @@ def test_exclude_prefills_unavailable_and_rejects_unknown_workers(tmp_path, monk
                       json={"job_id": other.id, "goal": "research", "exclude": ["nonsense"]})
     assert bad.status_code == 409
     assert "nonsense" in bad.json()["detail"]
+
+
+def test_a_silent_exit_passes_a_form_fill_to_the_next_worker(tmp_path, monkeypatch):
+    monkeypatch.setattr(wf, "ROOT", tmp_path)
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "dossiers")
+    job = job_store.add_job(JobWorkspaceInput(company="Example", role="Developer", fit_score=8,
+                                              research_brief="Verified research"))
+    run = dict(id="b"*32, job_id=job.id, stage="fill-application", goal="fill", tool="", events=[])
+    wf.save(run, "queued", "Waiting")
+    monkeypatch.setattr(wf, "route", lambda stage: {"fill-application": ["opencode", "cursor"]}[stage])
+    calls = []
+    def worker(tool, stage, job_id, prompt):
+        calls.append(tool)
+        log = tmp_path / f"{tool}.log"
+        log.write_text("done")
+        if tool == "cursor":
+            job_store.add_activity(job_id, JobActivityInput(
+                title="Stage complete", detail="Filled, handed off", session="Workflow " + run["id"],
+                external_id=f"{run['id']}/{stage}"))
+        return SimpleNamespace(wait=lambda timeout: 0), log
+    monkeypatch.setattr(wf.agent_runs, "launch", worker)
+    wf.supervise(run["id"])
+    assert calls == ["opencode", "cursor"]
+    assert json.loads((tmp_path / (run["id"] + ".json")).read_text())["status"] == "completed"
+
+
+def test_route_reads_the_stage_order_from_settings(monkeypatch):
+    from app.pipeline import config
+    cfg = config.PipelineConfig(workflow_order={"fill-application": ["codex", "cursor", "codex"]})
+    monkeypatch.setattr(config, "load_config", lambda: cfg)
+    assert wf.route("fill-application") == ["codex", "cursor"]
+
+
+def test_workflow_tool_and_stage_literals_match_the_workflow_modules():
+    from app import agent_runs
+    from app.pipeline import config
+    assert set(config.WORKFLOW_TOOLS) == set(agent_runs.TOOLS)
+    assert set(config.WORKFLOW_STAGES) == {s for stages in wf.STAGES.values() for s in stages}
+    with pytest.raises(ValueError, match="unknown worker"):
+        config.PipelineConfig(workflow_order={"research-job": ["nobody"]})

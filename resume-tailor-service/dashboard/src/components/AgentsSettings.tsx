@@ -605,6 +605,33 @@ export default function AgentsSettings() {
         </span>
       </label>
 
+      <div className="mt-4">
+        <p className="text-sm text-zinc-200">Workflow worker order</p>
+        <p className="text-xs text-zinc-500">
+          Which agent each workflow stage tries first, comma separated. A worker that runs out of quota or exits without
+          a report hands the stage to the next one. Workers: opencode, cursor, codex, antigravity, gemini.
+        </p>
+        {(["research-job", "fill-application"] as const).map((stage) => (
+          <label key={`${stage}-${draft.version}`} className="mt-2 flex items-center gap-2 text-sm text-zinc-300">
+            <span className="w-32 shrink-0 text-xs text-zinc-400">{stage === "research-job" ? "Research" : "Form fill"}</span>
+            <input
+              className="jm-input h-8 flex-1 text-xs"
+              defaultValue={(draft.workflow_order?.[stage] ?? []).join(", ")}
+              onBlur={(event) =>
+                setDraft({
+                  ...draft,
+                  workflow_order: {
+                    ...(draft.workflow_order ?? {}),
+                    [stage]: event.target.value.split(",").map((part) => part.trim()).filter(Boolean),
+                  },
+                })
+              }
+              aria-label={`Worker order for ${stage}`}
+            />
+          </label>
+        ))}
+      </div>
+
       <h3 className="jm-section-title mt-5">
         <History className="h-3.5 w-3.5" aria-hidden /> Version history
       </h3>
