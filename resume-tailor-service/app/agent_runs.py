@@ -206,7 +206,9 @@ def _watchdog(proc: subprocess.Popen, log_path: Path) -> None:
 # research (45 minute timeouts), so mimo is out and big-pickle is listed three times to weight the draw.
 OPENCODE_FREE_MODELS = ["opencode/big-pickle", "opencode/big-pickle", "opencode/big-pickle",
                         "opencode/deepseek-v4.1-flash-free", "opencode/flint-40b-free", "opencode/beam-free"]
-OPENCODE_MODELS = {"free": OPENCODE_FREE_MODELS, "go": ["opencode-go/deepseek-v4-pro"]}
+# 2026-11-29: deepseek-v4-pro is hosted outside the US and Europe and is refused until Harsh selects Global in the
+# OpenCode console privacy settings, so the go tier uses US hosted models that answered a smoke test.
+OPENCODE_MODELS = {"free": OPENCODE_FREE_MODELS, "go": ["opencode-go/claude-haiku-5-5", "opencode-go/gpt-5.6-luna"]}
 
 
 def _opencode_model() -> str:

@@ -102,6 +102,22 @@ def answer_errors(text: str, *, max_words: int = ANSWER_MAX_WORDS) -> list[str]:
     return [*sendable_errors(text, "answer"), *word_limit_errors(text, "answer", max_words=max_words)]
 
 
+OUTREACH_MAX_CHARS = 300
+_STUDENT_FRAMING = re.compile(
+    r"\b(?:student|new\s+grad|graduating|final\s+year|recent\s+grad|breaking\s+into|looking\s+for\s+a\s+role)\b",
+    re.IGNORECASE,
+)
+
+
+def outreach_errors(text: str) -> list[str]:
+    errors = sendable_errors(text, "outreach message")
+    if len(text or "") > OUTREACH_MAX_CHARS:
+        errors.append(f"outreach message must be at most {OUTREACH_MAX_CHARS} characters, got {len(text)}")
+    if _STUDENT_FRAMING.search(text or ""):
+        errors.append("outreach message uses student or job hunting framing (AGENTS.md rule 3)")
+    return errors
+
+
 def _issue(field: str, error: str) -> dict:
     return {"field": field, "problem": error, "fix": "rewrite to follow the AGENTS.md working style"}
 

@@ -53,6 +53,15 @@ export function formatCost(value: number | null | undefined): string {
   return `$${value.toFixed(value < 1 ? 4 : 2)}`;
 }
 
+export function formatTokens(tokensIn?: number | null, tokensOut?: number | null, total?: number | null): string {
+  if (tokensIn == null && tokensOut == null && total == null) return "n/a";
+  const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`);
+  if (tokensIn != null || tokensOut != null) {
+    return `${fmt(tokensIn ?? 0)} in / ${fmt(tokensOut ?? 0)} out`;
+  }
+  return fmt(total ?? 0);
+}
+
 export interface RunFilter {
   status: string;
   pipeline: string;

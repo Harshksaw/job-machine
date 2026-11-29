@@ -54,11 +54,15 @@ ACTIVE_POOL = None
 
 
 def pipeline_for(name: str) -> Pipeline | None:
-    """The pipeline a stored run names: `packet` or a task pipeline."""
+    """The pipeline a stored run names: `packet`, `outreach`, or a task pipeline."""
     if name == "packet":
         from app.pipeline.pipelines import PACKET_PIPELINE
 
         return PACKET_PIPELINE
+    if name == "outreach":
+        from app.pipeline.pipelines import OUTREACH_PIPELINE
+
+        return OUTREACH_PIPELINE
     if name in tasks.TASK_BUILDERS:
         return tasks.task_pipeline(name)
     return None

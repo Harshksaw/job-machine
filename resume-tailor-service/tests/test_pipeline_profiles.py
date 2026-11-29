@@ -196,11 +196,33 @@ def test_dispatch_routes_each_stage_to_its_existing_executor(monkeypatch):
         {"stage": "research", "max_items": 3}, {"stage": "apply_fill", "max_items": 3, "exclude_agents": ["gemini"]}])
     run = profile_runner.start(profiles.save_profile(profile))
     assert run["status"] == "dispatched" and run["counters"] == {"queued": 2, "failed_or_refused": 0}
-    assert started == [(fill.id, "prepare", ["gemini"])]
+    # Already researched (brief + fit), so only the form stage runs, not research again.
+    assert started == [(fill.id, "fill", ["gemini"])]
     packet = store.list_runs(research.id)
     assert len(packet) == 1 and packet[0].pipeline == "packet"
     outcomes = {i["stage"]: (i["outcome"], bool(i["child_ref"])) for i in profiles.list_items(run["id"])}
     assert outcomes == {"research": ("queued", True), "apply_fill": ("queued", True)}
+
+
+def test_apply_fill_researches_first_only_when_the_dossier_has_no_brief(monkeypatch):
+    bare = _job("Bare", status="applying")
+    started = []
+    monkeypatch.setattr(workflows, "start", lambda job_id, goal, retry=None, exclude=None:
+                        started.append(goal) or {"id": "wf1"})
+    item = {"stage": "apply_fill", "ref_id": bare.id}
+    assert profile_runner._dispatch_item(item, profiles.Stage(stage="apply_fill", max_items=1))[0] == "queued"
+    assert started == ["prepare"]
+
+
+def test_outreach_draft_queues_one_outreach_run_per_dossier():
+    job = _job("Reach", brief="Tier A")
+    item = {"stage": "outreach_draft", "ref_id": job.id}
+    stage = profiles.Stage(stage="outreach_draft", max_items=1)
+    assert profile_runner._dispatch_item(item, stage)[0] == "queued"
+    assert profile_runner._dispatch_item(item, stage)[0] == "skipped"
+    runs = store.list_runs(job.id)
+    assert [r.pipeline for r in runs] == ["outreach"]
+    assert runs[0].steps and list(runs[0].steps) == ["claim", "people", "outreach_draft"]
 
 
 def test_a_disabled_or_dry_profile_never_dispatches(monkeypatch):

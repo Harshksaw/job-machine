@@ -140,6 +140,8 @@ def complete(capability: str, prompt: str, schema, *, step: str = "", exclude_ad
     cancelled, the worker is shutting down or lost its lease. It runs before every try
     and right after every adapter call, so a CLI that kill_run ended is neither
     recorded as a try nor retried, and no next adapter starts."""
+    from app import telemetry
+    from app.pipeline import adapters as adapters_module
     from app.pipeline import config, router, store
     from app.pipeline.models import AdapterResult, Attempt, now_iso
 
@@ -165,11 +167,19 @@ def complete(capability: str, prompt: str, schema, *, step: str = "", exclude_ad
             if left is not None:
                 timeout = min(timeout, left)
             started, t0 = now_iso(), time.monotonic()
-            try:
-                result = adapter.call(_repair(prompt, errors), run_id=run_id, step=target.name,
-                                      schema=json_schema, timeout=timeout)
-            except Exception as exc:
-                result = AdapterResult(outcome="error", error=f"{type(exc).__name__}: {exc}"[:300])
+            with telemetry.span(
+                f"llm.adapter.{spec.name}",
+                step=target.name,
+                adapter=spec.name,
+                run_id=run_id,
+                **telemetry.GENERATION,
+            ) as current:
+                try:
+                    result = adapter.call(_repair(prompt, errors), run_id=run_id, step=target.name,
+                                          schema=json_schema, timeout=timeout)
+                except Exception as exc:
+                    result = AdapterResult(outcome="error", error=f"{type(exc).__name__}: {exc}"[:300])
+                adapters_module._record_span(current, spec, result)
             stop()
             parsed = None
             if result.outcome == "ok":

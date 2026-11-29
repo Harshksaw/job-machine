@@ -29,6 +29,7 @@ adapters:
     command: [claude, -p, "{prompt}", --output-format, json, --model, haiku, --json-schema, "{schema}"]
     isolation: claude_hermetic
     output: stdout
+    model: claude-haiku-4-5
     family: claude
     capabilities: [cheap, reason]
     cost_tier: 2
@@ -36,6 +37,7 @@ adapters:
   codex:
     type: cli
     command: [codex, exec, -s, workspace-write, -c, sandbox_workspace_write.network_access=true, "{prompt}"]
+    model: codex
     family: codex
     capabilities: [reason, web, browser_read]
     cost_tier: 3
@@ -43,13 +45,15 @@ adapters:
   cursor:
     type: cli
     command: [cursor-agent, -p, --force, --trust, --model, grok-4.7-medium, --output-format, text, "{prompt}"]
+    model: grok-4.7-medium
     family: cursor
     capabilities: [reason, web, browser_read]
     cost_tier: 3
     max_parallel: 2
   opencode_free:
     type: cli
-    command: [opencode, run, -m, opencode/big-pickle, "{prompt}"]
+    command: [opencode, run, --auto, -m, opencode/big-pickle, "{prompt}"]
+    model: opencode/big-pickle
     family: opencode
     capabilities: [web]
     cost_tier: 1
@@ -57,6 +61,7 @@ adapters:
   antigravity:
     type: cli
     command: [agy, --dangerously-skip-permissions, -p, "{prompt}"]
+    model: antigravity
     family: antigravity
     capabilities: [reason, web, browser_read]
     cost_tier: 3

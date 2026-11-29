@@ -376,6 +376,9 @@ export interface PipelineStatsRow {
   pass_rate: number;
   p50_ms: number | null;
   p90_ms: number | null;
+  tokens_in?: number | null;
+  tokens_out?: number | null;
+  total_tokens?: number | null;
   cost: number | null;
   last_error: string;
   last_error_at: string;

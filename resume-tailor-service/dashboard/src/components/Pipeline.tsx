@@ -19,6 +19,7 @@ import {
   filterRuns,
   formatCost,
   formatMs,
+  formatTokens,
   isActive,
   stepTimeline,
   type RunFilter,
@@ -140,6 +141,8 @@ function RunDetail({
                     {attempt.model && <span className="text-zinc-500"> ({attempt.model})</span>}{" "}
                     <span className={attempt.outcome === "ok" ? "text-teal-300" : "text-rose-300"}>{attempt.outcome}</span>{" "}
                     {formatMs(attempt.duration_ms)}
+                    {(attempt.tokens_in !== null || attempt.tokens_out !== null) &&
+                      ` · ${formatTokens(attempt.tokens_in, attempt.tokens_out)}`}
                     {attempt.cost !== null && ` · ${formatCost(attempt.cost)}`}
                     {attempt.error && <span className="block truncate text-zinc-500">{attempt.error}</span>}
                   </li>
@@ -372,6 +375,7 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
                 <th className="py-2 pr-2 font-semibold">Pass rate</th>
                 <th className="py-2 pr-2 font-semibold">p50</th>
                 <th className="py-2 pr-2 font-semibold">p90</th>
+                <th className="py-2 pr-2 font-semibold">Tokens</th>
                 <th className="py-2 pr-2 font-semibold">Cost</th>
                 <th className="py-2 font-semibold">Last error</th>
               </tr>
@@ -385,6 +389,7 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
                   <td className="py-1.5 pr-2 tabular-nums">{Math.round(row.pass_rate * 100)}%</td>
                   <td className="py-1.5 pr-2 tabular-nums">{formatMs(row.p50_ms)}</td>
                   <td className="py-1.5 pr-2 tabular-nums">{formatMs(row.p90_ms)}</td>
+                  <td className="py-1.5 pr-2 tabular-nums">{formatTokens(row.tokens_in, row.tokens_out, row.total_tokens)}</td>
                   <td className="py-1.5 pr-2 tabular-nums">{formatCost(row.cost)}</td>
                   <td className="max-w-[18rem] truncate py-1.5 text-xs text-zinc-500" title={row.last_error}>
                     {row.last_error}
@@ -393,7 +398,7 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
               ))}
               {stats && stats.steps.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-3 text-zinc-500">
+                  <td colSpan={9} className="py-3 text-zinc-500">
                     No attempts recorded yet.
                   </td>
                 </tr>
@@ -413,6 +418,7 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
                     <td className="py-1.5 pr-2 tabular-nums">{Math.round(row.pass_rate * 100)}% ok</td>
                     <td className="py-1.5 pr-2 tabular-nums">p50 {formatMs(row.p50_ms)}</td>
                     <td className="py-1.5 pr-2 tabular-nums">p90 {formatMs(row.p90_ms)}</td>
+                    <td className="py-1.5 pr-2 tabular-nums">{formatTokens(row.tokens_in, row.tokens_out, row.total_tokens)}</td>
                     <td className="py-1.5 tabular-nums">{formatCost(row.cost)}</td>
                   </tr>
                 ))}

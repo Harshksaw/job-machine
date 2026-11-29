@@ -47,4 +47,13 @@ def packet_steps(
     )
 
 
+def outreach_steps() -> tuple[StepSpec, ...]:
+    return (
+        steps_code.claim_step(),
+        steps_agent.people_step(deps=("claim",)),
+        steps_agent.outreach_draft_step(deps=("people",)),
+    )
+
+
 PACKET_PIPELINE = Pipeline("packet", packet_steps())
+OUTREACH_PIPELINE = Pipeline("outreach", outreach_steps(), done_status="completed")

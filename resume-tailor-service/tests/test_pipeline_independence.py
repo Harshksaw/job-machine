@@ -132,8 +132,10 @@ def _client():
     return TestClient(app)
 
 
-def test_step_capabilities_come_from_the_packet_pipeline():
-    derived = {step.name: step.capability for step in pipelines.PACKET_PIPELINE.steps if step.capability}
+def test_step_capabilities_come_from_the_dossier_pipelines():
+    derived = {step.name: step.capability
+               for pipeline in (pipelines.PACKET_PIPELINE, pipelines.OUTREACH_PIPELINE)
+               for step in pipeline.steps if step.capability}
     assert api.STEP_CAPABILITIES == {**derived, **llm.DIRECT_STEPS}
     rows = _client().get("/api/pipeline/steps").json()
     assert {"step": "kit", "capability": "reason"} in rows

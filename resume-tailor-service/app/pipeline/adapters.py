@@ -29,6 +29,7 @@ from pathlib import Path
 
 import httpx
 
+from app import telemetry
 from app.agent_health import _BLOCKS, _TAIL
 from app.claude_cli import _ISOLATION_FLAGS, _subprocess_env
 from app.pipeline.config import AdapterSpec, key_set
@@ -150,6 +151,44 @@ def _claude_envelope(stdout: str) -> tuple[str, dict]:
     }
 
 
+_USAGE_PATTERNS = (
+    (re.compile(r'"input_tokens"\s*:\s*(\d+)', re.I), "tokens_in", int),
+    (re.compile(r'"prompt_tokens"\s*:\s*(\d+)', re.I), "tokens_in", int),
+    (re.compile(r'"promptTokenCount"\s*:\s*(\d+)', re.I), "tokens_in", int),
+    (re.compile(r'\btokens[ _]in\s*[:=]\s*(\d+)\b', re.I), "tokens_in", int),
+    (re.compile(r'"output_tokens"\s*:\s*(\d+)', re.I), "tokens_out", int),
+    (re.compile(r'"completion_tokens"\s*:\s*(\d+)', re.I), "tokens_out", int),
+    (re.compile(r'"candidatesTokenCount"\s*:\s*(\d+)', re.I), "tokens_out", int),
+    (re.compile(r'\btokens[ _]out\s*[:=]\s*(\d+)\b', re.I), "tokens_out", int),
+    (re.compile(r'"total_cost_usd"\s*:\s*([0-9.]+)', re.I), "cost", float),
+)
+
+
+def _infer_cli_model(spec: AdapterSpec) -> str:
+    if spec.model.strip():
+        return spec.model.strip()
+    cmd = spec.command
+    for i, part in enumerate(cmd[:-1]):
+        if part in ("-m", "--model") and not cmd[i + 1].startswith("{"):
+            return cmd[i + 1]
+    return spec.family or spec.name
+
+
+def _extract_cli_usage(stdout: str, stderr: str) -> dict:
+    """Parse token and cost telemetry from CLI stdout/stderr when present."""
+    combined = f"{stdout}\n{stderr}"
+    usage: dict = {}
+    for pattern, key, cast in _USAGE_PATTERNS:
+        if key not in usage:
+            matches = pattern.findall(combined)
+            if matches:
+                try:
+                    usage[key] = cast(matches[-1])
+                except ValueError:
+                    pass
+    return usage
+
+
 def _blocked(text: str) -> str | None:
     tail = text[-_TAIL:]
     for needle, label in _BLOCKS:
@@ -185,20 +224,45 @@ class _Base:
 
     def invoke(self, step, ctx, errors: list[str]) -> AdapterResult:
         prompt, version = render_step(step, ctx, errors)
-        result = self.call(
-            prompt,
-            run_id=ctx.run.id,
+        with telemetry.span(
+            f"pipeline.adapter.{self.name}",
             step=step.name,
-            schema=step.schema.model_json_schema() if step.schema else {"type": "object"},
-            timeout=self.spec.timeout_for(step.capability),
-        )
+            adapter=self.name,
+            run_id=ctx.run.id,
+            **telemetry.GENERATION,
+        ) as current:
+            result = self.call(
+                prompt,
+                run_id=ctx.run.id,
+                step=step.name,
+                schema=step.schema.model_json_schema() if step.schema else {"type": "object"},
+                timeout=self.spec.timeout_for(step.capability),
+            )
+            _record_span(current, self.spec, result)
         return result.model_copy(update={"prompt_version": version})
 
     def call(self, prompt: str, *, run_id: str, step: str, schema: dict, timeout: int) -> AdapterResult:
         raise NotImplementedError
 
     def _result(self, outcome: str, error: str = "", **extra) -> AdapterResult:
-        return AdapterResult(outcome=outcome, error=error[:300], model=self.spec.model, **extra)
+        model = extra.pop("model", None) or (
+            _infer_cli_model(self.spec) if self.spec.type == "cli" else self.spec.model
+        )
+        return AdapterResult(outcome=outcome, error=error[:300], model=model, **extra)
+
+
+def _record_span(current, spec: AdapterSpec, result: AdapterResult) -> None:
+    attrs = {
+        "gen_ai.system": spec.family or spec.provider or spec.type,
+        "gen_ai.request.model": result.model or spec.model,
+        "gen_ai.usage.input_tokens": result.tokens_in,
+        "gen_ai.usage.output_tokens": result.tokens_out,
+        "gen_ai.usage.cost": result.cost,
+        "pipeline.outcome": result.outcome,
+    }
+    for key, value in attrs.items():
+        if value is not None and value != "":
+            current.set_attribute(key, value)
 
 
 class CliAdapter(_Base):
@@ -252,8 +316,11 @@ class CliAdapter(_Base):
         usage: dict = {}
         if to_file:
             text = output_path.read_text(encoding="utf-8", errors="replace") if output_path.exists() else ""
+            usage = _extract_cli_usage(stdout, stderr)
         else:
             text, usage = _claude_envelope(stdout)
+            if not usage:
+                usage = _extract_cli_usage(stdout, stderr)
             output_path.write_text(text, encoding="utf-8")
         parsed = _json_object(text) if text.strip() else None
         if proc.returncode == 0 and parsed is not None:
@@ -349,8 +416,16 @@ class SdkAdapter(_Base):
 
     def invoke(self, step, ctx, errors: list[str]) -> AdapterResult:
         prompt, version = render_step(step, ctx, errors)
-        result = self._run(prompt, run_id=ctx.run.id, step=step.name,
-                           output=step.schema or {"type": "object"}, timeout=self.spec.timeout_for(step.capability))
+        with telemetry.span(
+            f"pipeline.adapter.{self.name}",
+            step=step.name,
+            adapter=self.name,
+            run_id=ctx.run.id,
+            **telemetry.GENERATION,
+        ) as current:
+            result = self._run(prompt, run_id=ctx.run.id, step=step.name,
+                               output=step.schema or {"type": "object"}, timeout=self.spec.timeout_for(step.capability))
+            _record_span(current, self.spec, result)
         return result.model_copy(update={"prompt_version": version})
 
     def call(self, prompt: str, *, run_id: str, step: str, schema: dict, timeout: int) -> AdapterResult:

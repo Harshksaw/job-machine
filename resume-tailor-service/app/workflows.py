@@ -18,7 +18,11 @@ from app import agent_health, agent_runs, job_store
 
 SERVICE = Path(__file__).resolve().parents[1]
 ROOT = SERVICE / "data" / "workflows"
-STAGES = {"research": ["research-job"], "prepare": ["research-job", "fill-application"]}
+STAGES = {
+    "research": ["research-job"],
+    "prepare": ["research-job", "fill-application"],
+    "fill": ["fill-application"],
+}
 ACTIVE = {"queued", "running"}
 LIMIT = 45 * 60
 SLOTS = int(os.environ.get("JM_WORKER_SLOTS", "6"))

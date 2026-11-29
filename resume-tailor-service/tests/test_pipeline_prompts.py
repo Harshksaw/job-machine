@@ -10,7 +10,7 @@ from app.pipeline.models import Run, StepState
 from app.pipeline.runner import StepContext
 
 _REAL_LEDGER = prompts._ledger
-AGENT_STEPS = ("eligibility", "fit_score", "company_context", "form_fields", "people", "review")
+AGENT_STEPS = ("eligibility", "fit_score", "company_context", "form_fields", "people", "outreach_draft", "review")
 # No agent tool or model vendor in a template: any adapter must be able to run it.
 VENDORS = ("claude", "codex", "cursor", "gemini", "opencode", "antigravity", "agy",
            "openai", "anthropic", "gpt", "openrouter", "ollama", "haiku", "sonnet", "opus")

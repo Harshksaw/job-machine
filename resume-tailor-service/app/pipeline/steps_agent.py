@@ -286,6 +286,116 @@ def people_step(deps: tuple[str, ...] = ()) -> StepSpec:
                     finish=_finish_people, when=lambda ctx: fit_of(ctx) >= PEOPLE_FLOOR)
 
 
+# outreach_draft
+
+
+class OutreachDraft(BaseModel):
+    name: str
+    title: str = ""
+    url: str = ""
+    why: str = ""
+    message: str
+
+    _name = field_validator("name")(_not_blank)
+
+    @field_validator("url")
+    @classmethod
+    def _opt_url(cls, value: str) -> str:
+        value = (value or "").strip()
+        return _url(value) if value else ""
+
+    @field_validator("title", "why")
+    @classmethod
+    def _clean(cls, value: str) -> str:
+        return _line(value)
+
+    @field_validator("message")
+    @classmethod
+    def _check_message(cls, value: str) -> str:
+        value = _line(value)
+        if not value:
+            raise ValueError("message must not be blank")
+        errors = rules.outreach_errors(value)
+        if errors:
+            raise ValueError("; ".join(errors))
+        return value
+
+
+class OutreachDraftOutput(BaseModel):
+    drafts: list[OutreachDraft] = Field(default_factory=list, max_length=MAX_PEOPLE)
+
+
+def _match_person(draft: OutreachDraft, existing):
+    for saved in existing:
+        urls = {saved.linkedin_url, *(link.url for link in saved.links)} - {""}
+        if saved.name.strip().lower() == draft.name.lower() or (draft.url and draft.url in urls):
+            return saved
+    return None
+
+
+def _finish_outreach_draft(out: OutreachDraftOutput, ctx: StepContext) -> StepResult:
+    """Save outreach drafts to the people store with status 'queued' so they wait in
+    Outbox / People for Harsh's explicit approval (AGENTS.md rule 3: nothing is ever sent
+    automatically). Existing contacts already at 'approved', 'sent' or 'replied' are left
+    untouched."""
+    job = ctx.job
+    session = f"pipeline {ctx.run.id}"
+    drafted = 0
+    for draft in out.drafts:
+        existing = people_store.people_for_job(job.id, job.company, job.role)
+        match = _match_person(draft, existing)
+        if match is not None:
+            if match.status in ("approved", "sent", "replied"):
+                continue
+            links = list(match.links)
+            if draft.url and draft.url not in {link.url for link in links}:
+                links.append(Link(label="profile", url=draft.url))
+            linkedin = match.linkedin_url or (draft.url if "linkedin.com/" in draft.url else "")
+            people_store.update_person(match.id, PersonInput(
+                name=match.name,
+                title=draft.title or match.title,
+                company=match.company or job.company,
+                role=match.role or job.role,
+                job_id=match.job_id or job.id,
+                linkedin_url=linkedin,
+                email=match.email,
+                links=links,
+                status="queued",
+                channel=match.channel,
+                message=draft.message,
+                notes=draft.why or match.notes,
+            ))
+        else:
+            if not draft.url:
+                continue
+            people_store.add_person(PersonInput(
+                name=draft.name,
+                title=draft.title,
+                company=job.company,
+                role=job.role,
+                job_id=job.id,
+                linkedin_url=draft.url if "linkedin.com/" in draft.url else "",
+                links=[Link(label="profile", url=draft.url)],
+                status="queued",
+                message=draft.message,
+                notes=draft.why,
+            ))
+        job_store.add_activity(job.id, JobActivityInput(
+            kind="outreach",
+            title=f"Drafted outreach for {draft.name} (awaiting approval)",
+            detail=f"{draft.name}" + (f", {draft.title}" if draft.title else "") + f": {draft.message}",
+            session=session,
+        ))
+        drafted += 1
+    return StepResult(output={"drafts": [d.model_dump() for d in out.drafts], "drafted": drafted})
+
+
+def outreach_draft_step(deps: tuple[str, ...] = ()) -> StepSpec:
+    return StepSpec("outreach_draft", "agent", deps=deps, capability="web",
+                    schema=OutreachDraftOutput, finish=_finish_outreach_draft,
+                    when=lambda ctx: fit_of(ctx) >= PEOPLE_FLOOR)
+
+
 # review
 
 

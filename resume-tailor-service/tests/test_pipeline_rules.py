@@ -86,3 +86,9 @@ def test_packet_issues_is_empty_for_a_clean_packet():
     job = JobWorkspace(id="j", company="Acme", role="Engineer", created_at="t", updated_at="t",
                        cover_letter="Acme builds payments. " + _words(150, "plain"))
     assert rules.packet_issues(job) == []
+
+
+def test_outreach_errors_cap_length_and_refuse_student_framing():
+    assert rules.outreach_errors("Saw your search launch. How do you rank results for new sellers?") == []
+    assert any("300" in e for e in rules.outreach_errors(_words(80)))
+    assert any("rule 3" in e for e in rules.outreach_errors("I am a recent grad looking for a role on your team."))

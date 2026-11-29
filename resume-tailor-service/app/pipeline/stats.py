@@ -21,6 +21,11 @@ def _summary(attempts: list[Attempt]) -> dict:
     attempts = sorted(attempts, key=lambda a: a.started_at)
     durations = [a.duration_ms for a in attempts]
     costs = [a.cost for a in attempts if a.cost is not None]
+    tokens_in = [a.tokens_in for a in attempts if a.tokens_in is not None]
+    tokens_out = [a.tokens_out for a in attempts if a.tokens_out is not None]
+    sum_in = sum(tokens_in) if tokens_in else None
+    sum_out = sum(tokens_out) if tokens_out else None
+    total_tokens = ((sum_in or 0) + (sum_out or 0)) if (sum_in is not None or sum_out is not None) else None
     ok = sum(a.outcome == "ok" for a in attempts)
     failures = [a for a in attempts if a.outcome != "ok"]
     last_failure = failures[-1] if failures else None
@@ -30,6 +35,9 @@ def _summary(attempts: list[Attempt]) -> dict:
         "pass_rate": ok / len(attempts) if attempts else 0.0,
         "p50_ms": percentile(durations, 50),
         "p90_ms": percentile(durations, 90),
+        "tokens_in": sum_in,
+        "tokens_out": sum_out,
+        "total_tokens": total_tokens,
         "cost": round(sum(costs), 6) if costs else None,
         "last_error": (last_failure.error or last_failure.outcome) if last_failure else "",
         "last_error_at": last_failure.started_at if last_failure else "",

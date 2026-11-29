@@ -66,6 +66,15 @@ def _values(ctx: StepContext) -> dict[str, object]:
         + ("(needs the candidate)" if answer.needs_user_input else _or_none(answer.answer))
         for answer in job.application_answers
     ]
+    from app import people_store
+
+    known_people = [
+        f"- {p.name}"
+        + (f" ({p.title})" if p.title else "")
+        + (f", {p.linkedin_url or (p.links[0].url if p.links else '')}" if (p.linkedin_url or p.links) else "")
+        + (f": {p.notes}" if p.notes else "")
+        for p in people_store.people_for_job(job.id, job.company, job.role)
+    ]
     return {
         "run_id": ctx.run.id,
         "company": job.company,
@@ -84,6 +93,7 @@ def _values(ctx: StepContext) -> dict[str, object]:
         "cover_letter": _or_none(job.cover_letter),
         "form_fields": "\n".join(fields) or "(none read)",
         "answers": "\n".join(answers) or "(none)",
+        "people": "\n".join(known_people) or "(none saved yet)",
         "outputs": json.dumps(ctx.outputs, indent=2, sort_keys=True, default=str),
     }
 

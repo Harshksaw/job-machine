@@ -27,7 +27,7 @@ from app.mail import store as mail_store
 from app.mail.gmail import GmailError, GmailNotConfigured
 from app.pipeline import adapters as adapters_module
 from app.pipeline import config, funnel, stats, store, tasks, worker
-from app.pipeline.pipelines import PACKET_PIPELINE
+from app.pipeline.pipelines import OUTREACH_PIPELINE, PACKET_PIPELINE
 from app.pipeline.adapters import build_adapter
 from app.pipeline.config import PipelineConfig
 from app.pipeline.models import Attempt, now_iso
@@ -45,6 +45,7 @@ HEALTH = router_module.HEALTH
 # service's direct model calls (llm.DIRECT_STEPS), used to check step preferences.
 STEP_CAPABILITIES = {
     **{step.name: step.capability for step in PACKET_PIPELINE.steps if step.capability},
+    **{step.name: step.capability for step in OUTREACH_PIPELINE.steps if step.capability},
     **DIRECT_STEPS,
 }
 TEST_RUN_ID = "adapter-test"
@@ -180,17 +181,20 @@ def _filtered(rule: RunFilter) -> list[str]:
     return [summary.id for summary in rows[: rule.limit]]
 
 
-def _packet_order() -> list[str]:
-    from app.pipeline.pipelines import PACKET_PIPELINE
-
+def _pipeline_order(pipeline: str) -> list[str]:
+    if pipeline == "outreach":
+        return OUTREACH_PIPELINE.order
     return PACKET_PIPELINE.order
+
+
+DOSSIER_PIPELINES = ("packet", "outreach")
 
 
 @router.post("/runs", status_code=201)
 def post_runs(data: RunRequest, response: Response, x_job_machine: str | None = Header(default=None)) -> dict:
     """Queue runs. A task pipeline (mail_sync, liveness_sweep, remote_boards,
     ats_watchlist) gets one run and refuses a second while one is queued or running;
-    `packet` gets one run per dossier id, skipping a dossier that already has one."""
+    `packet` or `outreach` gets one run per dossier id, skipping a dossier that already has one."""
     _require_dashboard(x_job_machine)
     if data.dry_run:
         if data.pipeline in tasks.TASK_BUILDERS:
@@ -201,8 +205,8 @@ def post_runs(data: RunRequest, response: Response, x_job_machine: str | None = 
         if active is not None:
             raise HTTPException(status_code=409, detail=f"{data.pipeline} already has run {active.id} ({active.status})")
         return {"queued": [queued.model_dump(mode="json")], "skipped": []}
-    if data.pipeline != "packet":
-        names = ", ".join(["packet", *tasks.TASK_BUILDERS])
+    if data.pipeline not in DOSSIER_PIPELINES:
+        names = ", ".join([*DOSSIER_PIPELINES, *tasks.TASK_BUILDERS])
         raise HTTPException(status_code=422, detail=f"unknown pipeline {data.pipeline!r}; one of {names}")
     if data.job_ids and data.filter is not None:
         raise HTTPException(status_code=422, detail="give job_ids or filter, not both")
@@ -218,15 +222,16 @@ def post_runs(data: RunRequest, response: Response, x_job_machine: str | None = 
     if data.dry_run:
         would_queue, would_skip = [], []
         for job_id in dict.fromkeys(data.job_ids):
-            busy = any(run.pipeline == "packet" and run.status in ("queued", "running") for run in store.list_runs(job_id))
+            busy = any(run.pipeline == data.pipeline and run.status in ("queued", "running") for run in store.list_runs(job_id))
             (would_skip if busy else would_queue).append(_preview_row(job_id))
         return {"would_queue": would_queue, "skipped": would_skip}
     queued, skipped = [], []
+    order = _pipeline_order(data.pipeline)
     for job_id in dict.fromkeys(data.job_ids):
-        if any(run.pipeline == "packet" and run.status in ("queued", "running") for run in store.list_runs(job_id)):
+        if any(run.pipeline == data.pipeline and run.status in ("queued", "running") for run in store.list_runs(job_id)):
             skipped.append(job_id)
             continue
-        queued.append(store.create_run(job_id, "packet", _packet_order()).model_dump(mode="json"))
+        queued.append(store.create_run(job_id, data.pipeline, order).model_dump(mode="json"))
     return {"queued": queued, "skipped": skipped}
 
 

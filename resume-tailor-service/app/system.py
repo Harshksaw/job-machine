@@ -239,8 +239,6 @@ def _ai_usage() -> dict | None:
     merged: dict[str, dict] = {}
     for name, spend in (usage.get("providers") or {}).items():
         canon = "cursor" if name == "cursor-ide" else name
-        if canon == "opencode":
-            continue
         row = merged.setdefault(canon, {"provider": canon, "day": 0.0, "week": 0.0, "calls_day": 0,
                                        "day_budget": budgets.get(canon, {}).get("day"),
                                        "week_budget": budgets.get(canon, {}).get("week")})

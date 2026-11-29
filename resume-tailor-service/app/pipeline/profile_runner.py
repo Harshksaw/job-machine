@@ -23,15 +23,15 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from app import job_store, workflows
 from app.pipeline import planner, profiles, store, tasks
 from app.pipeline.models import now_iso
-from app.pipeline.pipelines import PACKET_PIPELINE
+from app.pipeline.pipelines import OUTREACH_PIPELINE, PACKET_PIPELINE
 
 log = logging.getLogger(__name__)
 PACKET_STAGES = ("research", "kit")
 
 
 def _busy() -> set[str]:
-    """Dossiers with a queued or running packet run or workflow."""
-    busy = {run.job_id for run in store.list_runs() if run.pipeline == "packet" and run.status in ("queued", "running")}
+    """Dossiers with a queued or running packet or outreach run or workflow."""
+    busy = {run.job_id for run in store.list_runs() if run.pipeline in ("packet", "outreach") and run.status in ("queued", "running")}
     busy |= {row["job_id"] for row in workflows.recent() if row.get("status") in workflows.ACTIVE}
     return busy
 
@@ -58,8 +58,14 @@ def _dispatch_item(item: dict, stage: profiles.Stage) -> tuple[str, str, str]:
         if any(r.pipeline == "packet" and r.status in ("queued", "running") for r in store.list_runs(item["ref_id"])):
             return "skipped", "", "a packet run is already active"
         return "queued", store.create_run(item["ref_id"], "packet", PACKET_PIPELINE.order).id, ""
+    if kind == "outreach_draft":
+        if any(r.pipeline == "outreach" and r.status in ("queued", "running") for r in store.list_runs(item["ref_id"])):
+            return "skipped", "", "an outreach run is already active"
+        return "queued", store.create_run(item["ref_id"], "outreach", OUTREACH_PIPELINE.order).id, ""
     if kind == "apply_fill":
-        row = workflows.start(item["ref_id"], "prepare", exclude=stage.exclude_agents)
+        job = job_store.get_job(item["ref_id"])
+        goal = "fill" if (job and job.research_brief.strip() and job.fit_score) else "prepare"
+        row = workflows.start(item["ref_id"], goal, exclude=stage.exclude_agents)
         return "queued", row["id"], ""
     return "unsupported_stage", "", f"no executor for {kind} yet"
 

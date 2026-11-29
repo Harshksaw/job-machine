@@ -97,7 +97,7 @@ def claim_workflow(job_id: str, data: WorkflowClaim, x_job_machine: str | None =
 
 class WorkflowRequest(BaseModel):
     job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
-    goal: Literal["research", "prepare"] = "research"
+    goal: Literal["research", "prepare", "fill"] = "research"
     retry: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     exclude: list[str] = Field(default_factory=list, max_length=10)
 
