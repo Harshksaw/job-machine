@@ -1020,3 +1020,34 @@ A deterministic, LLM free fill of the basic details on an ATS form. It **never s
 - **Never submit rule:** every click goes through `safeClick` in `common.js`, which refuses
   text like submit, apply, send, continue or next. No Enter key presses, no `requestSubmit`.
   `tests/test_fillers.py` checks every script for a direct click or a submit call.
+
+## Gaps queue (since 2026-11-29)
+
+One list of everything Harsh still types into a filled form before he submits it. Dashboard
+**Gaps** tab, backed by `resume-tailor-service/app/gaps.py`.
+
+- **What it lists:** every `ready` or `applying` dossier with no `applied` event that has a
+  handoff or an open answer. Sources: the newest "Quick fill handoff (not submitted)"
+  activity (its Blanks and Free text questions lines are parsed), else the newest agent note
+  that names a space and reads like a handoff, plus `application_answers` that are
+  `needs_user_input` or empty, plus required textarea `form_fields` with no answer. Sorted by
+  fit. Each row carries the `spaceId` (also read from `next_action`), a `space_closed` flag
+  when the note says the space was closed, and `duplicate_of` when the same company and role
+  or URL is already applied on another dossier (do not submit those).
+- **Kinds:** `free_text`, `choice`, `personal`, `other`. Personal means salary, start date,
+  work status, address, DOB, French, contact rows and similar (the answers flow's judgment
+  list plus a few extras). Demographic blanks stay blank.
+- **Drafts:** free text drafts come only from the same dossier's saved answers (fuzzy label
+  match), with `rules.answer_errors` shown. "Draft one" calls
+  `POST /api/gaps/<id>/draft`, which runs `application_kit.generate_answer` and refuses
+  personal labels. Personal drafts come only from `docs/PERSONAL-ANSWERS.md`; a one word row
+  only matches a short label, so "school" never fills an essay about school.
+- **Writes** (all need `X-Job-Machine: dashboard`): `POST /api/gaps/<id>/answer` patches one
+  answer by question (never a full PUT, refuses personal labels);
+  `POST /api/gaps/personal` appends a row to a "Given in the Gaps queue" table at the end of
+  `PERSONAL-ANSWERS.md`, so it is matched next time and never stored on the dossier;
+  `POST /api/gaps/<id>/applied` with `{"confirm": true}` writes the same record as the Inbox
+  "applied" decision. Nothing here submits; Mark applied is only for after Harsh submitted.
+- **Not parsed:** free form agent handoffs list their blanks in prose, so those rows show the
+  `next_action` line and zero parsed gaps. Quick fill does not record whether a blank select
+  was required, so blanks show as not required.

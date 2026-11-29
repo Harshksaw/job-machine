@@ -1035,3 +1035,74 @@ export function listProfileRuns(profile = ""): Promise<ProfileRun[]> {
   const qs = new URLSearchParams({ profile, limit: "15" });
   return pipelineRequest(`/api/pipeline/profile-runs?${qs.toString()}`, {}, "Failed to load profile runs.");
 }
+
+// Gaps queue: what Harsh still types into a filled form before he submits it.
+export type GapKind = "free_text" | "choice" | "personal" | "other";
+
+export interface Gap {
+  label: string;
+  required: boolean;
+  kind: GapKind;
+  draft: string;
+  source: "" | "answers" | "personal";
+  note: string;
+  errors: string[];
+}
+
+export interface GapRow {
+  job_id: string;
+  company: string;
+  role: string;
+  fit: number | null;
+  status: string;
+  spaceId: string | null;
+  space_closed: boolean;
+  apply_url: string;
+  next_action: string;
+  handoff: { kind: "quick_fill" | "agent"; title: string; created_at: string; summary: string; captcha: boolean } | null;
+  duplicate_of: string | null;
+  gaps: Gap[];
+}
+
+export interface GapsResponse {
+  rows: GapRow[];
+  dossiers: number;
+  gaps: number;
+  personal_blank: number;
+}
+
+export function listGaps(): Promise<GapsResponse> {
+  return jsonRequest("/api/gaps", {}, "Failed to load the gaps queue.");
+}
+
+export function draftGap(jobId: string, question: string): Promise<{ draft: string; needs_user_input: boolean; note: string; errors: string[] }> {
+  return jsonRequest(
+    `/api/gaps/${encodeURIComponent(jobId)}/draft`,
+    { ...DASHBOARD_POST, body: JSON.stringify({ question }) },
+    "Failed to draft the answer."
+  );
+}
+
+export function saveGapAnswer(jobId: string, question: string, answer: string): Promise<{ ok: boolean; errors: string[] }> {
+  return jsonRequest(
+    `/api/gaps/${encodeURIComponent(jobId)}/answer`,
+    { ...DASHBOARD_POST, body: JSON.stringify({ question, answer }) },
+    "Failed to save the answer."
+  );
+}
+
+export function savePersonalAnswer(label: string, answer: string, jobId = ""): Promise<{ ok: boolean }> {
+  return jsonRequest(
+    "/api/gaps/personal",
+    { ...DASHBOARD_POST, body: JSON.stringify({ label, answer, job_id: jobId }) },
+    "Failed to save the personal answer."
+  );
+}
+
+export function markGapApplied(jobId: string): Promise<{ ok: boolean; status: string }> {
+  return jsonRequest(
+    `/api/gaps/${encodeURIComponent(jobId)}/applied`,
+    { ...DASHBOARD_POST, body: JSON.stringify({ confirm: true }) },
+    "Failed to mark applied."
+  );
+}

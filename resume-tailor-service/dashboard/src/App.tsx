@@ -9,6 +9,7 @@ import {
   GitFork,
   Inbox as InboxIcon,
   List,
+  ListChecks,
   Radio,
   RefreshCw,
   Search as SearchIcon,
@@ -30,16 +31,18 @@ import Pipeline from "./components/Pipeline";
 import Flow from "./components/Flow";
 import Activity from "./components/Activity";
 import Workers from "./components/Workers";
+import Gaps from "./components/Gaps";
 import { toggleIds } from "./lib/selection";
 
-type View = "inbox" | "workspace" | "board" | "people" | "search" | "pipeline" | "flow" | "activity" | "workers" | "settings";
-type NavGroup = "inbox" | "jobs" | "people" | "search" | "automation" | "activity" | "settings";
+type View = "inbox" | "gaps" | "workspace" | "board" | "people" | "search" | "pipeline" | "flow" | "activity" | "workers" | "settings";
+type NavGroup = "inbox" | "gaps" | "jobs" | "people" | "search" | "automation" | "activity" | "settings";
 
 const CLOSED = new Set(["rejected", "skipped", "archived"]);
 
 function viewFromHash(): View {
   const head = window.location.hash.replace(/^#/, "").split("/")[0];
-  return head === "workspace" ||
+  return head === "gaps" ||
+    head === "workspace" ||
     head === "board" ||
     head === "people" ||
     head === "search" ||
@@ -161,6 +164,7 @@ export default function App() {
     count: number;
   }[] = [
     { group: "inbox", target: "inbox", label: "Inbox", icon: InboxIcon, count: counts.inbox },
+    { group: "gaps", target: "gaps", label: "Gaps", icon: ListChecks, count: 0 },
     { group: "jobs", target: "workspace", label: "Jobs", icon: BriefcaseBusiness, count: counts.jobs },
     { group: "people", target: "people", label: "People", icon: Users, count: counts.people },
     { group: "search", target: "search", label: "Discover", icon: SearchIcon, count: 0 },
@@ -356,6 +360,8 @@ export default function App() {
             onPeopleChanged={() => void refreshAll()}
             onJobsChanged={() => void loadJobs()}
           />
+        ) : view === "gaps" ? (
+          <Gaps onOpenDossier={openDossier} onJobsChanged={() => void loadJobs()} />
         ) : view === "workspace" ? (
           <JobWorkspace
             focusJobId={workspaceFocusId}
