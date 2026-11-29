@@ -4,10 +4,12 @@ import {
   getSystemStats,
   listPipelineAdapters,
   listSessionEvents,
+  listSessions,
   listWorkflows,
   saveClaudeUsage,
   startWorkflow,
   type SessionEventRow,
+  type SessionSummaryRow,
   type SystemStats,
   type ToolLimit,
   type ToolWindow,
@@ -103,6 +105,8 @@ export default function Activity({
   const [agents, setAgents] = useState<Agent[]>([]);
   const [limits, setLimits] = useState<{ codex?: ToolLimit | null; claude?: ToolLimit | null }>({});
   const [adapterNames, setAdapterNames] = useState<string[]>([]);
+  const [sessions, setSessions] = useState<SessionSummaryRow[]>([]);
+  const [sessionFilter, setSessionFilter] = useState<string>("");
   const [events, setEvents] = useState<SessionEventRow[]>([]);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -116,11 +120,12 @@ export default function Activity({
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [wf, stats, ev, adapters] = await Promise.allSettled([
+    const [wf, stats, ev, adapters, sess] = await Promise.allSettled([
       listWorkflows(),
       getSystemStats(),
-      listSessionEvents(30),
+      listSessionEvents(30, sessionFilter || undefined),
       listPipelineAdapters(),
+      listSessions(),
     ]);
     if (wf.status === "fulfilled") setWorkflows(wf.value);
     if (stats.status === "fulfilled") {
@@ -129,10 +134,11 @@ export default function Activity({
     }
     if (ev.status === "fulfilled") setEvents(ev.value);
     if (adapters.status === "fulfilled") setAdapterNames(adapters.value.map((a) => a.name));
+    if (sess.status === "fulfilled") setSessions(sess.value);
     setFailed([wf, stats, ev].some((result) => result.status === "rejected"));
     if ([wf, stats, ev].some((result) => result.status === "fulfilled")) setUpdatedAt(new Date().toISOString());
     setLoading(false);
-  }, []);
+  }, [sessionFilter]);
 
   useEffect(() => {
     void load();
@@ -344,7 +350,31 @@ export default function Activity({
       </Section>
 
       <div className="jm-secondary">
-        <Section icon={ScrollText} title="Recent events" note="newest first, from every session">
+        <Section icon={ScrollText} title="Recent events" note={sessionFilter ? `filtered to ${sessionFilter}` : "newest first, from every session"}>
+          {sessions.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSessionFilter("")}
+                aria-pressed={sessionFilter === ""}
+                className="jm-tab h-7 px-2 text-xs"
+              >
+                All sessions ({sessions.length})
+              </button>
+              {sessions.slice(0, 8).map((s) => (
+                <button
+                  key={s.session}
+                  type="button"
+                  onClick={() => setSessionFilter((cur) => (cur === s.session ? "" : s.session))}
+                  aria-pressed={sessionFilter === s.session}
+                  className="jm-tab h-7 px-2 text-xs"
+                  title={`Last activity ${ago(s.last_event_at, now)}`}
+                >
+                  {s.session} ({s.event_count})
+                </button>
+              ))}
+            </div>
+          )}
           {events.length === 0 ? (
             <p className="text-xs text-zinc-400">No events yet.</p>
           ) : (

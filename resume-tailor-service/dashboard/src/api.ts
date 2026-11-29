@@ -625,8 +625,21 @@ export interface SessionEventRow {
   created_at: string;
 }
 
-export function listSessionEvents(limit = 30): Promise<SessionEventRow[]> {
-  return jsonRequest(`/api/sessions/events?limit=${limit}`, {}, "Failed to load recent events.");
+export interface SessionSummaryRow {
+  session: string;
+  event_count: number;
+  last_event_at: string;
+  last_title?: string;
+}
+
+export function listSessions(): Promise<SessionSummaryRow[]> {
+  return jsonRequest("/api/sessions", {}, "Failed to load sessions.");
+}
+
+export function listSessionEvents(limit = 30, session?: string): Promise<SessionEventRow[]> {
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (session) qs.set("session", session);
+  return jsonRequest(`/api/sessions/events?${qs.toString()}`, {}, "Failed to load recent events.");
 }
 
 // Agents and models settings (/api/pipeline/*). Writes carry X-Job-Machine like the
@@ -842,6 +855,35 @@ export interface MailAttachment {
   name: string;
   path: string;
   bytes: number;
+}
+
+export interface MailStatus {
+  state: Record<string, unknown>;
+  runs: {
+    id: string;
+    status: string;
+    terminal_reason?: string | null;
+    created_at?: string;
+  }[];
+}
+
+export interface MailEvent {
+  id?: string;
+  company?: string;
+  outcome?: string;
+  status?: string;
+  subject?: string;
+  from?: string;
+  received_at?: string;
+  created_at?: string;
+}
+
+export function getMailStatus(): Promise<MailStatus> {
+  return pipelineRequest("/api/pipeline/mail/status", {}, "Failed to load mail status.");
+}
+
+export function listMailEvents(limit = 25): Promise<MailEvent[]> {
+  return pipelineRequest(`/api/pipeline/mail/events?limit=${limit}`, {}, "Failed to load mail events.");
 }
 
 export function listMailDrafts(): Promise<MailDraft[]> {

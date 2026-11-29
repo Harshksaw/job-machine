@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Copy, ExternalLink, Linkedin, Paperclip, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import type { Person } from "../types";
 import {
-  deleteMailDraft, listMailAttachments, listMailDrafts, previewMailDraft, saveMailDraft, sendMailDraft,
+  deleteMailDraft, getMailStatus, listMailAttachments, listMailDrafts, listMailEvents, previewMailDraft, saveMailDraft, sendMailDraft,
   updatePerson,
 } from "../api";
-import type { MailAttachment, MailDraft, MailDraftInput, MailPreview } from "../api";
+import type { MailAttachment, MailDraft, MailDraftInput, MailEvent, MailPreview, MailStatus } from "../api";
 import { canSend, describeDraft, formatBytes, linksToText, parseLinks, splitAddresses } from "../lib/outbox";
 import { safeHref, toPersonInput } from "../lib/people";
 
@@ -23,6 +23,8 @@ const message = (err: unknown, fallback: string) => (err instanceof Error ? err.
 export default function Outbox({ people, onChanged }: Props) {
   const [drafts, setDrafts] = useState<MailDraft[]>([]);
   const [files, setFiles] = useState<MailAttachment[]>([]);
+  const [mailStatus, setMailStatus] = useState<MailStatus | null>(null);
+  const [mailEvents, setMailEvents] = useState<MailEvent[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [preview, setPreview] = useState<MailPreview | null>(null);
   const [previewError, setPreviewError] = useState("");
@@ -42,6 +44,8 @@ export default function Outbox({ people, onChanged }: Props) {
   useEffect(() => {
     void reload();
     listMailAttachments().then(setFiles).catch(() => setFiles([]));
+    getMailStatus().then(setMailStatus).catch(() => setMailStatus(null));
+    listMailEvents(25).then(setMailEvents).catch(() => setMailEvents([]));
   }, [reload]);
 
   const selected = useMemo(() => drafts.find((d) => d.id === selectedId) ?? null, [drafts, selectedId]);
@@ -239,6 +243,39 @@ export default function Outbox({ people, onChanged }: Props) {
             )}
           </div>
         </div>
+
+        {(mailStatus || mailEvents.length > 0) && (
+          <section className="jm-panel space-y-2 p-4" aria-label="Mail sync and log">
+            <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 pb-2">
+              <h3 className="text-sm font-semibold text-zinc-100">Mail sync and log</h3>
+              {mailStatus?.runs?.[0] && (
+                <span className="ml-auto text-xs text-zinc-400">
+                  Latest sync: {mailStatus.runs[0].status}
+                  {mailStatus.runs[0].created_at ? ` · ${new Date(mailStatus.runs[0].created_at).toLocaleString()}` : ""}
+                </span>
+              )}
+            </div>
+            {mailEvents.length === 0 ? (
+              <p className="text-xs text-zinc-400">No mail events recorded yet.</p>
+            ) : (
+              <ul className="divide-y divide-zinc-800 text-sm">
+                {mailEvents.map((ev, idx) => (
+                  <li key={ev.id ?? idx} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">
+                    <span className="font-medium text-zinc-100">{ev.company || ev.from || "Mail"}</span>
+                    {ev.outcome && <span className="jm-badge">{ev.outcome}</span>}
+                    {ev.status && <span className="text-xs text-zinc-400">{ev.status}</span>}
+                    {ev.subject && <span className="min-w-0 flex-1 truncate text-xs text-zinc-300">{ev.subject}</span>}
+                    {(ev.received_at || ev.created_at) && (
+                      <span className="ml-auto text-xs text-zinc-400">
+                        {new Date(ev.received_at || ev.created_at || "").toLocaleDateString()}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
       </section>
 
       <section aria-labelledby="outbox-linkedin" className="space-y-3">
