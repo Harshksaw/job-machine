@@ -1,7 +1,8 @@
 """The packet pipeline: one dossier from intake to an apply packet.
 
     claim -> resolve_apply_url -> fetch_jd -> liveness -> eligibility -> fit_score
-      -> (company_context, kit, form_fields, people) -> answers -> review -> repair -> brief
+      -> company_pages -> (company_context, kit, form_fields, people) -> answers -> review
+      -> repair -> brief
 
 resolve_apply_url runs before fetch_jd and liveness (owner ruling, M4), so a board
 listing gets its JD and its liveness check from the employer ATS. A fit below 6 ends
@@ -35,7 +36,8 @@ def packet_steps(
         *steps_code.intake_steps(http, check),
         steps_agent.eligibility_step(deps=("liveness",)),
         steps_agent.fit_score_step(deps=("eligibility",)),
-        steps_agent.company_context_step(deps=after_fit),
+        steps_code.company_pages_step(deps=after_fit),
+        steps_agent.company_context_step(deps=(*after_fit, "company_pages")),
         steps_service.kit_step(complete_kit, bank_path=bank_path, deps=after_fit),
         steps_agent.form_fields_step(deps=after_fit),
         steps_agent.people_step(deps=after_fit),

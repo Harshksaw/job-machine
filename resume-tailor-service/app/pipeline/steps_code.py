@@ -13,10 +13,11 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlparse
 
 from app import job_store
 from app.models import JobActivity, JobActivityInput, JobWorkspace
-from app.pipeline import ats, store
+from app.pipeline import ats, obscura, store
 from app.pipeline.models import TERMINAL_STATUSES
 from app.pipeline.runner import Pipeline, StepContext, StepFailed, StepResult, StepSpec
 
@@ -119,7 +120,8 @@ def _urls(ctx: StepContext) -> list[str]:
     return seen
 
 
-def fetch_jd_step(http: ats.Http | None = None, deps: tuple[str, ...] = ()) -> StepSpec:
+def fetch_jd_step(http: ats.Http | None = None, deps: tuple[str, ...] = (),
+                  render: Callable[[str], obscura.Render] | None = None) -> StepSpec:
     def fetch(ctx: StepContext) -> StepResult:
         existing = (ctx.job.jd_text or "").strip()
         if len(existing) >= JD_MIN_CHARS:
@@ -129,15 +131,120 @@ def fetch_jd_step(http: ats.Http | None = None, deps: tuple[str, ...] = ()) -> S
             kind, text = ats.fetch_description(url, ats.http if http is None else http)
             if len(text) > len(best):
                 best_kind, best = kind, text
+        tried: list[str] = []
+        render_page = render if render is not None else (obscura.render if obscura.enabled() else None)
+        if render_page is not None and len(best) < JD_MIN_CHARS:
+            for url in _urls(ctx):
+                page = render_page(url)
+                tried.append(page.kind)
+                if page.kind == "ok" and len(page.text) > len(best):
+                    best_kind, best = "obscura", page.text
         writes = {"jd_text": best} if len(best) > len(existing) else {}
         chars = len(best) if writes else len(existing)
         output: dict = {"source": best_kind if writes else "existing", "chars": chars}
+        if tried and best_kind != "obscura":
+            output["render"] = "blocked" if "blocked" in tried else tried[-1]
         if chars < JD_MIN_CHARS:
             # The agent fallback (M4) picks this up; the step itself does not fail.
             output["needs_agent"] = True
         return StepResult(output=output, writes=writes)
 
     return StepSpec("fetch_jd", "code", deps=deps, owns=("jd_text",), run=fetch)
+
+
+# --- company_pages: the employer's own public pages, fetched ahead of company_context ---
+
+PAGE_CHARS = 3000  # kept per page
+MAX_EXTRA_PAGES = 2  # about and team, after the home page
+# Links that are not the employer: job boards, ATS hosts, social and data sites.
+_NOT_EMPLOYER = (
+    "linkedin.com", "twitter.com", "x.com", "facebook.com", "instagram.com", "youtube.com", "github.com",
+    "wellfound.com", "ycombinator.com", "ashbyhq.com", "greenhouse.io", "lever.co", "workable.com",
+    "himalayas.app", "indeed.com", "crunchbase.com", "glassdoor.com",
+)
+
+
+def _host(url: str) -> str:
+    host = (urlparse(url).hostname or "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def pick_company_site(links: tuple[str, ...], job_host: str, company: str) -> str:
+    """Origin of the link most likely to be the employer's own site, or "". A host that
+    contains the company name wins; else the first link that is not a board or social site."""
+    slug = re.sub(r"[^a-z0-9]", "", company.lower())
+    job_host = job_host[4:] if job_host.startswith("www.") else job_host
+    candidates: list[str] = []
+    for url in links:
+        host = _host(url)
+        if not host or host == job_host or any(host == bad or host.endswith("." + bad) for bad in _NOT_EMPLOYER):
+            continue
+        origin = f"{urlparse(url).scheme}://{urlparse(url).hostname}/"
+        if origin not in candidates:
+            candidates.append(origin)
+    for origin in candidates:
+        if slug and slug in _host(origin).replace("-", ""):
+            return origin
+    return candidates[0] if candidates else ""
+
+
+def _page_kind(url: str) -> str:
+    path = (urlparse(url).path or "").lower()
+    if "about" in path:
+        return "about"
+    if "team" in path or "people" in path:
+        return "team"
+    return ""
+
+
+def company_pages_step(deps: tuple[str, ...] = (),
+                       render: Callable[[str], obscura.Render] | None = None) -> StepSpec:
+    """Fetch the employer's home, about and team pages through Obscura (public pages only)
+    and keep trimmed text in the step output, where company_context reads it. Never fails
+    the run: with Obscura off, blocked or the site unknown it records why and moves on."""
+
+    def fetch(ctx: StepContext) -> StepResult:
+        render_page = render if render is not None else (obscura.render if obscura.enabled() else None)
+        if render_page is None:
+            return StepResult(output={"pages": [], "skipped": "obscura off"})
+        urls = _urls(ctx)
+        blocked, links = 0, ()
+        for url in urls:
+            page = render_page(url)
+            blocked += page.kind == "blocked"
+            if page.kind == "ok":
+                links += page.links
+        site = pick_company_site(links, _host(urls[0]) if urls else "", ctx.job.company if ctx.job else "")
+        output: dict = {"pages": []}
+        if blocked:
+            output["blocked"] = blocked
+        if not site:
+            output["skipped"] = "no company site found"
+            return StepResult(output=output)
+        output["site"] = site
+        home = render_page(site)
+        if home.kind != "ok":
+            blocked += home.kind == "blocked"
+            if blocked:
+                output["blocked"] = blocked
+            return StepResult(output=output)
+        output["pages"].append({"url": site, "kind": "home", "text": home.text[:PAGE_CHARS]})
+        wanted, seen = [], {""}
+        for url in home.links:
+            kind = _page_kind(url)
+            if kind not in seen and _host(url) == _host(site):
+                seen.add(kind)
+                wanted.append((kind, url))
+        for kind, url in wanted[:MAX_EXTRA_PAGES]:
+            page = render_page(url)
+            blocked += page.kind == "blocked"
+            if page.kind == "ok":
+                output["pages"].append({"url": url, "kind": kind, "text": page.text[:PAGE_CHARS]})
+        if blocked:
+            output["blocked"] = blocked
+        return StepResult(output=output)
+
+    return StepSpec("company_pages", "code", deps=deps, run=fetch)
 
 
 Check = Callable[[str], tuple[str, str]]

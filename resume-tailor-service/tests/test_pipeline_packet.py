@@ -98,11 +98,13 @@ def test_packet_pipeline_order_and_dependencies():
     assert pipeline.name == "packet" and pipeline.done_status == "packet_ready"
     assert pipeline.order == [
         "claim", "resolve_apply_url", "fetch_jd", "liveness", "eligibility", "fit_score",
-        "company_context", "kit", "form_fields", "people", "answers", "review", "repair", "brief",
+        "company_pages", "company_context", "kit", "form_fields", "people", "answers", "review", "repair",
+        "brief",
     ]
     deps = {step.name: step.deps for step in pipeline.steps}
-    for name in ("company_context", "kit", "form_fields", "people"):
+    for name in ("company_pages", "kit", "form_fields", "people"):
         assert deps[name] == ("fit_score",)
+    assert deps["company_context"] == ("fit_score", "company_pages")
     assert set(deps["answers"]) == {"company_context", "kit", "form_fields", "people"}
     assert deps["review"] == ("answers",) and deps["repair"] == ("fit_score", "review")
     assert deps["brief"] == ("repair",)
@@ -110,6 +112,7 @@ def test_packet_pipeline_order_and_dependencies():
     assert brief.owns == ("research_brief", "status")
     kinds = {step.name: step.kind for step in pipeline.steps}
     assert kinds["kit"] == kinds["answers"] == kinds["repair"] == "service"
+    assert kinds["company_pages"] == "code"
     assert all(kinds[n] == "agent" for n in
                ("eligibility", "fit_score", "company_context", "form_fields", "people", "review"))
 

@@ -278,6 +278,7 @@ export interface PipelineConfig {
   schedules?: Record<string, TaskSchedule>;
   // The dossier Research button enqueues a packet run instead of the research CLI.
   research_via_pipeline?: boolean;
+  obscura_fallback?: boolean;
   version: number;
   updated_at: string;
 }

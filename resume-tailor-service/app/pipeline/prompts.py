@@ -95,7 +95,15 @@ def _values(ctx: StepContext) -> dict[str, object]:
         "answers": "\n".join(answers) or "(none)",
         "people": "\n".join(known_people) or "(none saved yet)",
         "outputs": json.dumps(ctx.outputs, indent=2, sort_keys=True, default=str),
+        "company_pages": _company_pages(ctx),
     }
+
+
+def _company_pages(ctx: StepContext) -> str:
+    pages = (ctx.outputs.get("company_pages") or {}).get("pages") or []
+    if not pages:
+        return "(none fetched)"
+    return "\n\n".join(f"[{page['kind']}] {page['url']}\n{page['text']}" for page in pages)
 
 
 def render(step_name: str, ctx: StepContext, extra: dict | None = None) -> tuple[str, str]:

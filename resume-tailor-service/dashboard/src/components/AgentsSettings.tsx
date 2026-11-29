@@ -589,6 +589,21 @@ export default function AgentsSettings() {
           </span>
         </span>
       </label>
+      <label className="mt-3 flex items-start gap-2 text-sm text-zinc-200">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={Boolean(draft.obscura_fallback)}
+          onChange={(event) => setDraft({ ...draft, obscura_fallback: event.target.checked })}
+        />
+        <span>
+          Read career pages with Obscura
+          <span className="block text-xs text-zinc-500">
+            When a job description cannot be read from the board's own API, render the public page in a throwaway Docker
+            container. Needs Docker running. LinkedIn and Wellfound are never fetched, and a bot check is left for you.
+          </span>
+        </span>
+      </label>
 
       <h3 className="jm-section-title mt-5">
         <History className="h-3.5 w-3.5" aria-hidden /> Version history

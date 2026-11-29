@@ -169,6 +169,8 @@ class PipelineConfig(BaseModel):
     # The dossier "Research this job" button enqueues a packet run instead of starting
     # the old research CLI. Off until Harsh switches it on in Settings.
     research_via_pipeline: bool = False
+    # Render career pages the HTTP lookups cannot read with Obscura (Docker); see pipeline/obscura.py.
+    obscura_fallback: bool = False
     version: int = 0
     updated_at: str = ""
 

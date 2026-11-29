@@ -7,6 +7,10 @@ Company site or posting: {{apply_url}} {{job_url}}
 Job description:
 {{jd_text}}
 
+Pages from the company's own site, already fetched (public text, may be partial; if
+none were fetched, find the facts yourself):
+{{company_pages}}
+
 Candidate source ledger (the ONLY facts you may use about the candidate):
 {{ledger}}
 
