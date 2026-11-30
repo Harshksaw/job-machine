@@ -11,6 +11,7 @@ from app import (
     dashboard, gaps, job_store, jobs, people, render, search, sessions, system, tailor, telemetry, workers,
 )
 from app.bank import load_bank
+from app.fillers import learn as quick_fill_learn
 from app.pipeline import api as pipeline_api
 from app.pipeline import profile_runner, profiles_api
 from app.pipeline import worker as pipeline_worker
@@ -33,9 +34,12 @@ async def lifespan(_app: FastAPI):
     # the dashboard runs exactly as before until it is turned on (spec section 8).
     pool = pipeline_worker.start_from_env()
     ticker = profile_runner.ScheduleTicker().start()
+    # Reads quick fill spaces Harsh handed back (QUICK_FILL_LEARN_MINUTES, 0 = off).
+    learner = quick_fill_learn.LearnTicker().start()
     try:
         yield
     finally:
+        learner.stop()
         ticker.stop()
         pipeline_worker.stop_pool(pool)
 

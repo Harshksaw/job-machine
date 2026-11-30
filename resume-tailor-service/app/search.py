@@ -8,6 +8,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from app import agent_runs, fantastic, fillers, job_store, research_store, workflows
+from app.fillers import learn
 from app.pipeline import funnel
 from app.regions import classify_location, hiring_priority
 from app.models import DiscoveryRegion, JobCaptureInput
@@ -116,6 +117,37 @@ def quick_fill(
         raise HTTPException(status_code=404, detail=str(error)) from error
     except fillers.QuickFillRefused as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
+
+
+@router.post("/api/quick-fill/learn")
+def quick_fill_learn(x_job_machine: str | None = Header(default=None)) -> list[dict]:
+    """Read handed back quick fill spaces now; spaces Harsh still holds are left alone."""
+    _require_dashboard(x_job_machine)
+    return learn.learn_from_handoffs()
+
+
+@router.get("/api/quick-fill/learned")
+def quick_fill_learned(status: str = "pending") -> dict:
+    return learn.list_learned(status)
+
+
+class LearnApproveRequest(BaseModel):
+    # None approves every learned answer for the dossier.
+    labels: list[str] | None = None
+
+
+@router.post("/api/quick-fill/learned/{job_id}/approve")
+def quick_fill_learned_approve(
+    job_id: str,
+    data: LearnApproveRequest | None = None,
+    x_job_machine: str | None = Header(default=None),
+) -> dict:
+    """Harsh's OK: append the chosen learned answers to docs/PERSONAL-ANSWERS.md."""
+    _require_dashboard(x_job_machine)
+    try:
+        return learn.approve(job_id, (data or LearnApproveRequest()).labels)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
 
 
 class ResolveApplyRequest(BaseModel):

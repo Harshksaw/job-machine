@@ -1014,6 +1014,18 @@ A deterministic, LLM free fill of the basic details on an ATS form. It **never s
   company with no dossier: about 5 seconds, panel opened, note left empty, nothing sent).
   Himalayas pages and `?gh_jid=` / `?ashby_jid=` embeds are resolved first (below). Other
   boards and ATS hosts return `unsupported`.
+- **Learning from Harsh's edits (since 2026-11-29):** while Harsh holds a handed off space
+  the agent may not touch it, so every `QUICK_FILL_LEARN_MINUTES` (default 10, 0 = off) the
+  service looks at recent unsettled handoffs (`app/fillers/learn.py`). A space still
+  `agentDelegatedToUser` is skipped. Once he hands it back, it reads the form without
+  clicking, hands it straight back, and stores the answers he set, minus what quick fill
+  filled, in `data/learned_answers.json` (gitignored). The dossier gets a "Learned from your
+  form edits" note with labels only. A closed space is settled with no read, and a read
+  with nothing new is tried again next pass. Nothing reaches `PERSONAL-ANSWERS.md` until
+  `POST /api/quick-fill/learned/<job_id>/approve` (optional `{"labels": [...]}`). Run a pass
+  now: `POST /api/quick-fill/learn`; list them: `GET /api/quick-fill/learned`. A page that
+  reads as submitted gets a note to check Gmail, never an `applied` mark. Close a space only
+  after handing it back if you want it learned from.
 - **Greenhouse gotchas (job-boards, react-select):** the select input is about 3px wide under
   its placeholder div, so a click on it times out; open `.select__control` and type into
   the focused input. Read options inside the field's own `.select-shell`, since another
