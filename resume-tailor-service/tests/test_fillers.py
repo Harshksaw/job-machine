@@ -328,7 +328,8 @@ const cases = [["Name","text"],["Email","text"],["LinkedIn Profile","text"],
   ["Are you legally authorized to work in Canada?","boolean"],
   ["Are you authorized to work in the United States?","boolean"],
   ["Describe a hard problem","textarea"],["What is your gender identity?","radio"],
-  ["Location (City)","combobox"],["GitHub or personal website","text"],["Current company","text"]];
+  ["Location (City)","combobox"],["GitHub or personal website","text"],["Current company","text"],
+  ["Will you now, or in the future, require sponsorship to legally work in Canada (e.g., work permit)?","combobox"]];
 console.log(JSON.stringify(cases.map(([l,k]) => classify(l,k,F))));
 """
     script = "const PAYLOAD = {fields:{}};\n" + common + probe
@@ -337,8 +338,8 @@ console.log(JSON.stringify(cases.map(([l,k]) => classify(l,k,F))));
     got = json.loads(out.stdout)
     assert [g and g.get("field") for g in got] == [
         "full_name", "email", "linkedin", "country", "sponsorship", "authorized_canada",
-        None, None, None, "location", "website", None]
-    assert got[4]["value"] == "No" and got[5]["value"] == "Yes"
+        None, None, None, "location", "website", None, "sponsorship"]
+    assert got[4]["value"] == "No" and got[5]["value"] == "Yes" and got[12]["value"] == "No"
     assert "skip" in got[6] and "skip" in got[8] and got[7] is None and got[11] is None
     assert got[9]["search"] == "Town"
 

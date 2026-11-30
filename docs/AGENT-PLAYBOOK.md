@@ -1008,11 +1008,20 @@ A deterministic, LLM free fill of the basic details on an ATS form. It **never s
 - **After it runs:** one activity titled "Quick fill handoff (not submitted)" and a
   `next_action` that points at the space. The TaskSpace is handed to Harsh (`handOff()`); never
   reuse it. Gmail is not checked, so the next action says so.
-- **Supported:** Ashby (verified live 2026-11-29: about 6 seconds per form), Greenhouse and
-  Lever (same engine, not yet verified live), and Wellfound (verified live 2026-11-29 on a
+- **Supported:** Ashby (verified live 2026-11-29: about 6 seconds per form), Greenhouse
+  (verified live 2026-11-29 on job-boards, Mattermost: about 23 seconds), Lever (same
+  engine, not yet verified live), and Wellfound (verified live 2026-11-29 on a
   company with no dossier: about 5 seconds, panel opened, note left empty, nothing sent).
   Himalayas pages and `?gh_jid=` / `?ashby_jid=` embeds are resolved first (below). Other
   boards and ATS hosts return `unsupported`.
+- **Greenhouse gotchas (job-boards, react-select):** the select input is about 3px wide under
+  its placeholder div, so a click on it times out; open `.select__control` and type into
+  the focused input. Read options inside the field's own `.select-shell`, since another
+  open menu can linger. The page is server rendered, so `#email` exists before React
+  attaches. A resume set in the first seconds after hydration fails with "reading
+  'uploadFile'", and that page never accepts an upload again, so wait about 3s first. The
+  classifier checks sponsorship before authorization: "require sponsorship to legally
+  work in Canada" once got the authorization Yes.
 - **Board links resolve once:** when the apply URL is a `himalayas.app` job page or a company
   careers page with `?gh_jid=` or `?ashby_jid=`, quick fill (or `POST /api/jobs/<id>/resolve-apply`,
   plain HTTP unless `{"browser": true}`) finds the employer posting in

@@ -17,13 +17,15 @@ function classify(label, kind, fields) {
   const pick = (field, extra = {}) => ({ field, value: fields[field] || "", ...extra });
   const choice = kind === "boolean" || kind === "radio" || kind === "select";
 
+  // Sponsorship first: "require sponsorship to legally work in Canada" also reads as an
+  // authorization question, and answering it with the authorization Yes is wrong.
+  if (/sponsor|visa/.test(l)) return pick("sponsorship");
   if (/(authori[sz]ed|eligible|legally|right to work|permit(ted)? to work)/.test(l)) {
     if (/canada|canadian/.test(l) && !/united states|\bu\.?s\.?\b|america/.test(l)) {
       return pick("authorized_canada");
     }
     return { skip: "work authorization for a country other than Canada" };
   }
-  if (/sponsor|visa/.test(l)) return pick("sponsorship");
   if (kind === "select" && /country/.test(l)) return pick("country");
   if (choice) return null;
   if (kind === "textarea") return null;
@@ -116,15 +118,29 @@ async function setText(page, css, value) {
 }
 
 // Type into an autocomplete and click the option that best matches.
+// A react-select (Greenhouse) input is a few pixels wide under its placeholder div, so a
+// click on it times out: open the control instead, then type into the focused input.
 async function setCombobox(page, css, search, want) {
-  await setText(page, css, search);
+  const control = await page.evaluate((sel) => {
+    const c = document.querySelector(sel)?.closest(".select__control");
+    document.querySelectorAll("[data-qf-control]").forEach((o) => o.removeAttribute("data-qf-control"));
+    if (!c) return false;
+    c.setAttribute("data-qf-control", "1");
+    return true;
+  }, css);
+  if (control) {
+    await safeClick(page, '[data-qf-control="1"]', "open select");
+    await page.keyboard.insertText(search);
+  } else {
+    await setText(page, css, search);
+  }
   const deadline = Date.now() + 6000;
   let chosen = null;
   while (Date.now() < deadline && !chosen) {
     chosen = await page.evaluate(({ sel, want, search }) => {
       const input = document.querySelector(sel);
       const owns = input?.getAttribute("aria-controls") || input?.getAttribute("aria-owns");
-      const root = (owns && document.getElementById(owns)) || document;
+      const root = input?.closest(".select-shell") || (owns && document.getElementById(owns)) || document;
       const opts = [...root.querySelectorAll('[role="option"], .select__option, .dropdown-location, [class*="option" i][id*="option" i]')]
         .filter((o) => o.offsetParent !== null && (o.innerText || "").trim());
       if (!opts.length) return null;
@@ -207,6 +223,8 @@ function discoverInPage(cfg) {
       });
       continue;
     }
+    // react-select's hidden required input repeats the label of the real combobox.
+    if (el.getAttribute("aria-hidden") === "true") continue;
     if (!visible(el) && el.tagName !== "SELECT") continue;
     const combo = el.getAttribute("role") === "combobox" || el.getAttribute("aria-autocomplete") === "list" ||
       /autocomplete|select__input/i.test(el.className || "");
