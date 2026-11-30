@@ -126,6 +126,26 @@ def test_a_claim_from_a_run_still_active_keeps_blocking():
     assert _run(job, steps_code.claim_step()).status == "failed"
 
 
+def test_one_claim_check_releases_finished_workflows_and_finished_runs(monkeypatch, tmp_path):
+    """The shared job_store.claim_conflict: a completed workflow no longer blocks a
+    pipeline run, and a finished pipeline run no longer blocks a workflow or quick fill."""
+    monkeypatch.setattr(job_store, "BASE_DIR", tmp_path)
+    (tmp_path / "data" / "workflows").mkdir(parents=True)
+    (tmp_path / "data" / "workflows" / "wf1.json").write_text('{"status": "completed"}')
+    (tmp_path / "data" / "workflows" / "wf2.json").write_text('{"status": "running"}')
+    job = _job()
+    _activity(job, "Claimed by Workflow wf1", session="Workflow wf1", occurred_at=_ago(minutes=5))
+    assert _run(job, steps_code.claim_step()).status == "packet_ready"
+    # That run has finished, so a workflow may now claim the same dossier.
+    assert job_store.claim_pipeline_job(job.id, "Workflow wf3", filling=False)
+
+    busy = _job(company="Busy")
+    _activity(busy, "Claimed by Workflow wf2", session="Workflow wf2", occurred_at=_ago(minutes=5))
+    assert _run(busy, steps_code.claim_step()).status == "failed"
+    with pytest.raises(ValueError):
+        job_store.claim_pipeline_job(busy.id, "quick fill", filling=False)
+
+
 def test_claim_checks_the_live_dossier_not_the_step_snapshot(monkeypatch):
     """Two runs racing for one dossier: a claim that lands after the step context was
     loaded must still be seen, so the check and the write happen in one transaction."""

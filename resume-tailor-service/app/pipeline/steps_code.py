@@ -10,18 +10,15 @@ from __future__ import annotations
 
 import importlib.util
 import re
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 from urllib.parse import urlparse
 
 from app import job_store
-from app.models import JobActivity, JobActivityInput, JobWorkspace
-from app.pipeline import ats, obscura, store
-from app.pipeline.models import TERMINAL_STATUSES
+from app.models import JobActivityInput, JobWorkspace
+from app.pipeline import ats, obscura
 from app.pipeline.runner import Pipeline, StepContext, StepFailed, StepResult, StepSpec
 
-CLAIM_WINDOW = timedelta(hours=2)
 # Below this a JD is too thin to score or tailor against; the agent fallback takes over.
 JD_MIN_CHARS = 800
 # Statuses that mean the application already went out.
@@ -32,55 +29,19 @@ def _session(ctx: StepContext) -> str:
     return f"pipeline {ctx.run.id}"
 
 
-def _when(activity: JobActivity) -> datetime | None:
-    for raw in (activity.occurred_at, activity.created_at):
-        try:
-            moment = datetime.fromisoformat(str(raw or "").replace("Z", "+00:00"))
-        except ValueError:
-            continue
-        return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
-    return None
-
-
 _APPLIED = "already applied"
 _OWN = "own claim"
 
 
-_PIPELINE_SESSION = re.compile(r"^pipeline (\S+)$")
-
-
-def _released(activity: JobActivity) -> bool:
-    """A claim by a pipeline run that has ended is released: that run no longer works
-    the dossier, so it must not block the next run. A claim whose run is unknown (or
-    belongs to another tool) stays live until the claim window lapses."""
-    match = _PIPELINE_SESSION.match(activity.session or "") or _PIPELINE_SESSION.match(
-        activity.title.removeprefix("Claimed by ").strip())
-    if match is None:
-        return False
-    try:
-        run = store.get_run(match.group(1))
-    except Exception:
-        return False
-    return run is not None and run.status in TERMINAL_STATUSES
-
-
 def _claim_conflict(job: JobWorkspace, session: str) -> str:
-    """"" when the run may claim the dossier, else why not."""
+    """"" when the run may claim the dossier, else why not. The claim window and which
+    claims count as released live in job_store.claim_conflict, shared with workflows and
+    quick fill."""
     if job.status in _SUBMITTED_STATUSES or any(a.kind == "applied" for a in job.activities):
         return _APPLIED
-    cutoff = datetime.now(timezone.utc) - CLAIM_WINDOW
-    own = False
-    for activity in job.activities:
-        if not activity.title.startswith("Claimed by"):
-            continue
-        if activity.title == f"Claimed by {session}" or activity.session == session:
-            own = True  # this run's own claim, from before a resume
-            continue
-        if _released(activity):
-            continue
-        moment = _when(activity)
-        if moment is None or moment >= cutoff:
-            return f"claimed by another session: {activity.title}"[:200]
+    blocking, own = job_store.claim_conflict(job, session)
+    if blocking:
+        return f"claimed by another session: {blocking}"[:200]
     return _OWN if own else ""
 
 

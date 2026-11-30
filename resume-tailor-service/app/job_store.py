@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import threading
 import uuid
 from contextlib import nullcontext
@@ -628,6 +629,54 @@ def delete_job(job_id: str) -> bool:
         return tx.delete(job_id)
 
 
+CLAIM_WINDOW = timedelta(hours=2)
+_PIPELINE_CLAIM = re.compile(r"^pipeline (\S+)$")
+
+
+def claim_released(event: JobActivity) -> bool:
+    """A claim whose owner has finished no longer blocks anyone: a completed workflow
+    (data/workflows/<id>.json) or a pipeline run in a terminal status. A claim whose owner
+    is unknown, or that belongs to another tool, stays live until the window lapses."""
+    owner = event.session or event.title.removeprefix("Claimed by ").strip()
+    if owner.startswith("Workflow "):
+        workflow_file = BASE_DIR / "data" / "workflows" / f"{owner.removeprefix('Workflow ')}.json"
+        try:
+            return json.loads(workflow_file.read_text()).get("status") == "completed"
+        except (OSError, json.JSONDecodeError, AttributeError):
+            return False
+    match = _PIPELINE_CLAIM.match(owner) or _PIPELINE_CLAIM.match(event.title.removeprefix("Claimed by ").strip())
+    if match is None:
+        return False
+    from app.pipeline import store as pipeline_store  # lazy: the pipeline imports this module
+    from app.pipeline.models import TERMINAL_STATUSES
+    try:
+        run = pipeline_store.get_run(match.group(1))
+    except Exception:
+        return False
+    return run is not None and run.status in TERMINAL_STATUSES
+
+
+def claim_conflict(job: JobWorkspace, session: str, *, now: datetime | None = None) -> tuple[str, bool]:
+    """The one claim check shared by workflows, pipeline runs and quick fill (AGENTS.md:
+    skip a dossier another session claimed in the last 2 hours). Returns the title of the
+    blocking claim ("" when free) and whether this session already holds a claim."""
+    cutoff = (now or datetime.now(timezone.utc)) - CLAIM_WINDOW
+    own = False
+    for event in reversed(job.activities):
+        if not event.title.lower().startswith("claimed by"):
+            continue
+        if event.session == session or event.title == f"Claimed by {session}":
+            own = True  # this session's own claim, from before a resume or retry
+            continue
+        when = _activity_time(event)
+        if when is not None and when <= cutoff:
+            continue
+        if claim_released(event):
+            continue
+        return event.title[:200], own
+    return "", own
+
+
 def claim_pipeline_job(job_id: str, session: str, *, filling: bool) -> JobWorkspace:
     with _transaction() as tx:
         job = _parse(tx.get(job_id))
@@ -637,25 +686,9 @@ def claim_pipeline_job(job_id: str, session: str, *, filling: bool) -> JobWorksp
             raise ValueError("Dossier is closed or already applied")
         if filling and (job.fit_score or 0) < 6:
             raise ValueError("Application needs a saved fit score of at least 6")
-        cutoff = datetime.now(timezone.utc) - timedelta(hours=2)
-        for event in reversed(job.activities):
-            if event.title.lower().startswith("claimed by") and event.session != session:
-                when = _activity_time(event)
-                if when and when > cutoff:
-                    # A completed workflow must not block its next stage or a
-                    # later workflow for the same dossier. Claims remain useful
-                    # while an assignment is active or after an interruption.
-                    prior_session = event.session or ""
-                    if prior_session.startswith("Workflow "):
-                        prior_id = prior_session.removeprefix("Workflow ")
-                        workflow_file = BASE_DIR / "data" / "workflows" / f"{prior_id}.json"
-                        try:
-                            prior_run = json.loads(workflow_file.read_text())
-                        except (OSError, json.JSONDecodeError):
-                            prior_run = {}
-                        if prior_run.get("status") == "completed":
-                            continue
-                    raise ValueError(event.title)
+        blocking, _own = claim_conflict(job, session)
+        if blocking:
+            raise ValueError(blocking)
         claim = JobActivityInput(title=f"Claimed by {session}", session=session)
         updated = job.model_copy(update={"activities": [*job.activities, _activity(claim)], "updated_at": _now()})
         _put(tx, updated)
