@@ -174,7 +174,7 @@ def resolve_apply(
 
 class WorkflowRequest(BaseModel):
     job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
-    goal: Literal["research", "prepare", "fill"] = "research"
+    goal: Literal["research", "prepare", "fill", "submit"] = "research"
     retry: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     exclude: list[str] = Field(default_factory=list, max_length=10)
 
