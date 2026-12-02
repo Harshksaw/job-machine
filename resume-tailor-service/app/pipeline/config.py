@@ -155,13 +155,15 @@ class StepPrefs(BaseModel):
 # Workflow worker CLIs (app.agent_runs.TOOLS) and stages (app.workflows.STAGES). Kept here
 # as literals so config never imports the workflow modules; a test pins them in sync.
 WORKFLOW_TOOLS = ("opencode", "cursor", "codex", "antigravity", "gemini")
-WORKFLOW_STAGES = ("research-job", "fill-application")
+WORKFLOW_STAGES = ("research-job", "fill-application", "submit-application")
 # Research is cheap and retried freely, so the free OpenCode tier goes first. A form fill
 # holds a browser tab for up to 45 minutes and OpenCode often exits there without a
 # report (2026-11-29), so fills start on Cursor and Codex and keep OpenCode as a last try.
 DEFAULT_WORKFLOW_ORDER = {
     "research-job": ["opencode", "cursor", "codex", "antigravity", "gemini"],
     "fill-application": ["cursor", "codex", "antigravity", "opencode"],
+    # A submit is the one step that cannot be taken back: no free tier or flash lite model.
+    "submit-application": ["cursor", "antigravity", "codex"],
 }
 
 

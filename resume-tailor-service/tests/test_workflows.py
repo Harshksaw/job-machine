@@ -89,6 +89,23 @@ def test_supervised_prompt_drops_the_worker_claim_step(tmp_path, monkeypatch):
     assert "Claimed by Cursor research-job" not in prompts[0]
 
 
+def test_submit_stage_is_registered_with_its_gates():
+    from app.pipeline import config
+
+    assert wf.STAGES["submit"] == ["submit-application"]
+    assert "submit-application" in config.WORKFLOW_STAGES
+    # The one step that cannot be taken back never runs on a free tier or flash lite worker.
+    order = config.DEFAULT_WORKFLOW_ORDER["submit-application"]
+    assert order and "opencode" not in order and "gemini" not in order
+    prompt = wf.agent_runs.JOB_TASKS["submit-application"]["prompt"].format(job_id="abc")
+    for text in ("Gate 1", "Gate 6", "Click once and never retry a click", "Submit unverified",
+                 "authorized to work in the US is Yes always", "ownership must be agentDelegatedToUser",
+                 "Gmail was not searched", "never refill"):
+        assert text.lower() in prompt.lower()
+    # A failed gate is a block that names the gate, never a submit.
+    assert "do NOT submit" in prompt and "Stage blocked" in prompt
+
+
 def test_exclude_prefills_unavailable_and_rejects_unknown_workers(tmp_path, monkeypatch):
     monkeypatch.setattr(wf, "ROOT", tmp_path / "runs")
     monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")

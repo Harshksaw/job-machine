@@ -120,6 +120,46 @@ JOB_TASKS: dict[str, dict] = {
             "record exactly why and close the space if it was not handed off. End with the result."
         ),
     },
+    "submit-application": {
+        "label": "Submit application",
+        "prompt": (
+            "Read AGENTS.md and the Submit protocol and reconciliation section of docs/AGENT-PLAYBOOK.md first. "
+            "Work on exactly this dossier: http://127.0.0.1:8420/api/jobs/{job_id}. You are the submit stage: "
+            "the form is already filled and parked in an Ego Lite TaskSpace. Never refill, retype or change an "
+            "answer, never send outreach, never open another dossier. Never write to, regenerate or delete "
+            "resume.pdf in the repo root. Your supervisor "
+            "already holds the claim, so post no claim note. Run the gates in order. When any gate fails, do "
+            "NOT submit: POST a note titled Stage blocked that names the gate and what Harsh must do, then stop. "
+            "Asking Harsh for help this way is the correct outcome, not a failure. "
+            "Gate 1: GET the dossier. Fail on status applied, interview, offer, rejected or skipped, on any "
+            "applied event, on needs_user_input, or on a fit score below 7. "
+            "Gate 2: find the handoff activity with the spaceId and the field values it recorded. Run the "
+            "ego-browser skill first and list the task spaces. The space must still exist, its ownership must "
+            "be agentDelegatedToUser, and every live field value must equal the handoff record. If it is closed, "
+            "owned by the user, or any value differs, Harsh touched it: fail with that reason and leave it. "
+            "Use takeOverTaskSpace on that one space and never open a second space for this job. "
+            "Gate 3: read the page. A banner or button reading Applied, already applied or application received "
+            "means done: do not submit, POST an applied event with source found already applied and the page "
+            "text, then end with Stage complete. "
+            "Gate 4: search stored mail events for the company with the job-machine search_mail_events tool. "
+            "A matching confirmation means done: log applied with source found in mail, do not submit, end with "
+            "Stage complete. Gmail itself is offline, so say that Gmail was not searched and never claim it was. "
+            "If the mail tool is not available to you, continue on the platform check alone and say so in the "
+            "attempt note. "
+            "Gate 5: every required field has a value, there is no captcha or human check, no login wall and no "
+            "unanswered required question. Standing answers: sponsorship is No, authorized to work in the US is "
+            "Yes always, authorized in Canada is Yes. Any other question the handoff does not answer fails the "
+            "gate: name the question. "
+            "Gate 6: the role is remote, or hybrid or on site in Canada or the US, and not based in India. "
+            "To submit: POST a note titled Submit attempt <tool> <session> immediately before one click on the "
+            "final Submit or Apply button. Click once and never retry a click. Wait for the page to settle, then "
+            "read it. Confirmation text, a confirmation URL or id, or the button turning to Applied is success: "
+            "POST exactly one applied event titled Applied: <company>, <role> whose detail holds that evidence and "
+            "the words agent submit, close the space, and end with Stage complete. When no confirmation is "
+            "visible, POST a note titled Submit unverified, leave the status applying, leave the space open and "
+            "end with Stage blocked."
+        ),
+    },
     "research-job": {
         "label": "Research this job",
         "superseded_by": _SUPERSEDED,
