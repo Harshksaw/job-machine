@@ -39,6 +39,8 @@ _INDIA = re.compile(
     r"\bchennai\b|\bgurgaon\b|\bgurugram\b|\bnoida\b|\bkolkata\b|\bahmedabad\b",
     re.I,
 )
+# Added to the rank of a hybrid or on site role, so it sorts after every remote role.
+IN_PERSON_RANK = 10
 _NOT_REMOTE = re.compile(r"\bhybrid\b|\bon.?site\b|\bin.?office\b|\bin.person\b", re.I)
 
 _CANADA = re.compile(
@@ -155,11 +157,16 @@ def classify_location(location: str, remote_scope: str = "", *, description: str
     raw_location = _EXCLUDED.sub(" ", _SCHEDULE.sub(" ", location or ""))
     if is_india(raw_location):
         return _drop("india")
-    if _NOT_REMOTE.search(raw_location):
-        return _drop("not remote")
+    in_person = bool(_NOT_REMOTE.search(f"{raw_location} {remote_scope or ''}"))
     where = _classify_place(location, remote_scope)
     if where.tier == "drop":
         return where
+    if in_person:
+        # Hybrid and on site roles stay only in Canada or the US (AGENTS.md, 2026-11-29), and
+        # sort after every remote role: remote is the main search.
+        if where.region not in ("canada", "us"):
+            return _drop("not remote")
+        where = Classification(where.tier, where.region, rank=where.rank + IN_PERSON_RANK)
     base = company_base(description)
     if base == "india":
         return _drop("india")
@@ -208,8 +215,8 @@ def _classify_place(location: str, remote_scope: str) -> Classification:
     no_canada = bool(_CANADA.search(excluded) or _AMERICAS.search(excluded))
     if is_india(text):
         return _drop("india")
-    if _NOT_REMOTE.search(text):
-        return _drop("not remote")
+    # Hybrid and on site wording is judged by classify_location, which knows the place.
+    text = _NOT_REMOTE.sub(" ", text)
     # Broad region and marketing terms can accompany a narrower residence requirement.
     # Retain the full country list in e.g. "Canada and US residents only".
     if re.search(r"\b(?:US|USA|UK|Canada|Australia|New Zealand|United States|United Kingdom)"

@@ -127,7 +127,9 @@ def test_tier_uses_the_shared_region_classifier():
     assert funnel._tier_of({"location": "Worldwide", "description": "Headquartered in Pune, India."}) == (
         "excluded", True)
     assert funnel._tier_of({"location": "Bengaluru, India"}) == ("excluded", True)
-    assert funnel._tier_of({"location": "Toronto (hybrid)"}) == ("excluded", True)
+    # Hybrid stays in Canada and the US (AGENTS.md, 2026-11-29); elsewhere it is excluded.
+    assert funnel._tier_of({"location": "Toronto (hybrid)"}) == ("A", True)
+    assert funnel._tier_of({"location": "London, UK (hybrid)"}) == ("excluded", True)
     # An explicit tier still wins over the location and the description, and "drop" is excluded.
     assert funnel._tier_of({"tier": "E", "location": "Canada"}) == ("E", False)
     assert funnel._tier_of({"tier": "drop", "location": "Canada"}) == ("excluded", False)

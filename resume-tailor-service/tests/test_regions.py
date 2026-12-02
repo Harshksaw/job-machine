@@ -1,6 +1,6 @@
 import pytest
 
-from app.regions import Classification, classify_location, is_india
+from app.regions import IN_PERSON_RANK, Classification, classify_location, is_india
 
 
 @pytest.mark.parametrize(
@@ -74,10 +74,21 @@ def test_india_is_dropped_even_with_another_match(location):
     assert (result.tier, result.reason) == ("drop", "india")
 
 
-@pytest.mark.parametrize("location", ["Hybrid - Toronto", "On-site, Austin", "Onsite"])
-def test_hybrid_or_onsite_location_is_dropped(location):
+@pytest.mark.parametrize("location", ["Hybrid - London, UK", "On-site, Austin", "Onsite", "Hybrid, Sydney, Australia"])
+def test_hybrid_or_onsite_outside_canada_and_the_us_is_dropped(location):
     result = classify_location(location)
     assert (result.tier, result.reason) == ("drop", "not remote")
+
+
+@pytest.mark.parametrize("location,remote,tier,region", [
+    ("Hybrid - Toronto", "Remote - Toronto", "A", "canada"),
+    ("Vancouver, British Columbia, Canada (Hybrid)", "Vancouver, British Columbia, Canada (Remote)", "A", "canada"),
+    ("On-site, New York, USA", "Remote, New York, USA", "A2", "us"),
+])
+def test_hybrid_or_onsite_in_canada_or_the_us_is_kept_and_sorts_after_remote(location, remote, tier, region):
+    result = classify_location(location)
+    assert (result.tier, result.region, result.reason) == (tier, region, "")
+    assert result.rank == classify_location(remote).rank + IN_PERSON_RANK
 
 
 def test_us_match_is_strict():
