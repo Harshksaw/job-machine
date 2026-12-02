@@ -247,11 +247,16 @@ def _watchdog(proc: subprocess.Popen, log_path: Path) -> None:
 # limited or flaky free model does not stall every run. tidepool-alpha-free timed out; skipped.
 # 2026-11-29: big-pickle finished the apply batches while mimo-v2.6-flash-free stalled on reconcile, outreach and
 # research (45 minute timeouts), so mimo is out and big-pickle is listed three times to weight the draw.
-OPENCODE_FREE_MODELS = ["opencode/big-pickle", "opencode/big-pickle", "opencode/big-pickle",
-                        "opencode/deepseek-v4.1-flash-free", "opencode/flint-40b-free", "opencode/beam-free"]
+# 2026-12-02 smoke test of "reply ok": flint-40b-free answered in 3s; big-pickle and deepseek-v4.1-flash-free
+# gave no reply in 45s and 90s (the "Worker timed out" blocks), beam-free returned garbage. Keep big-pickle once.
+OPENCODE_FREE_MODELS = ["opencode/flint-40b-free", "opencode/flint-40b-free", "opencode/big-pickle"]
 # 2026-11-29: deepseek-v4-pro is hosted outside the US and Europe and is refused until Harsh selects Global in the
 # OpenCode console privacy settings, so the go tier uses US hosted models that answered a smoke test.
-OPENCODE_MODELS = {"free": OPENCODE_FREE_MODELS, "go": ["opencode-go/claude-haiku-5-5", "opencode-go/gpt-5.6-luna"]}
+OPENCODE_GO_MODELS = ["opencode-go/claude-haiku-5-5", "opencode-go/gpt-5.6-luna"]
+# "mixed" spends the Go plan on most runs (both models answered in 3s on 2026-12-02) and keeps one in
+# five on the free tier, so the weekly Go allowance and the free pool are both used.
+OPENCODE_MODELS = {"free": OPENCODE_FREE_MODELS, "go": OPENCODE_GO_MODELS,
+                   "mixed": [*OPENCODE_GO_MODELS, *OPENCODE_GO_MODELS, "opencode/flint-40b-free"]}
 
 
 def _opencode_model() -> str:
