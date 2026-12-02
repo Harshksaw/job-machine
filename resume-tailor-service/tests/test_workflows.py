@@ -100,7 +100,8 @@ def test_submit_stage_is_registered_with_its_gates():
     prompt = wf.agent_runs.JOB_TASKS["submit-application"]["prompt"].format(job_id="abc")
     for text in ("Gate 1", "Gate 6", "Click once and never retry a click", "Submit unverified",
                  "authorized to work in the US is Yes always", "ownership must be agentDelegatedToUser",
-                 "Gmail was not searched", "never refill"):
+                 "Gmail was not searched", "never refill",
+                 "contradicts a standing answer"):
         assert text.lower() in prompt.lower()
     # A failed gate is a block that names the gate, never a submit.
     assert "do NOT submit" in prompt and "Stage blocked" in prompt
