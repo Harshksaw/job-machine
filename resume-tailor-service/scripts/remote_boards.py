@@ -316,6 +316,10 @@ def _report(summary: dict) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    from dotenv import load_dotenv
+
+    # Without the service's DATABASE_URL, dedupe reads stale JSON and misses applied dossiers.
+    load_dotenv(SERVICE / ".env")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=None,
                         help="default: resume-tailor-service/data/remote_candidates.json (gitignored)")

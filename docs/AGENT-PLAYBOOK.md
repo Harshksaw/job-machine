@@ -409,6 +409,12 @@ Per board, verified 2026-11-06:
   Of 14 fit 7+ Himalayas roles, 4 resolved this way (Mercury x2, Valtech, Xsolla). The rest
   were stale aggregator copies, recruiter reposts, a senior iCIMS role, or not findable.
   Point the dossier's `job_url` at the employer posting once found.
+- **The CLI must see the service's `DATABASE_URL`** (2026-12-01). Before the fix, a bare
+  `remote_boards.py` run never loaded `.env`, so dedupe read the stale `data/jobs.json`
+  (982 rows vs 1080 live) and kept an already applied role. Capturing it with
+  `status: discovered` then reset the applied dossier's status. `main()` now loads `.env`.
+  Before any capture, still GET the matched dossier and never send `status` for one that
+  already exists with history.
 
 ---
 

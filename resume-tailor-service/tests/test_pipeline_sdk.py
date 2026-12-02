@@ -238,6 +238,22 @@ def test_configured_tools_are_given_to_the_agent(monkeypatch):
     assert seen["tools"] == ["dossier_read", "web_fetch"]
 
 
+@pytest.mark.parametrize("model,cap", [
+    ("openrouter:anthropic/claude-haiku-4.5", sdk.OPENROUTER_MAX_TOKENS),
+    ("anthropic:claude-haiku-4-5", None),
+])
+def test_only_openrouter_gets_the_max_tokens_cap(monkeypatch, model, cap):
+    seen = {}
+
+    def respond(messages, info: AgentInfo):
+        seen["max_tokens"] = (info.model_settings or {}).get("max_tokens")
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {"answer": "x"})])
+
+    _use(monkeypatch, FunctionModel(respond))
+    assert _call(SdkAdapter(_spec(model=model))).outcome == "ok"
+    assert seen["max_tokens"] == cap
+
+
 def test_mcp_servers_from_config_become_toolsets(monkeypatch):
     built = []
     monkeypatch.setattr(sdk, "_mcp_toolset", lambda name, server: built.append((name, server.command)) or None)

@@ -3,9 +3,22 @@
   "mcp": {
     "job-machine": {
       "type": "local",
-      "command": ["bash", "-c", "cd /Users/harshsaw/job-machine/resume-tailor-service && exec .venv/bin/python -m app.mcp_server"],
+      "command": [
+        "bash",
+        "-c",
+        "cd /Users/harshsaw/job-machine/resume-tailor-service && exec .venv/bin/python -m app.mcp_server"
+      ],
       "enabled": true,
       "timeout": 30000
+    },
+    "playwright": {
+      "enabled": false
+    },
+    "firebase-earthnique": {
+      "enabled": false
+    },
+    "Neon": {
+      "enabled": false
     }
   },
   "permission": {

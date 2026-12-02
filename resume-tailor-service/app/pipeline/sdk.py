@@ -34,6 +34,9 @@ from app.pipeline.config import AdapterSpec, McpServer
 pydantic_ai.BANNER_ENABLED = False
 
 PROVIDER_ALIASES = {"google-gla": "google"}
+# 2026-11-29: OpenRouter refused its default 64000 token request (402, credits afford 8000).
+# Only OpenRouter is capped, so other providers keep room for long structured output.
+OPENROUTER_MAX_TOKENS = 6000
 OLLAMA_URL = "http://localhost:11434/v1"
 INSTRUCTIONS = (
     "Do not submit, send, sign in to or contact anything. Answer only with the final result "
@@ -71,6 +74,13 @@ def build_model(spec: AdapterSpec):
         kwargs["base_url"] = (spec.env.get("OLLAMA_BASE_URL", "").strip()
                               or os.environ.get("OLLAMA_BASE_URL", "").strip() or OLLAMA_URL)
     return infer_model(f"{provider}:{name}", lambda name: infer_provider_class(name)(**kwargs))
+
+
+def model_settings(spec: AdapterSpec) -> dict | None:
+    """Per provider request settings: a max_tokens cap for OpenRouter, none elsewhere."""
+    if spec.model.partition(":")[0] == "openrouter":
+        return {"max_tokens": OPENROUTER_MAX_TOKENS}
+    return None
 
 
 # --- built in tools -------------------------------------------------------------------
@@ -298,6 +308,7 @@ def run(spec: AdapterSpec, prompt: str, *, output: type[BaseModel] | dict, timeo
             tools=[TOOLS[name] for name in spec.tools],
             toolsets=toolsets(spec, servers or {}),
             retries=OUTPUT_RETRIES,
+            model_settings=model_settings(spec),
         )
         result = _in_own_thread(lambda: agent.run_sync(prompt, timeout=timeout))
     except Exception as exc:
