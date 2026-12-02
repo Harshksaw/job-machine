@@ -66,6 +66,29 @@ def test_no_completion_without_report(tmp_path, monkeypatch):
     assert "without a completion report" in result["detail"]
 
 
+def test_supervised_prompt_drops_the_worker_claim_step(tmp_path, monkeypatch):
+    # A retry or fallback worker used to stop on the earlier attempt's "Claimed by" note (ASICS, Bentley).
+    monkeypatch.setattr(wf, "ROOT", tmp_path)
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "dossiers")
+    job = job_store.add_job(JobWorkspaceInput(company="Example", role="Developer"))
+    run = dict(id="b"*32, job_id=job.id, stage="research-job", goal="research", tool="", events=[])
+    wf.save(run, "queued", "Waiting")
+    log = tmp_path / "attempt.log"
+    log.write_text("OK")
+    prompts = []
+
+    def launch(tool, stage, job_id, prompt):
+        prompts.append(prompt)
+        return SimpleNamespace(wait=lambda timeout: 0), log
+
+    monkeypatch.setattr(wf, "route", lambda stage="research-job": ["cursor"])
+    monkeypatch.setattr(wf.agent_runs, "launch", launch)
+    wf.supervise(run["id"])
+    assert prompts and "stop if another agent claimed it in the last 2 hours" not in prompts[0]
+    assert "Your supervisor already holds the claim" in prompts[0]
+    assert "Claimed by Cursor research-job" not in prompts[0]
+
+
 def test_exclude_prefills_unavailable_and_rejects_unknown_workers(tmp_path, monkeypatch):
     monkeypatch.setattr(wf, "ROOT", tmp_path / "runs")
     monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")

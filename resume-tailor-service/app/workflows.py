@@ -2,6 +2,7 @@
 import fcntl
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -15,6 +16,14 @@ import httpx
 from app.models import JobWorkspace
 
 from app import agent_health, agent_runs, job_store
+
+# The research prompt makes a worker post "Claimed by Cursor research-job" and stop on any such
+# note from the last 2 hours. Under a supervisor that note is the earlier attempt's own, so every
+# retry and fallback worker stopped on it (ASICS, Bentley, Boom, Minutehouse, 2026-12-02).
+WORKER_CLAIM_STEP = re.compile(
+    r"Before anything else POST \S+ \{[^}]*\}; stop if another agent claimed it in the last 2 hours\. Then:")
+SUPERVISED_CLAIM = ("Your supervisor already holds the claim: post no claim note and do not stop for "
+                    "earlier 'Claimed by' notes. Then:")
 
 SERVICE = Path(__file__).resolve().parents[1]
 ROOT = SERVICE / "data" / "workflows"
@@ -151,7 +160,7 @@ def attempt(run, tool, session):
         return True
     # A blocked report from a previous attempt remains as history.
     blocked_id = uuid.uuid4().hex
-    prompt = agent_runs.JOB_TASKS[stage]["prompt"].format(job_id=job_id)
+    prompt = WORKER_CLAIM_STEP.sub(SUPERVISED_CLAIM, agent_runs.JOB_TASKS[stage]["prompt"].format(job_id=job_id))
     prompt += (
         f"\nSupervisor assignment {session}. Your supervisor already atomically claimed this job for you. "
         "Use that claim for this assignment; do not add a separate claim. Read existing activity and "
