@@ -634,14 +634,15 @@ _PIPELINE_CLAIM = re.compile(r"^pipeline (\S+)$")
 
 
 def claim_released(event: JobActivity) -> bool:
-    """A claim whose owner has finished no longer blocks anyone: a completed workflow
-    (data/workflows/<id>.json) or a pipeline run in a terminal status. A claim whose owner
+    """A claim whose owner has finished no longer blocks anyone: a completed or blocked workflow
+    (data/workflows/<id>.json; a blocked one has stopped working and is retried under its own id,
+    which keeps its claim) or a pipeline run in a terminal status. A claim whose owner
     is unknown, or that belongs to another tool, stays live until the window lapses."""
     owner = event.session or event.title.removeprefix("Claimed by ").strip()
     if owner.startswith("Workflow "):
         workflow_file = BASE_DIR / "data" / "workflows" / f"{owner.removeprefix('Workflow ')}.json"
         try:
-            return json.loads(workflow_file.read_text()).get("status") == "completed"
+            return json.loads(workflow_file.read_text()).get("status") in ("completed", "blocked")
         except (OSError, json.JSONDecodeError, AttributeError):
             return False
     match = _PIPELINE_CLAIM.match(owner) or _PIPELINE_CLAIM.match(event.title.removeprefix("Claimed by ").strip())

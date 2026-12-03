@@ -145,6 +145,13 @@ def test_one_claim_check_releases_finished_workflows_and_finished_runs(monkeypat
     with pytest.raises(ValueError):
         job_store.claim_pipeline_job(busy.id, "quick fill", filling=False)
 
+    # A blocked workflow has stopped working, so its claim no longer holds the dossier for two hours
+    # (ASICS, Bentley and the kit blocked fills were refused by their own earlier attempt).
+    (tmp_path / "data" / "workflows" / "wf4.json").write_text('{"status": "blocked"}')
+    stopped = _job(company="Stopped")
+    _activity(stopped, "Claimed by Workflow wf4", session="Workflow wf4", occurred_at=_ago(minutes=5))
+    assert job_store.claim_pipeline_job(stopped.id, "Workflow wf5", filling=False)
+
 
 def test_claim_checks_the_live_dossier_not_the_step_snapshot(monkeypatch):
     """Two runs racing for one dossier: a claim that lands after the step context was

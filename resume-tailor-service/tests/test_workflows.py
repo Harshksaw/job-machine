@@ -87,6 +87,8 @@ def test_supervised_prompt_drops_the_worker_claim_step(tmp_path, monkeypatch):
     assert prompts and "stop if another agent claimed it in the last 2 hours" not in prompts[0]
     assert "Your supervisor already holds the claim" in prompts[0]
     assert "Claimed by Cursor research-job" not in prompts[0]
+    # Workers reach our API with curl: page.fetch to localhost raised an Ego Lite permission prompt (YC lane).
+    assert "never with page.fetch" in prompts[0]
 
 
 def test_submit_stage_is_registered_with_its_gates():
