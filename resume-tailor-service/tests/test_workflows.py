@@ -66,6 +66,14 @@ def test_no_completion_without_report(tmp_path, monkeypatch):
     assert "without a completion report" in result["detail"]
 
 
+def test_fill_prompt_covers_cover_letter_text_boxes_and_uploads():
+    # Verkada, Fieldguide, The Audio Programmer and Commence left a cover letter upload blank (2026-12-02).
+    prompt = wf.agent_runs.JOB_TASKS["fill-application"]["prompt"]
+    assert "paste the saved cover_letter exactly" in prompt
+    assert "plain text file named cover-letter-<company>.txt" in prompt
+    assert "never resume.pdf" in prompt
+
+
 def test_supervised_prompt_drops_the_worker_claim_step(tmp_path, monkeypatch):
     # A retry or fallback worker used to stop on the earlier attempt's "Claimed by" note (ASICS, Bentley).
     monkeypatch.setattr(wf, "ROOT", tmp_path)
