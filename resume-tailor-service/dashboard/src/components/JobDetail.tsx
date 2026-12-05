@@ -32,6 +32,7 @@ import JobActivity from "./JobActivity";
 import JobAnswers from "./JobAnswers";
 import JobLetter from "./JobLetter";
 import JobOverview from "./JobOverview";
+import JobProgress from "./JobProgress";
 import JobResume from "./JobResume";
 
 type Tab = "overview" | "resume" | "letter" | "answers" | "activity";
@@ -280,6 +281,7 @@ export default function JobDetail({
               )}
             </button>
           </div>
+          <JobProgress job={job} />
         </div>
       </header>
 
