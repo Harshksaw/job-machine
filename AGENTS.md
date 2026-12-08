@@ -89,16 +89,18 @@ street address, DOB, salary figure, or ATS confirmation code into a committed fi
 8. Never re-send an application. Before every submit, check the dossier store for the same
    company+role already at `applied` and stop if one exists. This is a hard gate, not a
    printed warning. See the dedupe section of `docs/AGENT-PLAYBOOK.md` for how to match.
-9. **YC / Work at a Startup: cold outreach only, no applications (Harsh, 2026-12-07).** YC caps
-   applications each month, so never apply to a YC company's listing, through YC's form or
-   the company's own ATS, and never chain a submit for one. Instead collect the founders'
-   public details (YC profile or LinkedIn) into the People store and draft a cold outreach
-   note exactly like rule 3: human-pace only, every message shown to Harsh for approval
-   before sending, no tech-stack detail, no student/new-grad/job-hunting framing, no
-   em-dashes. If the outreach channel is LinkedIn, it counts against the same
+9. **YC / Work at a Startup: entry level roles only, plus founder outreach (Harsh, 2026-12-08).**
+   YC caps applications each month, so apply only to roles that ask for 0 to 2 years (new
+   grad, entry level, or a minimum of 2 years or less), and never to founding engineer,
+   founder, senior, staff or lead roles. Spend the cap on the most realistic roles; when the
+   level is unclear, ask Harsh (rule 5). Founder outreach continues exactly like rule 3:
+   find the founder(s) (YC profile or LinkedIn), human-pace only, every message shown to
+   Harsh for approval before sending, no tech-stack detail, no student/new-grad/job-hunting
+   framing, no em-dashes. If the outreach channel is LinkedIn, it counts against the same
    12-connection-request/session cap as any other LinkedIn outreach; if it's YC's own
    messaging, apply the same approval gate and message-content rules but track it as its
-   own count. Log it as a dossier event (`kind: outreach`), same as any other source.
+   own count. Log the apply and the outreach as separate dossier events (`kind: applied`
+   and `kind: outreach`), same as any other source.
 
 **How rule 5 interacts with not blocking:** "pause and ask" means queue it visibly and
 keep working on everything else, not halt the session. Put the exact question or draft in
@@ -111,7 +113,7 @@ rule 3: an outreach message does not go out before Harsh says yes. Email goes th
 ## Discovery sources
 
 Search and apply via **LinkedIn, Wellfound, and company ATS boards only**. YC / Work at a
-Startup is for founder outreach only (rule 9). ZipRecruiter is also standing, but
+Startup: entry level roles only, plus founder outreach (rule 9). ZipRecruiter is also standing, but
 live-browser only (see the playbook).
 
 **Remote boards (added 2026-11-06):** Himalayas, Remotive, Jobicy, Working Nomads, and
@@ -143,7 +145,7 @@ dossiers. Promotion to a `discovered` dossier happens from the dashboard Search 
 was refused). **Search policy since 2026-12-07 (Harsh):** apply to remote roles only, outside
 Canada. Skip hybrid and on site roles everywhere, and skip any role whose hiring location is
 only Canada, remote ones included; a remote role open to the US or worldwide stays in even
-when Canada is also listed. YC companies are outreach only (rule 9). The policy limits
+when Canada is also listed. At YC companies, entry level roles only (rule 9). The policy limits
 applications, not outreach: the outreach lane stays open (rule 3). New grad and 1 to 3 year
 roles are in, big companies are kept at lower priority, and there is no experience level
 filter (senior and above is still dropped by title). Nothing based in India, even when
