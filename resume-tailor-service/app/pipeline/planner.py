@@ -13,7 +13,6 @@ from datetime import date, datetime, timezone
 from typing import Callable
 
 from app import job_store
-from app.fantastic import is_big_company
 from app.models import JobSummary
 from app.pipeline.profiles import DISCOVER_SOURCES, RunProfile, Stage
 from app.regions import _classify_place
@@ -32,6 +31,16 @@ _RANK_TIER = {0: "A", 1: "A2", 2: "B", 3: "E"}
 _YC = re.compile(r"\b(?:yc\s?[a-z]?\d{0,2}|y combinator|work at a startup|workatastartup)\b", re.I)
 _YEARS = re.compile(r"(\d{1,2})\s*\+?\s*(?:years|yrs)\b", re.I)
 _COUNTRY = {"canada": "CA", "us": "US"}
+# Employers the `company_size` rules count as big. A name match only: a dossier carries no headcount.
+_BIG_NAMES = {
+    "google", "alphabet", "amazon", "aws", "microsoft", "meta", "apple", "netflix", "oracle",
+    "ibm", "salesforce", "adobe", "intel", "nvidia", "cisco", "sap", "dell", "vmware", "uber",
+    "lyft", "airbnb", "stripe", "shopify", "paypal", "ebay", "linkedin", "tesla", "spotify",
+    "accenture", "deloitte", "pwc", "kpmg", "ey", "capgemini", "infosys", "tcs", "wipro",
+    "cognizant", "rbc", "td", "bmo", "scotiabank", "cibc", "jpmorgan", "goldman sachs",
+    "morgan stanley", "citi", "wells fargo", "bank of america", "openai", "anthropic",
+    "databricks", "snowflake", "atlassian", "workday", "servicenow", "intuit", "walmart",
+}
 
 YearsLookup = Callable[[str], int | None]
 
@@ -60,7 +69,9 @@ def is_yc(job: JobSummary) -> bool:
 
 
 def is_big(job: JobSummary) -> bool:
-    return job.priority == "low" or bool(is_big_company({"organization": job.company}))
+    name = (job.company or "").strip().lower()
+    named = name in _BIG_NAMES or any(name.startswith(f"{n} ") for n in _BIG_NAMES)
+    return job.priority == "low" or named
 
 
 def years_required(jd_text: str) -> int | None:

@@ -31,8 +31,7 @@ PROFILES = "run_profiles"
 RUNS = "profile_runs"
 ITEMS = "profile_run_items"
 
-# Code sources `discover` can start today. Fantastic Jobs stays on the dashboard presets,
-# which enforce its 500 job budget.
+# Code sources `discover` can start today.
 DISCOVER_SOURCES = ("remote_boards", "ats_watchlist")
 MAX_ITEMS = 50
 TIERS = ("A", "A2", "B", "E", "unknown")

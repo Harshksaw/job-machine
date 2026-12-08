@@ -1,4 +1,4 @@
-"""Dashboard Search tab: Fantastic Jobs presets and agent launches."""
+"""Dashboard Search tab: agent launches, workflows, research staging and quick fill."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from app import agent_runs, fantastic, fillers, job_store, research_store, workflows
+from app import agent_runs, fillers, job_store, research_store, workflows
 from app.fillers import learn
 from app.pipeline import funnel
 from app.regions import classify_location, hiring_priority
@@ -25,47 +25,20 @@ def _require_dashboard(value: str | None) -> None:
         raise HTTPException(status_code=403, detail="missing X-Job-Machine header")
 
 
-class SearchRequest(BaseModel):
-    preset: str
-    limit: int = Field(default=25, ge=1, le=fantastic.MAX_LIMIT)
-    time_frame: str = "7d"
-
-
 class AgentRequest(BaseModel):
     tool: str
     task: str
     job_id: str | None = None
 
 
-@router.get("/api/search/presets")
-def presets() -> dict:
+@router.get("/api/agents/options")
+def agent_options() -> dict:
     return {
-        "presets": [
-            {"id": key, "label": p["label"], "stage": p.get("stage", "dossier"),
-             "default_limit": p.get("default_limit", 20)}
-            for key, p in fantastic.PRESETS.items()
-        ],
         # superseded_by: the pipeline replaced this task (M7); the UI shows a hint.
         "tasks": [{"id": key, "label": t["label"], "superseded_by": t.get("superseded_by", "")}
                   for key, t in agent_runs.TASKS.items()],
         "tools": list(agent_runs.TOOLS),
     }
-
-
-@router.get("/api/search/usage")
-def usage() -> dict:
-    return fantastic.usage_summary()
-
-
-@router.post("/api/search/run")
-def run(data: SearchRequest, x_job_machine: str | None = Header(default=None)) -> dict:
-    _require_dashboard(x_job_machine)
-    try:
-        return fantastic.run_search(data.preset, data.limit, data.time_frame)
-    except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
-    except RuntimeError as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
 
 
 @router.post("/api/agents/run")

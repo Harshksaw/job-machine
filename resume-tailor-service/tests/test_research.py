@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app import fantastic, job_store, research_store
+from app import job_store, research_store
 from app.main import app
 
 H = {"X-Job-Machine": "dashboard"}
@@ -11,34 +11,6 @@ H = {"X-Job-Machine": "dashboard"}
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
     monkeypatch.setattr(research_store, "STORE_PATH", tmp_path / "research.json")
-    monkeypatch.setattr(fantastic, "USAGE_PATH", tmp_path / "usage.json")
-
-
-def _job(n, org="Acme", scope=None):
-    return {
-        "id": n, "title": "Software Engineer", "organization": org,
-        "url": f"https://jobs.lever.co/{org.lower()}/{n:036d}", "source": "lever.co",
-        "locations_derived": ["United Kingdom"], "ai_work_arrangement": "Remote Solely",
-        "ai_remote_location_derived": scope or ["United Kingdom"],
-        "description_text": "Build things.", "date_posted": "2026-11-07T00:00:00",
-    }
-
-
-def test_research_preset_stages_instead_of_creating_dossiers():
-    result = fantastic.run_search("remote-uk", 2, fetch=lambda _: [_job(1), _job(2, "Beta", ["Worldwide"])])
-    assert job_store.load_jobs() == []
-    staged = research_store.list_items("remote-uk")
-    assert {i["company"] for i in staged} == {"Acme", "Beta"}
-    by_company = {i["company"]: i for i in staged}
-    assert by_company["Acme"]["open_to_canada"] is False
-    assert by_company["Beta"]["open_to_canada"] is True
-    assert len(result["new"]) == 2
-
-
-def test_research_dedupes_on_url():
-    fantastic.run_search("remote-au", 1, fetch=lambda _: [_job(1)])
-    again = fantastic.run_search("remote-au", 1, fetch=lambda _: [_job(1)])
-    assert again["new"] == [] and len(research_store.list_items()) == 1
 
 
 def test_agents_can_stage_and_promote_through_the_api():

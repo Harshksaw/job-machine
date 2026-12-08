@@ -171,6 +171,16 @@ def test_onsite_roles_only_in_listed_countries():
     assert rows["Berlin"]["reason"] == "onsite_country_out"
 
 
+def test_small_only_sets_big_employers_aside_by_name():
+    for name in ("Google", "Google Cloud", "Tinyco"):
+        _job(name, brief="Tier A")
+    items, _ = _plan(_profile(select={"company_size": "small_only"}))
+    rows = _by_company(items)
+    assert rows["Google"]["reason"] == "big_company_excluded"
+    assert rows["Google Cloud"]["reason"] == "big_company_excluded"
+    assert rows["Tinyco"]["decision"] == "selected" and rows["Tinyco"]["inputs"]["big_company"] is False
+
+
 # --- run log and dispatch ------------------------------------------------------------
 
 

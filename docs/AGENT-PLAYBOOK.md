@@ -972,9 +972,8 @@ changes every profile at once.
 - **Dashboard:** Settings -> Run profiles: JSON editor, save version, dry run plan with reason
   per dossier, a "I read the plan" box before "Queue the selected work", recent runs.
 - **Not built yet:** `outreach_draft` executor (needs an agent prompt and Harsh's approval step),
-  Fantastic Jobs as a profile source (stays on the budgeted dashboard presets), cost caps from
-  `/api/pipeline/stats`, structured `tier` stored on the dossier (the planner still reads it
-  from the brief text, else the location classifier).
+  cost caps from `/api/pipeline/stats`, structured `tier` stored on the dossier (the planner
+  still reads it from the brief text, else the location classifier).
 - **Starter profiles** saved 2026-11-29, all `dry_run: true`: `mon-research-ca`,
   `tue-apply-fill-tier-a`, `wed-research-a2`. Set `dry_run` false on a version to let its
   schedule queue work.

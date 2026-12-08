@@ -103,6 +103,8 @@ def test_promote_and_dismiss_record_research_events(client):
     ("LinkedIn", "linkedin"), ("wellfound.com", "wellfound"), ("Remote OK", "remote_ok"),
     ("ATS watchlist", "ats_watchlist"), ("Greenhouse board", "ats_watchlist"), ("", "manual"),
     ("Working Nomads", "working_nomads"), ("Some New Board!", "some_new_board"),
+    # A retired source: its old dossiers keep one label, not ats_watchlist or a key per ATS.
+    ("Fantastic Jobs (greenhouse)", "fantastic_jobs"), ("Fantastic Jobs (workable)", "fantastic_jobs"),
 ])
 def test_source_keys(raw, key):
     assert funnel.source_key(raw) == key

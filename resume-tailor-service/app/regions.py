@@ -319,6 +319,8 @@ def hiring_priority(job: dict, assigned: str = "") -> HiringPriority:
     discovery = job.get("discovery_region") or {}
     scope = discovery.get("remote_scope") or job.get("remote_scope") or ""
     location = job.get("location") or ""
+    # An office or HQ says where the employer sits, not where it hires. Kept for dossiers captured
+    # from Fantastic Jobs (integration removed): their `location` is the office list.
     if "fantastic jobs" in (job.get("source") or "").lower() or re.search(
         r"\b(?:office|headquarters|HQ)\b", location, re.I
     ):

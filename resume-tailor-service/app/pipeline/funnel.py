@@ -106,6 +106,8 @@ _SOURCE_PATTERNS = (
     (r"remote\s*ok", "remote_ok"),
     (r"ziprecruiter", "ziprecruiter"),
     (r"work\s*at\s*a\s*startup|\byc\b|y\s*combinator", "yc"),
+    # No longer a live source. Kept so old dossiers ("Fantastic Jobs (greenhouse)") do not fall
+    # through to the ats_watchlist pattern below and get counted there.
     (r"fantastic", "fantastic_jobs"),
     (r"watchlist|greenhouse|\blever\b|ashby|\bats\b", "ats_watchlist"),
     (r"job_registry", "job_registry"),

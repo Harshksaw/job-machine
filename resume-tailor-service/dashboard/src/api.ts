@@ -366,27 +366,10 @@ export function decideJob(
 }
 
 // Search tab. POSTs carry X-Job-Machine so a cross site page cannot trigger them.
-export interface SearchOptions {
-  presets: { id: string; label: string; stage: string; default_limit: number }[];
+export interface AgentOptions {
   // superseded_by is set when the orchestrator pipeline replaced the task (M7).
   tasks: { id: string; label: string; superseded_by?: string }[];
   tools: string[];
-}
-
-export interface SearchUsage {
-  jobs_used: number;
-  requests_used: number;
-  jobs_left: number;
-  requests_left: number;
-  configured: boolean;
-  runs: { at: string; preset: string; fetched: number; new: number }[];
-}
-
-export interface SearchResult {
-  fetched: number;
-  new: { id: string; company: string; role: string }[];
-  duplicates: string[];
-  usage: SearchUsage;
 }
 
 export interface AgentRun {
@@ -402,20 +385,8 @@ const DASHBOARD_POST = {
   headers: { "Content-Type": "application/json", "X-Job-Machine": "dashboard" },
 };
 
-export function getSearchOptions(): Promise<SearchOptions> {
-  return jsonRequest("/api/search/presets", {}, "Failed to load search presets.");
-}
-
-export function getSearchUsage(): Promise<SearchUsage> {
-  return jsonRequest("/api/search/usage", {}, "Failed to load search usage.");
-}
-
-export function runSearch(preset: string, limit: number, timeFrame: string): Promise<SearchResult> {
-  return jsonRequest(
-    "/api/search/run",
-    { ...DASHBOARD_POST, body: JSON.stringify({ preset, limit, time_frame: timeFrame }) },
-    "Search failed."
-  );
+export function getAgentOptions(): Promise<AgentOptions> {
+  return jsonRequest("/api/agents/options", {}, "Failed to load the agent options.");
 }
 
 export function startAgent(

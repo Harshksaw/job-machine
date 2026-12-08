@@ -21,7 +21,6 @@ from app import (
     agent_health,
     agent_runs,
     doc_store,
-    fantastic,
     job_store,
     people_store,
     research_store,
@@ -340,13 +339,6 @@ def _check_database() -> tuple[str, str]:
     return "ok", f"Postgres answered, {count} dossiers"
 
 
-def _check_fantastic() -> tuple[str, str]:
-    usage = fantastic.usage_summary()
-    if not usage.get("configured"):
-        return "warn", "FANTASTIC_JOBS_API_KEY is not set"
-    return "ok", f"{usage.get('jobs_left')} trial jobs and {usage.get('requests_left')} requests left"
-
-
 def _age(moment: datetime) -> str:
     minutes = int((datetime.now(timezone.utc) - moment).total_seconds() // 60)
     if minutes < 120:
@@ -404,7 +396,6 @@ CHECKS: dict[str, tuple[str, str, Callable[[], tuple[str, str]]]] = {
     "codex": ("Codex CLI", "Fallback agent. Checks the login.",
               lambda: _cli_check(["codex", "login", "status"], logged_out="not logged in")),
     "pdflatex": ("pdflatex", "Compiles tailored resumes.", lambda: _cli_check(["pdflatex", "--version"])),
-    "fantastic": ("Fantastic Jobs", "Search presets. Reads the saved trial budget.", _check_fantastic),
     "ai-meter": ("AI usage meter", "logs/ai-usage.json, which routes work between tools.", _check_ai_meter),
     "mail-sync": ("Mail sync", "When email outcomes were last written to dossiers.", _check_mail_sync),
     "telemetry": ("OpenTelemetry", "Tracing state and the collector, when one is set.", _check_telemetry),

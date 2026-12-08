@@ -28,9 +28,6 @@ Americas, Canada). Skip senior, staff, lead, manager, and on site outside the US
 | Wellfound | Ego Lite, Harsh is logged in; read only |
 | We Work Remotely, Built In, Welcome to the Jungle | public listing pages |
 
-Use the free tools first. Fantastic Jobs credits are limited (500 jobs on the trial): use
-only the dashboard presets for it, never raw calls.
-
 ## How to stage a find
 
 ```
