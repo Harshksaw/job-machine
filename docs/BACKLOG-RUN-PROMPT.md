@@ -44,8 +44,8 @@ agent per lane, with tab caps. Run `score` first: it writes the Tier that fills 
 - Remote only. Nothing based in India, even when another region is also listed. Skip
   hybrid and on-site anywhere, US included: set status `skipped` with note "not remote".
   Skip a role whose hiring location is only Canada, remote ones included (2026-12-07).
-  At YC companies apply only to entry level or up to 2 year roles, never founding roles
-  (AGENTS.md rule 9).
+  At YC companies apply only to entry level or up to 2 year roles that are remote anywhere
+  or open to Canada (not US only), never founding roles, and worked last (AGENTS.md rule 9).
   A remote role limited to residents of another country is not a skip. Answer its forms
   honestly: authorized there No, sponsorship Yes.
 - Country order: US, then UK, then Australia, then New Zealand, then any other country,

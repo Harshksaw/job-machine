@@ -16,7 +16,8 @@ Where to apply (see the AGENTS.md search policy, since 2026-12-07): remote roles
 Canada. Skip hybrid and on site roles, and any role whose hiring location is only Canada; a
 remote role open to the US or worldwide stays in. UK and Australia remote roles count only
 when the posting allows hires outside that country (worldwide or the Americas). At YC companies
-only entry level or up to 2 year roles, never founding roles (AGENTS.md rule 9). Skip senior, staff, lead
+only entry level or up to 2 year roles that are remote anywhere or open to Canada, never
+founding roles (AGENTS.md rule 9). Skip senior, staff, lead
 and manager roles.
 
 ## Where to look (no login needed unless noted)
@@ -26,7 +27,7 @@ and manager roles.
 | Ashby, Greenhouse, Lever boards | public posting APIs (see playbook "Fetching full JD text") |
 | Himalayas, Remotive, Jobicy, Working Nomads, Remote OK | `uv run python scripts/remote_boards.py --out <file>` |
 | Hacker News "Who is hiring" (current month) | thread page, filter REMOTE |
-| YC Work at a Startup | public job pages; entry level roles only (AGENTS.md rule 9) |
+| YC Work at a Startup | public job pages; entry level, remote anywhere or open to Canada (AGENTS.md rule 9) |
 | Wellfound | Ego Lite, Harsh is logged in; read only |
 | We Work Remotely, Built In, Welcome to the Jungle | public listing pages |
 

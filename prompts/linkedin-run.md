@@ -19,7 +19,9 @@ dossier capture, artifact request, answer, and activity event.
    small companies.
    Skip what the `AGENTS.md` search policy skips (since 2026-12-07): hybrid and on site
    roles, roles hired only in Canada, senior and above, anything based in India,
-   Canonical, and at YC companies anything but an entry level role (rule 9). Before
+   Canonical, and at YC companies anything but an entry level role that is remote
+   anywhere or open to Canada (rule 9). YC roles are worked last: capture them, but do not
+   apply in this session. Before
    applying, check the dossier store for the same company and role (rule 8).
 3. Per listing: read the complete JD, score fit 1–10, capture the dossier per
    `AGENTS.md`, and keep the returned `id`. Generate the kit (including below-6

@@ -92,8 +92,10 @@ street address, DOB, salary figure, or ATS confirmation code into a committed fi
 9. **YC / Work at a Startup: entry level roles only, plus founder outreach (Harsh, 2026-12-08).**
    YC caps applications each month, so apply only to roles that ask for 0 to 2 years (new
    grad, entry level, or a minimum of 2 years or less), and never to founding engineer,
-   founder, senior, staff or lead roles. Spend the cap on the most realistic roles; when the
-   level is unclear, ask Harsh (rule 5). Founder outreach continues exactly like rule 3:
+   founder, senior, staff or lead roles. The role must also be remote anywhere or open to
+   hires in Canada; a US only remote role is a skip at YC. Work YC applications last, after
+   every other eligible application, and spend the cap on the most realistic roles; when
+   the level is unclear, ask Harsh (rule 5). Founder outreach continues exactly like rule 3:
    find the founder(s) (YC profile or LinkedIn), human-pace only, every message shown to
    Harsh for approval before sending, no tech-stack detail, no student/new-grad/job-hunting
    framing, no em-dashes. If the outreach channel is LinkedIn, it counts against the same
