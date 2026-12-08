@@ -30,6 +30,7 @@ two files disagree, the owning file below wins.
 | Service internals, endpoints, persistence | `docs/ARCHITECTURE.md`, `resume-tailor-service/README.md` | yes, committed |
 | Agent orchestrator pipeline: enqueue, retry, schedules, workers | `docs/AGENT-PLAYBOOK.md` "Agent orchestrator pipeline" | yes, committed |
 | MCP server tools and Gmail mail sync | `docs/MCP-AND-MAIL-SYNC.md` | yes, committed |
+| Writing that must not read as AI: tells to avoid, plus a checker | `.agents/skills/avoiding-ai-writing-tells/SKILL.md` | yes, committed |
 
 **The resume bank is the only description of Harsh's experience.** This file deliberately
 does not summarize his work history, stack, or accomplishments. A prose copy here would
@@ -334,6 +335,13 @@ the playbook.
   essays casual, short and curated: one or two real facts, the way a person types a quick
   reply, in whatever format the field expects. No buzzwords, no tidy three part lists, no
   "I am excited to" openers, no resume tour. Fewer words beats more.
+- **Check prose for AI tells before it is saved or sent (since 2026-12-08).** For every cover
+  letter, answer, outreach note, email, post or README written for Harsh, follow
+  `.agents/skills/avoiding-ai-writing-tells/SKILL.md` (based on Wikipedia's "Signs of AI
+  writing"): start from his real facts, write plain, then run
+  `python3 .agents/skills/avoiding-ai-writing-tells/scripts/check.py -` on the text (or pass a
+  file) until no strong finding is left. Fix the empty claim behind a finding, not just the
+  flagged word. The rules above are stricter where they overlap and still win.
 - **Parallel agents claim before they touch a dossier (since 2026-11-08).** Claude,
   Cursor and Codex may run at the same time, so: before working a dossier, POST
   an activity `{"kind":"note","title":"Claimed by <agent> <session>"}`; skip any dossier
