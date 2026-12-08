@@ -335,6 +335,12 @@ the playbook.
   essays casual, short and curated: one or two real facts, the way a person types a quick
   reply, in whatever format the field expects. No buzzwords, no tidy three part lists, no
   "I am excited to" openers, no resume tour. Fewer words beats more.
+- **Check long runs every 5 minutes (since 2026-12-08, Harsh).** Any agent working a queue
+  checks its workflows and its own browser spaces every 5 minutes. A run silent for 15 minutes
+  is hung: stop it (`POST /api/workers/<id>/stop`) and retry once. When an agent or quota is
+  out, say so in the handoff instead of looping on it. When nothing is left, close only the
+  spaces you created (never Harsh's or a handed off form) and write the result in the newest
+  `SESSION-HANDOFF-*.md`.
 - **Check prose for AI tells before it is saved or sent (since 2026-12-08).** For every cover
   letter, answer, outreach note, email, post or README written for Harsh, follow
   `.agents/skills/avoiding-ai-writing-tells/SKILL.md` (based on Wikipedia's "Signs of AI
