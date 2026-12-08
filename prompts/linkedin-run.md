@@ -1,18 +1,26 @@
 # LinkedIn session (target: ~8-10 applications, human pace, ~50 min)
 
-Read `AGENTS.md` first (hard rules, eligibility, dossier + sheet contracts). Then
-`docs/AGENT-PLAYBOOK.md` for Easy Apply iframe and connect-selector gotchas, and
-`docs/PERSONAL-ANSWERS.md` before filling any form field. Use playwright mcp.
-LinkedIn is a networking asset: human pace, natural pauses between actions,
+Read `AGENTS.md` first (hard rules, search policy, eligibility, dossier contract). Then
+`docs/AGENT-PLAYBOOK.md` for Easy Apply iframe and connect-selector gotchas,
+`docs/PERSONAL-ANSWERS.md` before filling any form field, and the newest
+`SESSION-HANDOFF-*.md` for the browser and live state. The apply browser is Ego Lite
+(start with `ego-browser skill`); if LinkedIn is not signed in there, use the job Chrome
+profile from the README. Never sign in, enter a password or solve a captcha yourself: hand
+off to Harsh. LinkedIn is a networking asset: human pace, natural pauses between actions,
 nothing bulk.
 
 Set one session label at the start: `LinkedIn <YYYY-MM-DD>`. Use it on every
 dossier capture, artifact request, answer, and activity event.
 
-1. Open linkedin.com/jobs (logged in via persistent profile).
+1. Open linkedin.com/jobs (logged in via the persistent profile).
 2. Search: "Software Engineer New Grad", "Backend Engineer", "Full Stack Engineer",
-   "AI Engineer". Filter: posted past week, then past 24h for a second pass.
-   Prioritize Easy Apply + small companies.
+   "AI Engineer". Filters: Remote work type; location United States, then a second pass
+   with no location. Date posted: past week, then past 24h. Prioritize Easy Apply +
+   small companies.
+   Skip what the `AGENTS.md` search policy skips (since 2026-12-07): hybrid and on site
+   roles, roles hired only in Canada, senior and above, anything based in India,
+   Canonical, and at YC companies anything but an entry level role (rule 9). Before
+   applying, check the dossier store for the same company and role (rule 8).
 3. Per listing: read the complete JD, score fit 1–10, capture the dossier per
    `AGENTS.md`, and keep the returned `id`. Generate the kit (including below-6
    listings, so a draft exists for later review) and any unusual-question answers
@@ -21,20 +29,19 @@ dossier capture, artifact request, answer, and activity event.
    - Fit 6+ Easy Apply: fill with verified facts. Upload `./resume.pdf` as-is
      unless the role truly requires a tailored PDF, and if it does, show Harsh
      the tailored resume itself before sending (`AGENTS.md`). Paste the dossier
-     cover letter whenever one is asked for, no approval step. Submit, then
-     mark applied and log the sheet row using the webhook in `AGENTS.md`.
+     cover letter whenever one is asked for, no approval step. Submit, then mark
+     the dossier applied and append the `applied` activity. The dossier store is the
+     only log (rule 7); the Google Sheet is retired.
    - Fit 6+ external-redirect: if the external form is quick (Lever/Ashby style),
      complete it; if it's a Workday/Greenhouse marathon, set dossier
      `status=applying`, `next_action=Complete portal application`, append a
-     `decision` activity, log status=outreach-queued and notes=portal-queue
-     using the webhook in `AGENTS.md`, then move on.
+     `decision` activity, then move on.
 4. Small startups (<50 people) with fit ≥ 8: open company page → People tab.
    Capture founders / founding-senior engineers / hiring manager: name, title,
    profile URL, one hook each (recent post or activity, check their last 2-3 posts).
-   - Add each person through `POST /api/people`, append a dossier `research`
-     activity, then log status=people-mined, people, hooks using the webhook in
-     `AGENTS.md`.
+   - Add each person through `POST /api/people` and append a dossier `research`
+     activity.
    - Do NOT send connection requests in this session.
-5. End: summary table + dossier-event count + Sheet-row count + portal queue.
+5. End: summary table + dossier-event count + portal queue.
 
 Stop at 10 applications or 50 minutes.

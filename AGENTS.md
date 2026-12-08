@@ -145,7 +145,8 @@ dossiers. Promotion to a `discovered` dossier happens from the dashboard Search 
 was refused). **Search policy since 2026-12-07 (Harsh):** apply to remote roles only, outside
 Canada. Skip hybrid and on site roles everywhere, and skip any role whose hiring location is
 only Canada, remote ones included; a remote role open to the US or worldwide stays in even
-when Canada is also listed. At YC companies, entry level roles only (rule 9). The policy limits
+when Canada is also listed. At YC companies, entry level roles only (rule 9). Skip Canonical and micro1 entirely
+(Harsh). The policy limits
 applications, not outreach: the outreach lane stays open (rule 3). New grad and 1 to 3 year
 roles are in, big companies are kept at lower priority, and there is no experience level
 filter (senior and above is still dropped by title). Nothing based in India, even when
