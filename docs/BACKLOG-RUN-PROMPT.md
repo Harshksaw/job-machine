@@ -30,12 +30,12 @@ prompt if they ever disagree.
 7. Style: no em dashes, no hyphenated compound words in anything Harsh sends. Application
    answers are casual, short and curated: one or two real facts, like a person typing a
    quick reply. No buzzwords, no tidy three part lists, no "I am excited to" openers.
-8. Eligibility: Canada authorized, no sponsorship. US roles: authorized No, sponsorship
-   Yes, never offer TN, pick H-1B where visa types are listed. Tier A2 and Tier E roles
+8. Eligibility: Canada authorized, no sponsorship. US roles: authorized Yes, sponsorship
+   No (the standing answers, AGENTS.md eligibility, confirmed 2026-12-07). Tier A2 and Tier E roles
    (limited to residents of another country): authorized there No, sponsorship Yes. For working hours and time zone overlap, use the working hours rule in AGENTS.md. If a
    school is not in a dropdown, pick Other.
 
-## Targeting (since 2026-11-25)
+## Targeting (since 2026-11-25, updated 2026-12-07)
 
 Headless alternative to pasting this prompt: `resume-tailor-service/scripts/cursor_queue.py`
 feeds Cursor small batches per lane (`plan`, `cleanup`, `run score|apply|outreach`), one
@@ -43,10 +43,12 @@ agent per lane, with tab caps. Run `score` first: it writes the Tier that fills 
 
 - Remote only. Nothing based in India, even when another region is also listed. Skip
   hybrid and on-site anywhere, US included: set status `skipped` with note "not remote".
+  Skip a role whose hiring location is only Canada, remote ones included (2026-12-07).
+  YC companies are founder outreach only, never an application (AGENTS.md rule 9).
   A remote role limited to residents of another country is not a skip. Answer its forms
   honestly: authorized there No, sponsorship Yes.
-- Country order: Canada, then US, then UK, then Australia, then New Zealand, then any
-  other country, Europe last.
+- Country order: US, then UK, then Australia, then New Zealand, then any other country,
+  Europe last.
 - Tier A: a small startup (under about 200 people, seed to Series B), fully remote and
   open to Canada or anywhere, fit 8 or higher. Tier A2: the same but remote only for US,
   UK, Australian, New Zealand or another non India country's residents, fit 7 or higher,

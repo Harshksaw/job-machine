@@ -12,10 +12,12 @@ backend and full stack, applied AI (RAG, agents, LLM integration), forward deplo
 platform roles. Full time. Read `resume-tailor-service/content/resume_bank.yaml` for the
 real experience before judging fit.
 
-Where he can work (see AGENTS.md eligibility): anywhere in Canada; US roles that sponsor or
-are silent on sponsorship; remote roles that allow living in Canada. UK and Australia
-remote roles count only when the posting allows hires outside that country (worldwide,
-Americas, Canada). Skip senior, staff, lead, manager, and on site outside the US and Canada.
+Where to apply (see the AGENTS.md search policy, since 2026-12-07): remote roles only, outside
+Canada. Skip hybrid and on site roles, and any role whose hiring location is only Canada; a
+remote role open to the US or worldwide stays in. UK and Australia remote roles count only
+when the posting allows hires outside that country (worldwide or the Americas). YC companies
+are founder outreach only, never an application (AGENTS.md rule 9). Skip senior, staff, lead
+and manager roles.
 
 ## Where to look (no login needed unless noted)
 
@@ -23,8 +25,8 @@ Americas, Canada). Skip senior, staff, lead, manager, and on site outside the US
 |---|---|
 | Ashby, Greenhouse, Lever boards | public posting APIs (see playbook "Fetching full JD text") |
 | Himalayas, Remotive, Jobicy, Working Nomads, Remote OK | `uv run python scripts/remote_boards.py --out <file>` |
-| Hacker News "Who is hiring" (current month) | thread page, filter REMOTE and Canada |
-| YC Work at a Startup | public job pages |
+| Hacker News "Who is hiring" (current month) | thread page, filter REMOTE |
+| YC Work at a Startup | public job pages, for founder outreach only (AGENTS.md rule 9) |
 | Wellfound | Ego Lite, Harsh is logged in; read only |
 | We Work Remotely, Built In, Welcome to the Jungle | public listing pages |
 
