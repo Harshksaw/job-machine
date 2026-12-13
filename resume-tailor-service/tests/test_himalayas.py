@@ -28,7 +28,7 @@ def _pages(*pages):
 
 
 def test_stages_finds_and_never_creates_dossiers():
-    result = himalayas.run_search("canada-entry", fetch=_pages([_job(1), _job(2, company="Beta", places=["Canada"])]))
+    result = himalayas.run_search("canada-entry", fetch=_pages([_job(1), _job(2, company="Beta", places=["US", "Canada"])]))
     assert job_store.load_jobs() == []
     assert result["fetched"] == 2 and len(result["new"]) == 2
     staged = {i["company"]: i for i in research_store.list_items("himalayas-canada-entry")}
@@ -45,7 +45,7 @@ def test_country_limited_roles_are_marked_closed_to_canada():
 
 
 def test_plain_string_locations_and_long_guids_are_handled():
-    job = _job(1, places=None) | {"locationRestrictions": ["Canada"], "guid": "https://himalayas.app/x/" + "a" * 120}
+    job = _job(1, places=None) | {"locationRestrictions": ["US", "Canada"], "guid": "https://himalayas.app/x/" + "a" * 120}
     himalayas.run_search("canada-entry", fetch=_pages([job]))
     item = research_store.list_items()[0]
     assert item["open_to_canada"] is True and len(item["id"]) <= 64

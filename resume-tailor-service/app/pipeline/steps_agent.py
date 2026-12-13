@@ -11,6 +11,9 @@ Design: docs/superpowers/specs/2026-11-26-agent-orchestrator-design.md sections 
 """
 from __future__ import annotations
 
+import re
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app import job_store, people_store
@@ -18,11 +21,21 @@ from app.house_style import strip_dashes
 from app.models import FormField, JobActivityInput, Link, PersonInput, ReviewIssue
 from app.pipeline import rules
 from app.pipeline.runner import StepContext, StepResult, StepSpec
+from app.ranking import effort_for, is_big_company, is_yc_listing
 
 FIT_FLOOR = job_store.FIT_APPLY_FLOOR  # rule 2: below this the run ends "retained_for_review"
 TIER_A2_FIT_FLOOR = 7  # AGENTS.md discovery sources: Tier A2 needs fit 7+
 PEOPLE_FLOOR = 8  # rule 2: 8+ is people mining eligible
 MAX_PEOPLE = 3
+SPECIALIST_ML_CAP = 5  # model training, ML platform, research and RL data roles are not a target
+YEARS_PENALTY_FROM = 4  # a posting asking 4+ years takes 2 points off a candidate with about 2
+
+# Title check that backs the model's role_family, so keyword overlap alone never lifts an ML role.
+SPECIALIST_ML_TITLE = re.compile(
+    r"machine learning|\bml\b|data scien|deep learning|computer vision|research scientist|"
+    r"\bnlp\b|reinforcement learning|\bmlops\b|model training|ai trainer|annotation",
+    re.I,
+)
 
 
 def _line(text: object) -> str:
@@ -93,6 +106,8 @@ def eligibility_step(deps: tuple[str, ...] = ()) -> StepSpec:
 
 class FitScoreOutput(BaseModel):
     score: int = Field(ge=1, le=10)
+    role_family: Literal["core", "adjacent", "specialist_ml", "contract_training"] = "core"
+    years_required: int | None = Field(default=None, ge=0, le=30)
     reason: str
     gaps: list[str] = Field(default_factory=list)
 
@@ -104,7 +119,29 @@ class FitScoreOutput(BaseModel):
         return [_line(gap) for gap in gaps if _line(gap)]
 
 
+def adjusted_fit(out: FitScoreOutput, role: str) -> tuple[int, str]:
+    """The model's score after the target role and level rules, with a note on what moved it."""
+    score, notes = out.score, []
+    family = out.role_family
+    if family == "core" and SPECIALIST_ML_TITLE.search(role or ""):
+        family = "specialist_ml"
+    if family == "contract_training":
+        score = min(score, 4)
+        notes.append("contract AI training work")
+    elif family == "specialist_ml" and score > SPECIALIST_ML_CAP:
+        score = SPECIALIST_ML_CAP
+        notes.append("specialist ML role, not a target")
+    if out.years_required is not None and out.years_required >= YEARS_PENALTY_FROM:
+        score = max(1, score - 2)
+        notes.append(f"asks {out.years_required}+ years")
+    return score, "; ".join(notes)
+
+
 def _finish_fit_score(out: FitScoreOutput, ctx: StepContext) -> StepResult:
+    final, moved = adjusted_fit(out, ctx.job.role)
+    if final != out.score:
+        out = out.model_copy(update={
+            "score": final, "reason": f"{out.reason} Adjusted from {out.score} ({moved})."})
     gaps = f" Gaps: {'; '.join(out.gaps)}." if out.gaps else ""
     writes: dict = {
         "fit_score": out.score,
@@ -133,6 +170,40 @@ def fit_of(ctx: StepContext) -> int:
     if isinstance(score, int):
         return score
     return ctx.job.fit_score or 0
+
+
+def effort_for_context(ctx: StepContext) -> tuple[str, str]:
+    """(effort_tier, reason) for this pipeline run based on fit_score, eligibility and company."""
+    score = (ctx.outputs.get("fit_score") or {}).get("score")
+    if not isinstance(score, int):
+        score = ctx.job.fit_score if ctx.job is not None else None
+    elig = ctx.outputs.get("eligibility") or {}
+    if elig.get("tier_a2"):
+        tier = "A2"
+    elif elig.get("tier_e"):
+        tier = "E"
+    else:
+        job = ctx.job
+        discovery = getattr(job, "discovery_region", None) if job else None
+        tier = (
+            (getattr(discovery, "tier", "") if discovery else "")
+            or (getattr(job, "reviewed_tier", "") if job else "")
+            or "A"
+        )
+    job = ctx.job
+    big = is_big_company(job.company, getattr(job, "priority", "")) if job else False
+    yc = is_yc_listing(job.source, job.company, job.job_url) if job else False
+    return effort_for(fit=score, tier=tier, big_company=big, yc=yc)
+
+
+def is_deep_effort(ctx: StepContext) -> bool:
+    """True when the packet should run deep research, review and repair (not light)."""
+    return effort_for_context(ctx)[0] in ("unscored", "standard", "high_touch")
+
+
+def is_high_touch(ctx: StepContext) -> bool:
+    """True when the packet qualifies for people mining and outreach drafting."""
+    return effort_for_context(ctx)[0] == "high_touch"
 
 
 # company_context
@@ -196,7 +267,8 @@ def _finish_company_context(out: CompanyContextOutput, ctx: StepContext) -> Step
 
 def company_context_step(deps: tuple[str, ...] = ()) -> StepSpec:
     return StepSpec("company_context", "agent", deps=deps, owns=("company_context", "why_this_role"),
-                    capability="web", schema=CompanyContextOutput, finish=_finish_company_context)
+                    capability="web", schema=CompanyContextOutput, finish=_finish_company_context,
+                    when=is_deep_effort)
 
 
 # form_fields
@@ -283,7 +355,7 @@ def _finish_people(out: PeopleOutput, ctx: StepContext) -> StepResult:
 
 def people_step(deps: tuple[str, ...] = ()) -> StepSpec:
     return StepSpec("people", "agent", deps=deps, capability="web", schema=PeopleOutput,
-                    finish=_finish_people, when=lambda ctx: fit_of(ctx) >= PEOPLE_FLOOR)
+                    finish=_finish_people, when=is_high_touch)
 
 
 # outreach_draft
@@ -393,7 +465,7 @@ def _finish_outreach_draft(out: OutreachDraftOutput, ctx: StepContext) -> StepRe
 def outreach_draft_step(deps: tuple[str, ...] = ()) -> StepSpec:
     return StepSpec("outreach_draft", "agent", deps=deps, capability="web",
                     schema=OutreachDraftOutput, finish=_finish_outreach_draft,
-                    when=lambda ctx: fit_of(ctx) >= PEOPLE_FLOOR)
+                    when=is_high_touch)
 
 
 # review
@@ -421,4 +493,5 @@ def _finish_review(out: ReviewOutput, ctx: StepContext) -> StepResult:
 def review_step(deps: tuple[str, ...] = ()) -> StepSpec:
     # Spec 6.4: never reviewed by the adapter that wrote the kit or the answers.
     return StepSpec("review", "agent", deps=deps, owns=("review",), capability="cheap",
-                    schema=ReviewOutput, finish=_finish_review, independent_of=("kit", "answers"))
+                    schema=ReviewOutput, finish=_finish_review, independent_of=("kit", "answers"),
+                    when=is_deep_effort)

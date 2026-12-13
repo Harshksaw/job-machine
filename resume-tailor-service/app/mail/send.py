@@ -21,6 +21,9 @@ subject unless `allow_repeat` is set. Paths come from the environment and defaul
 - `GMAIL_SEND_TOKEN_FILE`: the send token (default `data/gmail_send_token.json`).
 - `GMAIL_ATTACH_DIRS`: extra attachment folders, `os.pathsep` separated.
 - `GMAIL_SENT_LOG`: the sent log (default `data/sent_mail.jsonl`).
+- `GMAIL_DAILY_CAP`: most emails per UTC day (default 15), counted from the sent log.
+- `GMAIL_MIN_GAP_SECONDS`: least wait between two sends (default 600), so mail trickles
+  out instead of arriving in a burst. A refused send says how long to wait.
 """
 from __future__ import annotations
 
@@ -46,6 +49,8 @@ SEND_SCOPES = ["https://www.googleapis.com/auth/gmail.send"]
 MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024  # Gmail's limit is 25 MB for the whole message
 MAX_RECIPIENTS = 5
 MAX_LINKS = 4
+DEFAULT_DAILY_CAP = 15
+DEFAULT_MIN_GAP_SECONDS = 600
 _ADDRESS = re.compile(r"[^@\s<>,;]+@[^@\s<>,;]+\.[A-Za-z]{2,}")
 
 Post = Callable[[str, dict], dict]
@@ -246,6 +251,41 @@ def _sent_before(recipients: list[str], subject: str) -> bool:
     return False
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return max(0, int(os.environ.get(name, default)))
+    except ValueError:
+        return default
+
+
+def pacing(now: datetime | None = None) -> dict:
+    """How the sent log stands against the daily cap and the minimum gap.
+
+    `wait_seconds` is 0 when a send may go now, otherwise how long until it may.
+    `blocked` is `daily_cap` (wait until tomorrow UTC) or `min_gap` or empty.
+    """
+    now = now or datetime.now(timezone.utc)
+    cap, gap = _env_int("GMAIL_DAILY_CAP", DEFAULT_DAILY_CAP), _env_int("GMAIL_MIN_GAP_SECONDS", DEFAULT_MIN_GAP_SECONDS)
+    times: list[datetime] = []
+    path = sent_log_file()
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                times.append(datetime.fromisoformat(json.loads(line)["at"]))
+            except (json.JSONDecodeError, KeyError, ValueError, TypeError):
+                continue
+    today = [t for t in times if t.date() == now.date()]
+    out = {"sent_today": len(today), "daily_cap": cap, "wait_seconds": 0, "blocked": ""}
+    if len(today) >= cap:
+        tomorrow = datetime.combine(now.date(), datetime.min.time(), tzinfo=timezone.utc).timestamp() + 86400
+        return {**out, "wait_seconds": int(tomorrow - now.timestamp()), "blocked": "daily_cap"}
+    if times and gap:
+        wait = int(max(times).timestamp() + gap - now.timestamp())
+        if wait > 0:
+            return {**out, "wait_seconds": wait, "blocked": "min_gap"}
+    return out
+
+
 def _log_sent(facts: dict, message_id: str, job_id: str) -> None:
     path = sent_log_file()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -264,7 +304,8 @@ def preview(to: str | list[str], subject: str, body: str, attachments: list[str]
     """What would be sent, and the token that approves exactly that. Sends nothing."""
     _, facts = build(to, subject, body, attachments, cc, links)
     facts["already_sent"] = _sent_before(facts["to"], facts["subject"])
-    facts["sendable"] = allow_repeat or not facts["already_sent"]
+    facts["pacing"] = pacing()
+    facts["sendable"] = (allow_repeat or not facts["already_sent"]) and not facts["pacing"]["blocked"]
     return facts
 
 
@@ -276,6 +317,11 @@ def send(to: str | list[str], subject: str, body: str, attachments: list[str] | 
         raise SendRefused("confirm_token missing or stale; run a preview and have Harsh approve it")
     if _sent_before(facts["to"], facts["subject"]) and not allow_repeat:
         raise SendRefused("this subject was already sent to a recipient; set allow_repeat to send again")
+    slow = pacing()
+    if slow["blocked"] == "daily_cap":
+        raise SendRefused(f"daily cap of {slow['daily_cap']} emails reached; try again in {slow['wait_seconds']} seconds")
+    if slow["blocked"]:
+        raise SendRefused(f"too soon after the last email; wait {slow['wait_seconds']} more seconds")
     raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
     reply = (post or HttpPost())("messages/send", {"raw": raw})
     message_id = str(reply.get("id", ""))

@@ -313,6 +313,8 @@ def repair_step(complete_kit: Complete | None = None, complete_answer: Complete 
                 unrepaired.append(field)
         return StepResult(output={"repaired": repaired, "unrepaired": unrepaired}, writes=writes)
 
+    from app.pipeline.steps_agent import is_deep_effort
+
     return StepSpec("repair", "service", deps=deps,
                     owns=("fit_analysis", "cover_letter", "application_answers"),
-                    capability="reason", run=repair)
+                    capability="reason", run=repair, when=is_deep_effort)

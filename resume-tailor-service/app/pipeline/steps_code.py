@@ -205,7 +205,9 @@ def company_pages_step(deps: tuple[str, ...] = (),
             output["blocked"] = blocked
         return StepResult(output=output)
 
-    return StepSpec("company_pages", "code", deps=deps, run=fetch)
+    from app.pipeline.steps_agent import is_deep_effort
+
+    return StepSpec("company_pages", "code", deps=deps, run=fetch, when=is_deep_effort)
 
 
 Check = Callable[[str], tuple[str, str]]
@@ -225,13 +227,31 @@ def _default_check() -> Check:
     return _check
 
 
+_AGGREGATOR_HOSTS = (
+    "linkedin.com", "wellfound.com", "indeed.com", "ziprecruiter.com",
+    "remotive.com", "himalayas.app", "jobicy.com", "remoteok.com", "workingnomads.com",
+)
+
+
+def _is_aggregator(url: str) -> bool:
+    host = _host(url)
+    return bool(host) and any(host == agg or host.endswith("." + agg) for agg in _AGGREGATOR_HOSTS)
+
+
 def liveness_step(check: Check | None = None, deps: tuple[str, ...] = ()) -> StepSpec:
     def live(ctx: StepContext) -> StepResult:
-        url = (ctx.job.apply_url or ctx.job.job_url or "").strip()
+        apply_url = (ctx.job.apply_url or "").strip()
+        url = (apply_url or ctx.job.job_url or "").strip()
         state, evidence = (check or _default_check())(url)
-        output = {"state": state, "evidence": evidence}
+        output: dict = {"state": state, "evidence": evidence}
         if state != "closed":
             return StepResult(output=output)
+        if not apply_url and _is_aggregator(url) and (ctx.job.fit_score or 0) >= 7:
+            line = f"Pipeline {ctx.run.id}: aggregator_closed_check_ats ({evidence}) at {url}"
+            return StepResult(
+                output={"state": "aggregator_closed_check_ats", "evidence": evidence, "check_ats": True},
+                writes={"notes": job_store.append_note(line)},
+            )
         line = f"Pipeline {ctx.run.id}: posting closed ({evidence}) at {url}"
         return StepResult(
             output=output,
@@ -313,6 +333,11 @@ def _summary(ctx: StepContext) -> list[str]:
     if score is not None:
         verdict = _clean(job.fit_analysis.verdict) if job.fit_analysis else ""
         lines.append(f"Fit: {score}/10" + (f", {verdict}" if verdict else ""))
+        from app.pipeline.steps_agent import effort_for_context
+
+        effort, effort_reason = effort_for_context(ctx)
+        if effort != "unscored":
+            lines.append(_clean(f"Effort: {effort} ({effort_reason})"))
     else:
         lines.append(f"Fit: {MISSING}")
     live = ctx.outputs.get("liveness") or {}

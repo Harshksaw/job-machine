@@ -61,17 +61,17 @@ SOURCES = {
 @pytest.mark.parametrize("name", list(SOURCES))
 def test_source_tiers_finds_drops_india_and_keeps_europe(name):
     make, run = SOURCES[name]
-    jobs = [make(1, "Can", "Canada"), make(2, "Usa", "USA"), make(3, "Ger", "Germany"),
-            make(4, "Ind", "India"), make(5, "Mix", "US, India")]
+    jobs = [make(1, "UsCan", "US, Canada"), make(2, "Usa", "USA"), make(3, "Ger", "Germany"),
+            make(4, "Ind", "India"), make(5, "Mix", "US, India"), make(6, "CanOnly", "Canada")]
     result = run(jobs)
 
     staged = {i["company"]: i for i in research_store.list_items()}
-    assert set(staged) == {"Can", "Usa", "Ger"}
-    assert [(staged[c]["tier"], staged[c]["region"]) for c in ("Can", "Usa", "Ger")] == [
-        ("A", "canada"), ("A2", "us"), ("E", "europe")]
-    assert [staged[c]["open_to_canada"] for c in ("Can", "Usa", "Ger")] == [True, False, False]
-    assert result["dropped"] == {"india": 2}
-    assert {n["company"]: n["tier"] for n in result["new"]} == {"Can": "A", "Usa": "A2", "Ger": "E"}
+    assert set(staged) == {"UsCan", "Usa", "Ger"}
+    assert [(staged[c]["tier"], staged[c]["region"]) for c in ("UsCan", "Usa", "Ger")] == [
+        ("A", "us"), ("A2", "us"), ("E", "europe")]
+    assert [staged[c]["open_to_canada"] for c in ("UsCan", "Usa", "Ger")] == [True, False, False]
+    assert result["dropped"] == {"india": 2, "canada only": 1}
+    assert {n["company"]: n["tier"] for n in result["new"]} == {"UsCan": "A", "Usa": "A2", "Ger": "E"}
 
 
 def test_jobicy_does_not_ask_the_api_for_canada_only():

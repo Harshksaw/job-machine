@@ -15,7 +15,15 @@ from typing import Callable
 from app import job_store
 from app.models import JobSummary
 from app.pipeline.profiles import DISCOVER_SOURCES, RunProfile, Stage
-from app.regions import _classify_place
+from app.ranking import (
+    BIG_NAMES,
+    YC_MAX_YEARS,
+    is_big_company,
+    is_blocked_company,
+    is_yc_listing,
+    rank_job,
+)
+from app.regions import _classify_place, classify_location, is_not_remote, open_to_canada
 from app.titles import SENIOR_TITLE
 
 # Past the point where any stage may act. `applying` stays open: a filled form waits there.
@@ -28,19 +36,11 @@ STAGE_STATUSES = {
 }
 _TIER_RANK = {"A": 0, "A2": 1, "B": 2, "E": 3, "unknown": 4}
 _RANK_TIER = {0: "A", 1: "A2", 2: "B", 3: "E"}
-_YC = re.compile(r"\b(?:yc\s?[a-z]?\d{0,2}|y combinator|work at a startup|workatastartup)\b", re.I)
+_FOUNDING = re.compile(r"\b(?:founding|co-?founder|founder)\b", re.I)
 _YEARS = re.compile(r"(\d{1,2})\s*\+?\s*(?:years|yrs)\b", re.I)
 _COUNTRY = {"canada": "CA", "us": "US"}
-# Employers the `company_size` rules count as big. A name match only: a dossier carries no headcount.
-_BIG_NAMES = {
-    "google", "alphabet", "amazon", "aws", "microsoft", "meta", "apple", "netflix", "oracle",
-    "ibm", "salesforce", "adobe", "intel", "nvidia", "cisco", "sap", "dell", "vmware", "uber",
-    "lyft", "airbnb", "stripe", "shopify", "paypal", "ebay", "linkedin", "tesla", "spotify",
-    "accenture", "deloitte", "pwc", "kpmg", "ey", "capgemini", "infosys", "tcs", "wipro",
-    "cognizant", "rbc", "td", "bmo", "scotiabank", "cibc", "jpmorgan", "goldman sachs",
-    "morgan stanley", "citi", "wells fargo", "bank of america", "openai", "anthropic",
-    "databricks", "snowflake", "atlassian", "workday", "servicenow", "intuit", "walmart",
-}
+# Kept as an alias for tests/importers; canonical list lives in app.ranking.BIG_NAMES.
+_BIG_NAMES = BIG_NAMES
 
 YearsLookup = Callable[[str], int | None]
 
@@ -55,6 +55,8 @@ def tier_of(job: JobSummary) -> tuple[str, str]:
 
 def work_mode_of(job: JobSummary) -> str:
     mode = (job.work_mode or "").lower()
+    if "remote" in mode and not is_not_remote(mode):
+        return "remote"
     if "hybrid" in mode:
         return "hybrid"
     if re.search(r"on.?site|in.?office|in.person", mode):
@@ -65,13 +67,11 @@ def work_mode_of(job: JobSummary) -> str:
 
 
 def is_yc(job: JobSummary) -> bool:
-    return bool(_YC.search(f"{job.source} {job.company} {job.job_url}"))
+    return is_yc_listing(job.source, job.company, job.job_url)
 
 
 def is_big(job: JobSummary) -> bool:
-    name = (job.company or "").strip().lower()
-    named = name in _BIG_NAMES or any(name.startswith(f"{n} ") for n in _BIG_NAMES)
-    return job.priority == "low" or named
+    return is_big_company(job.company, job.priority, getattr(job, "notes", "") or "")
 
 
 def years_required(jd_text: str) -> int | None:
@@ -110,12 +110,19 @@ def _exclusion(profile: RunProfile, stage: Stage, job: JobSummary, *, busy: set[
     select = profile.select
     tier, tier_source = tier_of(job)
     mode = work_mode_of(job)
-    inputs = {"tier": tier, "tier_source": tier_source, "fit": job.fit_score, "status": job.status,
-              "source": job.source, "work_mode": mode, "big_company": is_big(job)}
+    ranked = rank_job(job, tier=tier, today=today, apply_hard_filter=False)
+    inputs = {
+        "tier": tier, "tier_source": tier_source, "fit": job.fit_score, "status": job.status,
+        "source": job.source, "work_mode": mode, "big_company": is_big(job),
+        "rank_bucket": ranked.bucket, "rank_score": ranked.score, "rank_breakdown": ranked.breakdown,
+        "effort": ranked.effort, "effort_reason": ranked.effort_reason,
+    }
     if job.status in CLOSED_STATUSES:
         return "already_closed", inputs
     if job.id in busy:
         return "run_active", inputs
+    if is_blocked_company(job.company):
+        return "blocked_company", inputs
     if SENIOR_TITLE.search(job.role or ""):
         return "senior_title", inputs
     for source in select.exclude_sources:
@@ -126,12 +133,32 @@ def _exclusion(profile: RunProfile, stage: Stage, job: JobSummary, *, busy: set[
         return "title_not_included", inputs
     if (drop := _terms(select.title_exclude)) and drop.search(job.role or ""):
         return "title_excluded", inputs
+    # Policy (2026-12-07): remote only outside Canada unless the profile explicitly allows onsite/hybrid.
+    explicit_in_person = bool(set(select.work_modes) & {"hybrid", "onsite"}) or bool(select.onsite_countries)
+    if mode in ("hybrid", "onsite") and not explicit_in_person:
+        return "not_remote", inputs
+    discovery = job.discovery_region
+    scope = (getattr(discovery, "remote_scope", "") if discovery else "") or ""
+    where = classify_location(job.location or "", scope)
+    if where.tier == "drop":
+        if where.reason == "india":
+            return "india_excluded", inputs
+        if where.reason == "canada only" and not (explicit_in_person and "CA" in select.onsite_countries):
+            return "canada_only", inputs
+        if where.reason == "not remote" and not explicit_in_person:
+            return "not_remote", inputs
+    if is_yc(job):
+        if _FOUNDING.search(job.role or ""):
+            return "yc_level_out", inputs
+        if open_to_canada(job.location or "", scope) is False:
+            return "yc_us_only", inputs
     if select.tiers and tier not in select.tiers:
         return "tier_out", inputs
     if select.work_modes and mode not in select.work_modes:
         return "work_mode_out", inputs
     if select.onsite_countries and mode in ("hybrid", "onsite"):
-        region = _classify_place(job.location or "", "").region
+        place = _classify_place(job.location or "", "")
+        region = "canada" if place.reason == "canada only" else place.region
         if _COUNTRY.get(region) not in select.onsite_countries:
             return "onsite_country_out", inputs
     floor = _min_fit(profile, tier)
@@ -147,16 +174,22 @@ def _exclusion(profile: RunProfile, stage: Stage, job: JobSummary, *, busy: set[
             return "too_old", inputs
     if select.require_no_people and job.person_count:
         return "has_people", inputs
-    if select.max_years_required is not None and years is not None:
+    max_years = select.max_years_required
+    if is_yc(job):
+        max_years = min(max_years, YC_MAX_YEARS) if max_years is not None else YC_MAX_YEARS
+    if max_years is not None and years is not None:
         needed = years(job.id)
-        if needed is not None and needed > select.max_years_required:
-            return "too_much_experience", {**inputs, "years_required": needed}
+        if needed is not None and needed > max_years:
+            reason = "yc_level_out" if is_yc(job) and (select.max_years_required is None or needed <= select.max_years_required) else "too_much_experience"
+            return reason, {**inputs, "years_required": needed}
     return "", inputs
 
 
-def _sort_key(profile: RunProfile, job: JobSummary) -> tuple:
+def _sort_key(profile: RunProfile, job: JobSummary, *, today: date | None = None) -> tuple:
     tier, _ = tier_of(job)
+    ranked = rank_job(job, tier=tier, today=today, apply_hard_filter=False)
     parts = {
+        "hybrid_score": ranked.sort_key,
         "tier": _TIER_RANK[tier],
         "hiring_location": job.hiring_priority.location_rank,
         "company_size": 1 if is_big(job) else 0,
@@ -184,7 +217,7 @@ def plan(profile: RunProfile, jobs: list[JobSummary], *, busy: set[str] | None =
         # dossiers must not write 1,000 rows of "wrong status".
         statuses = set(stage.statuses or profile.select.statuses or STAGE_STATUSES[stage.stage])
         taken = 0
-        for job in sorted((j for j in jobs if j.status in statuses), key=lambda j: _sort_key(profile, j)):
+        for job in sorted((j for j in jobs if j.status in statuses), key=lambda j: _sort_key(profile, j, today=today)):
             reason, inputs = _exclusion(profile, stage, job, busy=busy, years=years, today=today)
             if reason:
                 decision = "excluded"

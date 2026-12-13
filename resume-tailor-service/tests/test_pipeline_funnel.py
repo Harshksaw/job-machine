@@ -111,8 +111,9 @@ def test_source_keys(raw, key):
 
 
 def test_tier_reads_an_explicit_field_first_else_a_provisional_guess():
-    assert funnel._tier_of({"tier": "a2", "location": "Remote, Canada"}) == ("A2", False)
-    assert funnel._tier_of({"location": "Remote, Canada"}) == ("A", True)
+    assert funnel._tier_of({"tier": "a2", "location": "Remote, US, Canada"}) == ("A2", False)
+    assert funnel._tier_of({"location": "Remote, US, Canada"}) == ("A", True)
+    assert funnel._tier_of({"location": "Remote, Canada"}) == ("excluded", True)
     assert funnel._tier_of({"location": "Remote (US only)"}) == ("A2", True)
     assert funnel._tier_of({"location": "Remote, Germany"}) == ("E", True)
     assert funnel._tier_of({"location": ""}) == ("unknown", True)
@@ -129,8 +130,8 @@ def test_tier_uses_the_shared_region_classifier():
     assert funnel._tier_of({"location": "Worldwide", "description": "Headquartered in Pune, India."}) == (
         "excluded", True)
     assert funnel._tier_of({"location": "Bengaluru, India"}) == ("excluded", True)
-    # Hybrid stays in Canada and the US (AGENTS.md, 2026-11-29); elsewhere it is excluded.
-    assert funnel._tier_of({"location": "Toronto (hybrid)"}) == ("A", True)
+    # Remote only everywhere since 2026-12-07: hybrid is excluded.
+    assert funnel._tier_of({"location": "Toronto (hybrid)"}) == ("excluded", True)
     assert funnel._tier_of({"location": "London, UK (hybrid)"}) == ("excluded", True)
     # An explicit tier still wins over the location and the description, and "drop" is excluded.
     assert funnel._tier_of({"tier": "E", "location": "Canada"}) == ("E", False)
@@ -142,7 +143,7 @@ def test_tier_uses_the_shared_region_classifier():
 def test_tier_e_is_labelled_europe_last_and_sorts_after_a2(client):
     _job(company="Euro", source="LinkedIn", location="Remote, Germany")
     _job(company="Kiwi", source="LinkedIn", location="New Zealand")
-    _job(company="Can", source="LinkedIn", location="Canada")
+    _job(company="UsCan", source="LinkedIn", location="US, Canada")
     body = client.get("/api/pipeline/funnel").json()
     children = _node(body["tree"], "linkedin")["children"]
     assert [c["key"] for c in children] == ["A", "A2", "E"]
@@ -159,8 +160,8 @@ def _node(nodes, key):
 
 def test_funnel_tree_counts_source_tier_stage_and_lists_top_jobs(client):
     for score, status in ((9, "ready"), (8, "ready"), (4, "discovered")):
-        _job(company=f"Co{score}", source="LinkedIn", location="Remote, Canada", fit_score=score, status=status)
-    applied = _job(company="Applied Co", source="LinkedIn", location="Remote, Canada", status="applied")
+        _job(company=f"Co{score}", source="LinkedIn", location="Remote, US, Canada", fit_score=score, status=status)
+    applied = _job(company="Applied Co", source="LinkedIn", location="Remote, US, Canada", status="applied")
     research_store.add({"company": "Delta", "role": "Engineer", "url": "https://x.test/9",
                         "source": "Remotive", "location": "Remote, Germany", "preset": "remote-eu"})
 
@@ -185,14 +186,14 @@ def test_funnel_tree_counts_source_tier_stage_and_lists_top_jobs(client):
 
 def test_top_jobs_stop_at_ten(client):
     for index in range(12):
-        _job(company=f"Co{index}", source="Wellfound", location="Canada", fit_score=7, status="ready")
+        _job(company=f"Co{index}", source="Wellfound", location="Worldwide", fit_score=7, status="ready")
     body = client.get("/api/pipeline/funnel").json()
     ready = _node(_node(_node(body["tree"], "wellfound")["children"], "A")["children"], "ready")
     assert ready["count"] == 12 and len(ready["children"]) == 10
 
 
 def test_run_outcomes_place_a_dossier_in_its_bucket(client):
-    job = _job(source="LinkedIn", location="Canada")
+    job = _job(source="LinkedIn", location="Worldwide")
     run = store.create_run(job.id, "packet", ["claim"])
     store.finish_run(run.id, "ineligible", "senior only")
     body = client.get("/api/pipeline/funnel").json()

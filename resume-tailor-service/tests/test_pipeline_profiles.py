@@ -33,7 +33,7 @@ def client():
 
 
 def _job(company, role="Software Engineer", *, fit=8, status="ready", source="LinkedIn", brief="",
-         work_mode="Remote", location="Canada", url=None):
+         work_mode="Remote", location="US, Canada", url=None):
     return job_store.add_job(JobWorkspaceInput(
         company=company, role=role, source=source, fit_score=fit, status=status, research_brief=brief,
         work_mode=work_mode, location=location, job_url=url or f"https://example.com/{company}/{role}"))

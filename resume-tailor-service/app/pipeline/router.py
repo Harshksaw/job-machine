@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from app import agent_health, agent_runs
+from app import agent_health, agent_runs, plan_limits
 from app.pipeline import adapters as adapters_module
 from app.pipeline import config as config_module
 from app.pipeline import store
@@ -133,7 +133,15 @@ def meter_over_budget(family: str) -> bool:
     """Whether tools/ai-meter says this tool family is over budget or down. Reads the
     meter's last saved state with the meter's own rule and never polls (a poll runs
     CodeBurn for minutes). No family, no fresh state or no meter means not over budget: the
-    budget only steers work, it never blocks it."""
+    budget only steers work, it never blocks it. Claude and Codex are subscriptions, so they
+    are judged on their plan limits (app.plan_limits), not on dollars."""
+    if family in plan_limits.PLAN_FAMILIES:
+        if family == "claude":
+            plan_limits.refresh_claude_usage_soon()
+        try:
+            return plan_limits.over_limit(family) is not None
+        except Exception:
+            return False
     if not family or not METER_STATE.exists() or not METER_POLICY.exists():
         return False
     try:

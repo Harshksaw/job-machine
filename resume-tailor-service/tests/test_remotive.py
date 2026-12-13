@@ -26,7 +26,7 @@ def _job(n=1, title="Software Engineer", company="Acme", location="Worldwide"):
 
 def test_stages_finds_and_never_creates_dossiers():
     result = remotive.run_search("software", fetch=lambda category: {
-        "jobs": [_job(), _job(2, company="Beta", location="Canada")],
+        "jobs": [_job(), _job(2, company="Beta", location="US, Canada")],
     })
     assert job_store.load_jobs() == []
     assert result["fetched"] == 2 and len(result["new"]) == 2

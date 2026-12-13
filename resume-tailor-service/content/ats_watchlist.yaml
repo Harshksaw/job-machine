@@ -7,4 +7,26 @@
 #
 # The watcher stages only untracked listings in the Research queue. It never creates a
 # dossier or sends an application. Keep this list deliberately small and targeted.
-boards: []
+boards:
+  # Seeded 2026-12-10 from companies already in the funnel (fit 8 or higher). Each token was
+  # checked against its public posting API the same day.
+  - {company: CoreStory, provider: greenhouse, token: corestory}
+  - {company: DTACT, provider: ashby, token: dtact}
+  - {company: Kindred, provider: ashby, token: kindred}
+  - {company: Procurify, provider: ashby, token: procurify}
+  - {company: Tiny Health, provider: ashby, token: tiny-health}
+  - {company: Pogo Technologies, provider: ashby, token: joinpogo}
+  - {company: Office Hours, provider: ashby, token: office-hours}
+  - {company: Lightfield, provider: ashby, token: Lightfield}
+  - {company: Specright, provider: ashby, token: specright}
+  - {company: Feathery, provider: ashby, token: feathery}
+  - {company: Fleetio, provider: greenhouse, token: fleetio}
+  - {company: Float, provider: ashby, token: float}
+  - {company: Dialpad, provider: greenhouse, token: dialpad}
+  - {company: Protege, provider: ashby, token: protege}
+  - {company: WorkOS, provider: ashby, token: workos}
+  - {company: Valon, provider: ashby, token: valon}
+  - {company: OpenRouter, provider: ashby, token: openrouter}
+  - {company: Stedi, provider: ashby, token: stedi}
+  - {company: Confido, provider: ashby, token: confido}
+  - {company: Relay, provider: ashby, token: relayfi}

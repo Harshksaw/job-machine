@@ -65,11 +65,13 @@ def test_himalayas_reads_location_objects_and_strings(monkeypatch):
 def test_harvest_tiers_every_row_and_counts_per_source():
     rows = {
         "Board1": [
-            _row("Canada", company="Can"),
+            _row("US, Canada", company="UsCan"),
+            _row("Canada", company="CanOnly"),
             _row("USA", company="Usa"),
             _row("Germany", company="Ger"),
             _row("US, India", company="Ind"),
             _row("Worldwide", role="Senior Software Engineer", company="Sen"),
+            _row("Worldwide", company="Canonical"),
         ],
         "Board2": [
             _row("New Zealand", company="Nzl"),
@@ -80,11 +82,12 @@ def test_harvest_tiers_every_row_and_counts_per_source():
     kept, summary = remote_boards.harvest(sources, since="2026-11-01", known_jobs=[])
 
     assert [(r["company"], r["tier"], r["region"]) for r in kept] == [
-        ("Can", "A", "canada"), ("Usa", "A2", "us"), ("Nzl", "A2", "new zealand"), ("Ger", "E", "europe"),
+        ("UsCan", "A", "us"), ("Usa", "A2", "us"), ("Nzl", "A2", "new zealand"), ("Ger", "E", "europe"),
     ]
     assert set(summary) == {"run_at", "sources"}
     assert summary["sources"]["Board1"] == {
-        "fetched": 5, "kept": {"A": 1, "A2": 1, "E": 1, "unknown": 0}, "dropped": {"india": 1, "title": 1},
+        "fetched": 7, "kept": {"A": 1, "A2": 1, "E": 1, "unknown": 0},
+        "dropped": {"canada only": 1, "india": 1, "title": 1, "blocked company": 1},
     }
     assert summary["sources"]["Board2"] == {
         "fetched": 2, "kept": {"A": 0, "A2": 1, "E": 0, "unknown": 0}, "dropped": {"stale": 1},
@@ -95,7 +98,7 @@ def test_harvest_records_a_failed_board_and_keeps_going():
     def broken():
         raise RuntimeError("HTTP 500")
     kept, summary = remote_boards.harvest(
-        [("Dead", broken), ("Live", lambda: [_row("Canada")])], since="2026-11-01", known_jobs=[])
+        [("Dead", broken), ("Live", lambda: [_row("Worldwide")])], since="2026-11-01", known_jobs=[])
     assert len(kept) == 1
     assert summary["sources"]["Dead"]["fetched"] == 0
     assert "HTTP 500" in summary["sources"]["Dead"]["error"]
@@ -145,7 +148,7 @@ def test_harvest_reads_company_base_from_the_description():
 
 
 def test_internal_tools_and_distinct_specializations_survive_a_thin_feed():
-    rows = [_row("Canada", role=f"Software Engineer ({team})", url=f"https://example.com/{i}")
+    rows = [_row("Worldwide", role=f"Software Engineer ({team})", url=f"https://example.com/{i}")
             for i, team in enumerate(("Internal Tools", "Mobile"))]
     for row in rows:
         row.update(seniority="Senior", jd_text="See employer listing")

@@ -17,7 +17,7 @@ def _job(n=1, title="Software Engineer", company="Acme", level="Entry"):
         "url": f"https://jobicy.com/jobs/{n}",
         "jobTitle": title,
         "companyName": company,
-        "jobGeo": "Canada",
+        "jobGeo": "US, Canada",
         "jobLevel": level,
         "salaryMin": 70000,
         "salaryMax": 90000,
@@ -47,7 +47,7 @@ def test_stages_finds_and_never_creates_dossiers():
     assert beta["salary"] == "CAD 70000 to 90000 per year"
     assert beta["jd_text"] == "Build things."
     assert beta["open_to_canada"] is True
-    assert (beta["tier"], beta["region"]) == ("A", "canada")
+    assert (beta["tier"], beta["region"]) == ("A", "us")
 
 
 def test_senior_titles_are_skipped_and_reruns_do_not_duplicate():

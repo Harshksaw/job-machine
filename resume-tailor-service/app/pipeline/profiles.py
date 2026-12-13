@@ -38,7 +38,7 @@ TIERS = ("A", "A2", "B", "E", "unknown")
 
 Tier = Literal["A", "A2", "B", "E", "unknown"]
 WorkMode = Literal["remote", "hybrid", "onsite", "unknown"]
-OrderKey = Literal["tier", "hiring_location", "company_size", "fit_desc", "posted_desc", "created_asc"]
+OrderKey = Literal["hybrid_score", "tier", "hiring_location", "company_size", "fit_desc", "posted_desc", "created_asc"]
 OpenStatus = Literal["discovered", "researching", "ready", "applying"]
 
 _LOCK = threading.RLock()
@@ -111,7 +111,7 @@ class RunProfile(BaseModel):
     schedule: Schedule | None = None
     sources: list[str] = Field(default_factory=lambda: ["existing"])
     select: Select = Field(default_factory=Select)
-    order: list[OrderKey] = Field(default_factory=lambda: ["tier", "hiring_location", "company_size", "fit_desc"])
+    order: list[OrderKey] = Field(default_factory=lambda: ["hybrid_score"])
     stages: list[Stage] = Field(min_length=1)
     budget: Budget = Field(default_factory=Budget)
     stop_when: StopWhen = Field(default_factory=StopWhen)
