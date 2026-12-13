@@ -32,6 +32,7 @@ API = "http://127.0.0.1:8420"
 SERVICE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SERVICE))
 from app.titles import SENIOR_TITLE
+from app.pipeline.steps_agent import SPECIALIST_ML_TITLE  # noqa: E402
 from app.regions import hiring_priority, is_india, reviewed_tier, work_priority_tier  # noqa: E402
 REPO = SERVICE.parent
 STATE = SERVICE / "data" / "cursor_queue_state.json"
@@ -261,7 +262,9 @@ def build_plan() -> dict:
     # non India country), Tier B, Tier E (Europe) last; best fit first inside a tier.
     def queue_order(job_id: str):
         job = by_id[job_id]
-        return hiring_priority(job, _tier(job) or "").order, -(job.get("fit_score") or 0)
+        # Tier first, then a specialist ML title sorts after core roles, then fit.
+        ml = bool(SPECIALIST_ML_TITLE.search(job.get("role") or ""))
+        return (*hiring_priority(job, _tier(job) or "").order, ml, -(job.get("fit_score") or 0))
 
     plan["apply"].sort(key=queue_order)
     plan["outreach"].sort(key=queue_order)

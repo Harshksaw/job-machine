@@ -1,10 +1,7 @@
 {
   "currency": "CAD",
   "throttle_at": 0.8,
-  "budgets": {
-    "claude": { "day": 20, "week": 100 },
-    "codex": { "day": 10, "week": 50 }
-  },
+  "budgets": {},
   "routes": {
     "direction": ["claude", "codex"],
     "heavy": ["cursor", "codex"],

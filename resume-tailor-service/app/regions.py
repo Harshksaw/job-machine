@@ -1,17 +1,25 @@
 """Where a remote role may be held from, and which tier that puts it in.
 
-Policy (AGENTS.md, search policy): remote roles are worked in country order Canada, US,
-UK, Australia, New Zealand, any other country, Europe last. Nothing based in India.
+Policy (AGENTS.md, search policy since 2026-12-07): remote roles only, outside Canada.
+Skip hybrid and on site roles everywhere, and skip any role whose hiring location is
+only Canada (remote ones included). A remote role open to the US or worldwide stays in
+even when Canada is also listed. Country order: US, worldwide, UK, Australia, New
+Zealand, any other country, Europe last. Nothing based in India.
 
-    classify_location("US, Canada")      -> tier A,  region canada
+    classify_location("US, Canada")      -> tier A,  region us
+    classify_location("Worldwide")       -> tier A,  region worldwide
     classify_location("United Kingdom")  -> tier A2, region uk
     classify_location("Germany")         -> tier E,  region europe
+    classify_location("Canada")          -> tier drop, reason canada only
+    classify_location("Hybrid - Austin") -> tier drop, reason not remote
     classify_location("US, India")       -> tier drop, reason india
 
 A listing without a hiring location stays unknown for research.
-Tier A: open to Canada, or anywhere. Tier A2: limited to the US, UK, Australia, New Zealand
-or another country outside India and Europe. Tier E: limited to Europe (EU, EEA,
-Switzerland and the rest of geographic Europe outside the UK); kept, but last. India excludes a role even when another region also matches.
+Tier A: remote open to the US/worldwide/other AND Canada (or anywhere). Tier A2: remote
+limited to the US, UK, Australia, New Zealand or another country outside India and
+Europe. Tier E: limited to Europe (EU, EEA, Switzerland and the rest of geographic Europe
+outside the UK); kept, but last. India excludes a role even when another region also
+matches.
 """
 from __future__ import annotations
 
@@ -28,10 +36,12 @@ class Classification:
     rank: int = 99  # country order: lower is worked first
 
 
-# Lower rank is worked first within the same tier.
+# Lower rank is worked first within the same tier (AGENTS.md: US first, then worldwide,
+# then UK, Australia, New Zealand, any other country, Europe last).
 RANK = {
-    "canada": 0, "americas": 1, "worldwide": 2, "unspecified": 9,
-    "us": 3, "uk": 4, "australia": 5, "new zealand": 6, "other": 7, "europe": 8,
+    "us": 0, "americas": 1, "worldwide": 2,
+    "uk": 3, "australia": 4, "new zealand": 5, "other": 6, "europe": 7,
+    "unspecified": 8, "canada": 9,
 }
 
 _INDIA = re.compile(
@@ -42,6 +52,23 @@ _INDIA = re.compile(
 # Added to the rank of a hybrid or on site role, so it sorts after every remote role.
 IN_PERSON_RANK = 10
 _NOT_REMOTE = re.compile(r"\bhybrid\b|\bon.?site\b|\bin.?office\b|\bin.person\b", re.I)
+# Flexible remote phrases ("remote or on-site", "onsite or remote", "Remote in the US, or hybrid NY/SF")
+# allow working remotely and must NOT be dropped as in-person only.
+_FLEXIBLE_REMOTE = re.compile(
+    r"\bremote\b[^.;\n]{0,40}\bor\b[^.;\n]{0,20}\b(?:on.?site|hybrid|in.?office|in.person)\b"
+    r"|\b(?:on.?site|hybrid|in.?office|in.person)\b[^.;\n]{0,20}\bor\b[^.;\n]{0,20}\bremote\b"
+    r"|\bremote\s+(?:ok|optional|available|friendly|eligible)\b"
+    r"|\boption(?:al)?\s+to\s+work\s+remote\b",
+    re.I,
+)
+
+
+def is_not_remote(text: str | None) -> bool:
+    """True when the text mandates hybrid/on-site without offering a remote option."""
+    raw = text or ""
+    if _FLEXIBLE_REMOTE.search(raw):
+        return False
+    return bool(_NOT_REMOTE.search(raw))
 
 _CANADA = re.compile(
     r"\bcanada\b|\bcanadian\b|\btoronto\b|\bvancouver\b|\bmontreal\b|\bcalgary\b|\bottawa\b|"
@@ -51,10 +78,32 @@ _CANADA = re.compile(
 _AMERICAS = re.compile(r"\bnorth america\b|(?<!latin )(?<!south )(?<!central )\bamericas\b", re.I)
 _WORLDWIDE = re.compile(r"\bworld.?wide\b|\banywhere\b|\bglobal(ly)?\b|\bworld\b", re.I)
 # Strict: uppercase "US" only, so prose such as "work with us" never reads as the US.
-_US_CASED = re.compile(r"(?<![A-Za-z])US(?![A-Za-z])")
+# Also match two-letter US state abbreviations after a comma (excluding CA, which can mean Canada).
+_US_CASED = re.compile(
+    r"(?<![A-Za-z])US(?![A-Za-z])"
+    r"|,\s*(?:AL|AK|AZ|AR|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b"
+)
 _US = re.compile(
     r"\bunited states\b|\busa\b|(?<![a-z])u\.s\.(a\.?)?|"
-    r"(?<!north )(?<!latin )(?<!south )(?<!central )\bamerica\b(?!s)",
+    r"(?<!north )(?<!latin )(?<!south )(?<!central )\bamerica\b(?!s)|"
+    # US states (excluding bare "Georgia" to avoid the country; Georgia cities/codes match below).
+    r"\balabama\b|\balaska\b|\barizona\b|\barkansas\b|\bcalifornia\b|\bcolorado\b|\bconnecticut\b|"
+    r"\bdelaware\b|\bflorida\b|\bhawaii\b|\bidaho\b|\billinois\b|\bindiana\b|\biowa\b|\bkansas\b|"
+    r"\bkentucky\b|\blouisiana\b|\bmaine\b|\bmaryland\b|\bmassachusetts\b|\bmichigan\b|\bminnesota\b|"
+    r"\bmississippi\b|\bmissouri\b|\bmontana\b|\bnebraska\b|\bnevada\b|\bnew hampshire\b|"
+    r"\bnew jersey\b|\bnew mexico\b|\bnew york\b|\bnorth carolina\b|\bnorth dakota\b|\bohio\b|"
+    r"\boklahoma\b|\boregon\b|\bpennsylvania\b|\brhode island\b|\bsouth carolina\b|\bsouth dakota\b|"
+    r"\btennessee\b|\btexas\b|\butah\b|\bvermont\b|\bvirginia\b|\bwashington\b|\bwest virginia\b|"
+    r"\bwisconsin\b|\bwyoming\b|\bdistrict of columbia\b|"
+    # Major US tech hubs and cities.
+    r"\bsan francisco\b|\bnyc\b|\bbrooklyn\b|\bmanhattan\b|\blos angeles\b|\bseattle\b|\baustin\b|"
+    r"\bboston\b|\bchicago\b|\bmiami\b|\bdenver\b|\batlanta\b|\bdallas\b|\bhouston\b|"
+    r"\bphiladelphia\b|\bphoenix\b|\bsan diego\b|\bsan jose\b|\bpalo alto\b|\bmountain view\b|"
+    r"\bmenlo park\b|\bsunnyvale\b|\bcupertino\b|\bredwood city\b|\bsanta clara\b|\bbay area\b|"
+    r"\bsilicon valley\b|\bsalt lake city\b|\braleigh\b|\bdurham\b|\bcharlotte\b|\bnashville\b|"
+    r"\bminneapolis\b|\bdetroit\b|\bpittsburgh\b|\bcolumbus\b|\bindianapolis\b|\bbaltimore\b|"
+    r"\bboulder\b|\bscottsdale\b|\birvine\b|\bsanta monica\b|\bculver city\b|\bbellevue\b|"
+    r"\bkirkland\b|\bredmond\b|\bstamford\b|\bnew haven\b",
     re.I,
 )
 _UK = re.compile(
@@ -157,16 +206,12 @@ def classify_location(location: str, remote_scope: str = "", *, description: str
     raw_location = _EXCLUDED.sub(" ", _SCHEDULE.sub(" ", location or ""))
     if is_india(raw_location):
         return _drop("india")
-    in_person = bool(_NOT_REMOTE.search(f"{raw_location} {remote_scope or ''}"))
+    if is_not_remote(f"{raw_location} {remote_scope or ''}"):
+        # Remote roles only since 2026-12-07: skip hybrid and on site roles everywhere.
+        return _drop("not remote")
     where = _classify_place(location, remote_scope)
     if where.tier == "drop":
         return where
-    if in_person:
-        # Hybrid and on site roles stay only in Canada or the US (AGENTS.md, 2026-11-29), and
-        # sort after every remote role: remote is the main search.
-        if where.region not in ("canada", "us"):
-            return _drop("not remote")
-        where = Classification(where.tier, where.region, rank=where.rank + IN_PERSON_RANK)
     base = company_base(description)
     if base == "india":
         return _drop("india")
@@ -222,26 +267,30 @@ def _classify_place(location: str, remote_scope: str) -> Classification:
     if re.search(r"\b(?:US|USA|UK|Canada|Australia|New Zealand|United States|United Kingdom)"
                  r"\s+(?:residents?\s+)?only\b", text, re.I):
         text = _AMERICAS.sub(" ", _WORLDWIDE.sub(" ", text))
-    if _CANADA.search(text) and not no_canada:
-        return _kept("A", "canada")
-    if _AMERICAS.search(text) and not no_canada:
-        return _kept("A", "americas")
+    has_canada = bool(_CANADA.search(text)) and not no_canada
+    has_americas = bool(_AMERICAS.search(text)) and not no_canada
     limited_anywhere = re.search(r"\banywhere (?:in|within)\b(?! (?:the )?world\b)", text, re.I)
     worldwide = bool(_WORLDWIDE.search(text)) and not limited_anywhere
-    if worldwide and not no_canada and not _WORK_AUTH.search(text):
-        return _kept("A", "worldwide")
+    open_worldwide = worldwide and not no_canada and not _WORK_AUTH.search(text)
     if _US_CASED.search(text) or _US.search(text):
-        return _kept("A2", "us")
+        return _kept("A" if (has_canada or open_worldwide) else "A2", "us")
+    if has_americas:
+        return _kept("A", "americas")
+    if open_worldwide:
+        return _kept("A", "worldwide")
     if _UK.search(text):
-        return _kept("A2", "uk")
+        return _kept("A" if has_canada else "A2", "uk")
     if _AUSTRALIA.search(text):
-        return _kept("A2", "australia")
+        return _kept("A" if has_canada else "A2", "australia")
     if _NEW_ZEALAND.search(text):
-        return _kept("A2", "new zealand")
+        return _kept("A" if has_canada else "A2", "new zealand")
     if _OTHER.search(text):
-        return _kept("A2", "other")
+        return _kept("A" if has_canada else "A2", "other")
     if _EUROPE.search(text):
-        return _kept("E", "europe")
+        return _kept("A" if has_canada else "E", "europe")
+    if has_canada:
+        # Canada-only hiring location is skipped under the 2026-12-07 search policy.
+        return _drop("canada only")
     if no_canada:
         # Open elsewhere but Canada is carved out: never Tier A.
         return _kept("A2", "other")
@@ -255,9 +304,11 @@ def _classify_place(location: str, remote_scope: str) -> Classification:
 
 def open_to_canada(location: str, remote_scope: str = "") -> bool | None:
     """True when the place itself lets someone living in Canada take the role (Tier A by
-    place alone; the company base does not change this fact)."""
-    tier = _classify_place(location, remote_scope).tier
-    return None if tier == "unknown" else tier == "A"
+    place alone, or Canada-only; the company base does not change this fact)."""
+    where = _classify_place(location, remote_scope)
+    if where.tier == "unknown":
+        return None
+    return where.tier == "A" or where.reason == "canada only"
 
 
 def tag_item(item: dict) -> Classification:

@@ -90,6 +90,9 @@ street address, DOB, salary figure, or ATS confirmation code into a committed fi
 8. Never re-send an application. Before every submit, check the dossier store for the same
    company+role already at `applied` and stop if one exists. This is a hard gate, not a
    printed warning. See the dedupe section of `docs/AGENT-PLAYBOOK.md` for how to match.
+   **One application per company (Harsh, 2026-12-12):** if any dossier for the company is
+   `applied` or `interview`, do not research, fill or submit another role there (GitLab was
+   the example). Skip it with that reason. This limits applications, not outreach.
 9. **YC / Work at a Startup: entry level roles only, plus founder outreach (Harsh, 2026-12-08).**
    YC caps applications each month, so apply only to roles that ask for 0 to 2 years (new
    grad, entry level, or a minimum of 2 years or less), and never to founding engineer,

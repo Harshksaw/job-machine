@@ -113,7 +113,22 @@ def test_fit_score_eight_writes_score_and_note():
     saved = job_store.get_job(job.id)
     assert saved.fit_score == 8 and saved.fit_analysis is None
     assert "fit 8/10" in saved.notes and "No Kafka" in saved.notes
-    assert result.steps["fit_score"].output == {"score": 8, "reason": "Python APIs match.", "gaps": ["No Kafka"]}
+    assert result.steps["fit_score"].output == {
+        "score": 8, "role_family": "core", "years_required": None,
+        "reason": "Python APIs match.", "gaps": ["No Kafka"]}
+
+
+def test_specialist_ml_title_is_capped_at_five_even_when_the_model_says_eight():
+    out = steps_agent.FitScoreOutput(score=8, reason="Many keywords match.")
+    assert steps_agent.adjusted_fit(out, "Machine Learning Engineer 2")[0] == 5
+    assert steps_agent.adjusted_fit(out, "Full Stack Engineer")[0] == 8
+
+
+def test_four_plus_years_asked_takes_two_points_and_contract_training_is_capped():
+    asks_years = steps_agent.FitScoreOutput(score=8, years_required=5, reason="x")
+    assert steps_agent.adjusted_fit(asks_years, "Backend Engineer")[0] == 6
+    contract = steps_agent.FitScoreOutput(score=7, role_family="contract_training", reason="x")
+    assert steps_agent.adjusted_fit(contract, "Software Engineer - Backend")[0] == 4
 
 
 def test_fit_score_five_is_retained_for_review_and_kept_active():

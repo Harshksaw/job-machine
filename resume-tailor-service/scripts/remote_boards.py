@@ -45,22 +45,12 @@ from pathlib import Path
 SERVICE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SERVICE))
 from app.job_store import canonical_job_url, load_jobs  # noqa: E402
-from app.titles import SENIOR_TITLE  # noqa: E402
+from app.ranking import is_blocked_company  # noqa: E402
+from app.titles import SENIOR_TITLE, TITLE_DROP, TITLE_KEEP  # noqa: E402
 from app.regions import classify_location  # noqa: E402
 
 DEFAULT_OUT = SERVICE / "data" / "remote_candidates.json"
 TIERS = ("A", "A2", "E", "unknown")
-
-TITLE_KEEP = re.compile(
-    r"engineer|developer|programmer|software|full.?stack|back.?end|front.?end|\bml\b|\bai\b|"
-    r"machine learning|data engineer|devops|platform|sre\b",
-    re.I,
-)
-TITLE_DROP = re.compile(
-    r"\b(?:intern(?:ship)?|co-?op|summer student|recruit(?:er|ing)?|sales|marketing|support|"
-    r"translator|annotation|content writer|writer|tutor|trainer)\b",
-    re.I,
-)
 
 
 # An honest client name. Remotive and Remote OK refuse the bare Python-urllib default.
@@ -216,6 +206,8 @@ def _role_key(role: str) -> str:
 
 def keep(row: dict, since: str) -> str:
     """Return a drop reason, or '' to keep the row. Writes `tier` and `region` on the row."""
+    if is_blocked_company(row.get("company", "")):
+        return "blocked company"
     if not TITLE_KEEP.search(row["role"]) or SENIOR_TITLE.search(row["role"]) or TITLE_DROP.search(row["role"]):
         return "title"
     where = classify_location(row["location"], row.get("remote_scope", ""), description=row["jd_text"])

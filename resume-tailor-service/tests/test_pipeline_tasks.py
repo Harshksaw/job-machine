@@ -250,7 +250,7 @@ def test_liveness_sweep_treats_a_crashing_check_as_unknown(monkeypatch):
 
 
 def _board_row(company, role, url):
-    return {"company": company, "role": role, "job_url": url, "source": "Fake", "location": "Canada",
+    return {"company": company, "role": role, "job_url": url, "source": "Fake", "location": "US, Canada",
             "seniority": "", "posted": "", "jd_text": "x" * 400}
 
 

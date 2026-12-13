@@ -356,6 +356,9 @@ class JobWorkspaceInput(BaseModel):
     cover_letter: str = ""
     application_answers: list[ApplicationAnswer] = Field(default_factory=list)
     tailored_resume_id: str | None = None
+    # Structured skip metadata so policy changes can automatically resurface affected dossiers.
+    skip_reason: str = ""
+    policy_version: str = ""
     # Pipeline fields (agent orchestrator); defaults keep older documents loadable.
     form_fields: list[FormField] = Field(default_factory=list)
     review: PacketReview | None = None
@@ -401,6 +404,8 @@ class JobCaptureInput(BaseModel):
     notes: str = ""
     next_action: str = ""
     deadline: str = ""
+    skip_reason: str = ""
+    policy_version: str = ""
     session: str = ""
 
     @field_validator("company", "role")
@@ -451,6 +456,8 @@ class JobSummary(BaseModel):
     next_action: str
     deadline: str
     notes: str = ""
+    skip_reason: str = ""
+    policy_version: str = ""
     tailored_resume_id: str | None
     has_cover_letter: bool = False
     needs_user_input: bool = False

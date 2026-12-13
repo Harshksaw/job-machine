@@ -6,17 +6,14 @@ from app.regions import IN_PERSON_RANK, Classification, classify_location, is_in
 @pytest.mark.parametrize(
     "location, tier, region",
     [
-        # Tier A: open to Canada, or anywhere.
-        ("Canada", "A", "canada"),
-        ("Remote - Canada", "A", "canada"),
-        ("USA, Canada", "A", "canada"),
+        # Tier A: remote open to US/worldwide/other AND Canada (or anywhere).
+        ("USA, Canada", "A", "us"),
         ("North America", "A", "americas"),
-        ("Toronto, ON", "A", "canada"),
         ("Americas", "A", "americas"),
         ("Worldwide", "A", "worldwide"),
         ("Anywhere in the World", "A", "worldwide"),
         ("Global", "A", "worldwide"),
-        ("Europe, Canada", "A", "canada"),
+        ("Europe, Canada", "A", "europe"),
         ("", "unknown", "unspecified"),
         ("Remote", "unknown", "unspecified"),
         # Tier A2: limited to US, UK, Australia, New Zealand or another non India country.
@@ -74,21 +71,19 @@ def test_india_is_dropped_even_with_another_match(location):
     assert (result.tier, result.reason) == ("drop", "india")
 
 
-@pytest.mark.parametrize("location", ["Hybrid - London, UK", "On-site, Austin", "Onsite", "Hybrid, Sydney, Australia"])
-def test_hybrid_or_onsite_outside_canada_and_the_us_is_dropped(location):
+@pytest.mark.parametrize("location", ["Canada", "Remote - Canada", "Toronto, ON", "Vancouver, BC"])
+def test_canada_only_is_dropped(location):
+    result = classify_location(location)
+    assert (result.tier, result.reason) == ("drop", "canada only")
+
+
+@pytest.mark.parametrize("location", [
+    "Hybrid - London, UK", "On-site, Austin", "Onsite", "Hybrid, Sydney, Australia",
+    "Hybrid - Toronto", "Vancouver, British Columbia, Canada (Hybrid)", "On-site, New York, USA",
+])
+def test_hybrid_or_onsite_everywhere_is_dropped(location):
     result = classify_location(location)
     assert (result.tier, result.reason) == ("drop", "not remote")
-
-
-@pytest.mark.parametrize("location,remote,tier,region", [
-    ("Hybrid - Toronto", "Remote - Toronto", "A", "canada"),
-    ("Vancouver, British Columbia, Canada (Hybrid)", "Vancouver, British Columbia, Canada (Remote)", "A", "canada"),
-    ("On-site, New York, USA", "Remote, New York, USA", "A2", "us"),
-])
-def test_hybrid_or_onsite_in_canada_or_the_us_is_kept_and_sorts_after_remote(location, remote, tier, region):
-    result = classify_location(location)
-    assert (result.tier, result.region, result.reason) == (tier, region, "")
-    assert result.rank == classify_location(remote).rank + IN_PERSON_RANK
 
 
 def test_us_match_is_strict():
@@ -102,13 +97,14 @@ def test_us_match_is_strict():
 
 
 def test_remote_scope_is_read_with_location():
-    assert classify_location("Remote", "Canada").tier == "A"
+    assert classify_location("Remote", "US, Canada").tier == "A"
+    assert classify_location("Remote", "Canada").reason == "canada only"
     assert classify_location("Remote", "Germany").tier == "E"
     assert classify_location("Remote", "US, India").reason == "india"
 
 
 def test_rank_follows_country_order():
-    order = ["Canada", "USA", "UK", "Australia", "New Zealand", "Brazil", "Germany"]
+    order = ["USA", "North America", "Worldwide", "UK", "Australia", "New Zealand", "Brazil", "Germany"]
     ranks = [classify_location(place).rank for place in order]
     assert ranks == sorted(ranks)
     assert len(set(ranks)) == len(ranks)
@@ -117,7 +113,7 @@ def test_rank_follows_country_order():
 @pytest.mark.parametrize("location, description, tier, region, reason", [
     # The company base in the description overrides an open location.
     ("Worldwide", "We are a startup headquartered in Bengaluru, India.", "drop", "", "india"),
-    ("Canada", "Acme is an India based fintech.", "drop", "", "india"),
+    ("USA, Canada", "Acme is an India based fintech.", "drop", "", "india"),
     ("Worldwide", "We are headquartered in Berlin, Germany and hire anywhere.", "E", "europe", ""),
     ("USA", "Our HQ is in Amsterdam.", "E", "europe", ""),
     ("Worldwide", "A Paris-based team building tools.", "E", "europe", ""),
@@ -127,7 +123,7 @@ def test_rank_follows_country_order():
     ("USA", "Based in San Francisco, we sell to India and Europe.", "A2", "us", ""),
     ("Worldwide", "", "A", "worldwide", ""),
     # "X based" names the company only when it describes the company, not its customers.
-    ("Canada", "We build tools for India based customers and Berlin-based partners.", "A", "canada", ""),
+    ("USA, Canada", "We build tools for India based customers and Berlin-based partners.", "A", "us", ""),
     ("Worldwide", "We help India-based merchants get paid.", "A", "worldwide", ""),
     ("Worldwide", "We are a Berlin-based AI startup.", "E", "europe", ""),
     ("Worldwide", "Our team is fully remote and Lisbon based.", "E", "europe", ""),
@@ -158,7 +154,7 @@ def test_a_company_based_in_serbia_is_tier_e():
     # Worldwide with one country's work authorization required is that country only.
     ("Worldwide, US work authorization required", "A2", "us"),
     ("Anywhere, must have the right to work in the UK", "A2", "uk"),
-    ("Worldwide, Canadian work authorization required", "A", "canada"),
+    ("Worldwide, Canadian work authorization required", "drop", ""),
 ])
 def test_exclusions_and_work_authorization_narrow_the_place(location, tier, region):
     where = classify_location(location)
@@ -166,7 +162,7 @@ def test_exclusions_and_work_authorization_narrow_the_place(location, tier, regi
 
 
 def test_customer_location_is_not_the_company_base():
-    assert classify_location("Canada", description="We serve customers based in India.").region == "canada"
+    assert classify_location("US, Canada", description="We serve customers based in India.").region == "us"
 
 
 def test_bare_remote_is_kept_for_research_without_confirming_canada():
@@ -176,7 +172,7 @@ def test_bare_remote_is_kept_for_research_without_confirming_canada():
     assert item["open_to_canada"] is None
 
 @pytest.mark.parametrize("scope, region", [
-    ("Canada, UK hours", "canada"),
+    ("US, Canada, UK hours", "us"),
     ("Anywhere in the US", "us"),
     ("North America (US residents only)", "us"),
     ("Worldwide, US work authorization required, UK hours", "us"),
@@ -189,9 +185,9 @@ def test_hiring_location_is_separate_from_team_hours(scope, region):
 
 def test_reviewed_europe_tier_sorts_by_actual_hiring_scope_before_fit():
     from app.regions import hiring_priority
-    scopes = ["Germany", "", "Worldwide", "Canada", "North America"]
+    scopes = ["Germany", "", "Worldwide", "US, Canada", "North America"]
     rows = [{"reviewed_tier": "E", "source": "Fantastic Jobs (ats)", "location": "Berlin",
              "discovery_region": {"tier": "E", "remote_scope": scope}} for scope in scopes]
     ranked = sorted(rows, key=lambda row: hiring_priority(row).order)
     assert [row["discovery_region"]["remote_scope"] for row in ranked] == [
-        "Canada", "North America", "Worldwide", "Germany", ""]
+        "US, Canada", "North America", "Worldwide", "Germany", ""]

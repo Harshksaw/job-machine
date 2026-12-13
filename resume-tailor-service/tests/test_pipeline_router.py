@@ -141,19 +141,46 @@ def test_step_stats_uses_the_last_thirty_attempts_of_that_step():
 def test_over_budget_reads_meter_state_without_polling(monkeypatch, tmp_path):
     state = tmp_path / "ai-usage.json"
     policy = tmp_path / "policy.json"
-    policy.write_text(json.dumps({"throttle_at": 0.8, "budgets": {"claude": {"day": 10}}, "routes": {}}))
+    policy.write_text(json.dumps({"throttle_at": 0.8, "budgets": {"cursor": {"day": 10}}, "routes": {}}))
     monkeypatch.setattr(router, "METER_STATE", state)
     monkeypatch.setattr(router, "METER_POLICY", policy)
 
-    assert router.meter_over_budget("claude") is False  # no state yet: never blocks
-    state.write_text(json.dumps({"providers": {"claude": {"day": 9}}, "health": {}}))
-    assert router.meter_over_budget("claude") is True
-    assert router.meter_over_budget("cursor") is False
+    assert router.meter_over_budget("cursor") is False  # no state yet: never blocks
+    state.write_text(json.dumps({"providers": {"cursor": {"day": 9}}, "health": {}}))
+    assert router.meter_over_budget("cursor") is True
+    assert router.meter_over_budget("gemini") is False
     assert router.meter_over_budget("") is False
     # A stale state (the poller stopped) is ignored rather than trusted forever.
     import os
     os.utime(state, (0, 0))
+    assert router.meter_over_budget("cursor") is False
+
+
+def test_subscription_agents_are_judged_on_plan_limits_not_dollars(monkeypatch, tmp_path):
+    from datetime import datetime, timezone
+    from app import plan_limits
+
+    now = datetime.now(timezone.utc).isoformat()
+    state = tmp_path / "ai-usage.json"
+    policy = tmp_path / "policy.json"
+    policy.write_text(json.dumps({"throttle_at": 0.8, "budgets": {"claude": {"day": 1}}, "routes": {}}))
+    state.write_text(json.dumps({"providers": {"claude": {"day": 99}}, "health": {}}))
+    monkeypatch.setattr(router, "METER_STATE", state)
+    monkeypatch.setattr(router, "METER_POLICY", policy)
+    monkeypatch.setattr(plan_limits, "refresh_claude_usage_soon", lambda: None)
+    snap = {"five_hour": {"used_pct": 31}, "weekly": {"used_pct": 22}, "updated_at": now}
+    monkeypatch.setattr(plan_limits, "snapshot", lambda family: snap)
+
+    assert router.meter_over_budget("claude") is False  # dollars are far over, the plan is not
+    snap["five_hour"]["used_pct"] = 97
+    assert router.meter_over_budget("claude") is True
+    snap.update(five_hour={"used_pct": 10}, weekly={"used_pct": 96})
+    assert router.meter_over_budget("claude") is True
+    # A 5 hour reading from before the window could have reset is not trusted.
+    snap.update(five_hour={"used_pct": 99}, weekly={"used_pct": 10}, updated_at="2020-01-01T00:00:00+00:00")
     assert router.meter_over_budget("claude") is False
+    monkeypatch.setattr(plan_limits, "snapshot", lambda family: None)
+    assert router.meter_over_budget("codex") is False  # unknown usage never blocks
 
 
 def test_make_chain_feeds_the_runner_and_cools_down_unavailable(monkeypatch, tmp_path):

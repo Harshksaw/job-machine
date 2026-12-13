@@ -16,6 +16,8 @@ def sandbox(monkeypatch, tmp_path):
     monkeypatch.setattr(send, "DATA_DIR", tmp_path)
     monkeypatch.setenv("GMAIL_SENT_LOG", str(tmp_path / "sent.jsonl"))
     monkeypatch.delenv("GMAIL_ATTACH_DIRS", raising=False)
+    monkeypatch.setenv("GMAIL_MIN_GAP_SECONDS", "0")
+    monkeypatch.setenv("GMAIL_DAILY_CAP", "100")
     (tmp_path / "resume.pdf").write_bytes(b"%PDF-1.4 fake")
     return tmp_path
 
@@ -206,3 +208,22 @@ def test_figure_lines_become_one_row_and_read_cleanly_as_plain_text():
     plain = next(p for p in message.walk() if p.get_content_type() == "text/plain").get_content()
     assert "30s to 1.5s: video seek time" in plain and "|" not in plain
     assert send.render_html("one | line only", []).count("font-size:24px") == 0
+
+
+def test_sends_are_spaced_and_capped_per_day(sandbox, monkeypatch):
+    post = FakePost()
+    monkeypatch.setenv("GMAIL_MIN_GAP_SECONDS", "600")
+    monkeypatch.setenv("GMAIL_DAILY_CAP", "2")
+    first = dict(ARGS, to=["a@example.com"])
+    second = dict(ARGS, to=["b@example.com"])
+    send.send(**first, confirm_token=send.preview(**first)["confirm_token"], post=post)
+    facts = send.preview(**second)
+    assert facts["sendable"] is False and facts["pacing"]["blocked"] == "min_gap"
+    with pytest.raises(send.SendRefused, match="too soon"):
+        send.send(**second, confirm_token=facts["confirm_token"], post=post)
+    monkeypatch.setenv("GMAIL_MIN_GAP_SECONDS", "0")
+    send.send(**second, confirm_token=facts["confirm_token"], post=post)
+    third = dict(ARGS, to=["c@example.com"])
+    with pytest.raises(send.SendRefused, match="daily cap"):
+        send.send(**third, confirm_token=send.preview(**third)["confirm_token"], post=post)
+    assert len(post.calls) == 2

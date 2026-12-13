@@ -78,6 +78,26 @@ def excluded(args) -> list[str]:
     return exclude
 
 
+# --startups: small company roles only. The job list carries no headcount, so this goes by the
+# source (boards that list early stage companies), a founding or startup role title, and a
+# short list of big names. YC listings stay out while the YC application quota is limited.
+STARTUP_SOURCES = ("Wellfound", "a16z", "Hacker News", "Remote OK")
+BIG_COMPANIES = ("stripe", "reddit", "twilio", "dropbox", "doordash", "adobe", "canonical", "affirm",
+                 "deloitte", "cgi", "texas instruments", "warner music", "bentley systems", "asics",
+                 "keywords studios", "td ", "supabase", "gitlab", "tailscale", "mercor", "handshake")
+
+
+def small_startup(job: dict) -> bool:
+    name = f"{job['company'].lower()} "
+    source = job.get("source") or ""
+    if job.get("priority") == "low" or any(big in name for big in BIG_COMPANIES):
+        return False
+    if source.startswith(("YC", "Y Combinator")):
+        return False
+    role = job["role"].lower()
+    return source.startswith(STARTUP_SOURCES) or "founding" in role or "startup" in role
+
+
 def pick(args) -> int:
     goal, statuses = LANES[args.lane]
     jobs = call("/api/jobs")
@@ -86,6 +106,8 @@ def pick(args) -> int:
     rows = []
     for job in jobs:
         if job["status"] not in statuses or job["id"] in busy:
+            continue
+        if args.startups and not small_startup(job):
             continue
         floor = max(args.min_fit, 8) if args.lane == "outreach" else args.min_fit
         if (job.get("fit_score") or 0) < floor:
@@ -173,14 +195,41 @@ def status(_args) -> int:
               f"{oldest['company']} ({minutes(oldest['updated_at']) // 1440}d)")
     if not flagged and not stale:
         print("  nothing stuck")
-    stats = call("/api/system/stats")
+    # Claude's plan limits are only known from its own /usage, so refresh the snapshot first.
+    try:
+        shown = subprocess.run(["claude", "-p", "/usage"], capture_output=True, text=True, timeout=60).stdout
+        call("/api/system/claude-usage", {"text": shown})
+    except (OSError, subprocess.SubprocessError, urllib.error.HTTPError):
+        pass
+    stats = call("/api/system/stats?refresh=true")
     usage = (stats.get("ai_usage") or {})
     print("\n== agents ==")
     for agent in usage.get("agents", []):
         extra = f" ({agent['detail']})" if agent["status"] == "blocked" and agent.get("detail") else ""
         print(f"  {agent['tool']:<12} {agent['label']}{extra}")
+    # Claude and Codex are subscriptions: capacity is the plan's own usage window (5 hour and
+    # weekly percent used), not a dollar budget. Spend stays as information for the rest.
+    print("\n== capacity (plan limits, % left) ==")
+    limits = usage.get("limits") or {}
+    for name in ("claude", "codex"):
+        snap = limits.get(name)
+        if not snap:
+            hint = " (paste /usage into the dashboard to refresh)" if name == "claude" else ""
+            print(f"  {name:<12} no usage snapshot{hint}")
+            continue
+        parts = []
+        for label, key in (("5h", "five_hour"), ("week", "weekly")):
+            win = snap.get(key)
+            if not win or win.get("used_pct") is None:
+                continue
+            reset = win.get("resets_text") or win.get("resets_at") or "?"
+            parts.append(f"{label} {100 - win['used_pct']:.0f}% left (resets {reset})")
+        print(f"  {name:<12} " + ("  ".join(parts) or "no usage snapshot"))
     print("\n== spend (today / week, USD) ==")
     for row in usage.get("providers", []):
+        if row["provider"] in ("claude", "codex"):
+            print(f"  {row['provider']:<12} today {row['day']:.2f}  week {row['week']:.2f}  (plan limit above)")
+            continue
         def left(spent, budget):
             return "no limit" if not budget else (f"{budget - spent:.2f} left" if spent < budget else f"OVER by {spent - budget:.2f}")
         print(f"  {row['provider']:<12} today {row['day']:.2f} ({left(row['day'], row['day_budget'])})  "
@@ -288,6 +337,7 @@ def main() -> int:
         p.add_argument("--exclude", help="comma list of agents to skip, e.g. cursor,gemini")
         p.add_argument("--only", help="comma list: use only these agents")
         p.add_argument("--dry", action="store_true", help="show the picks without starting anything")
+        p.add_argument("--startups", action="store_true", help="small company roles only, no big names or YC")
     sub.add_parser("status", help="workflows, agents and spend").set_defaults(func=status)
     sub.add_parser("health", help="code, bundle, MCP and CLI checks").set_defaults(func=health)
     p = sub.add_parser("logs", help="list or read agent and service logs")

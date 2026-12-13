@@ -24,6 +24,8 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.job_store import canonical_job_url  # noqa: E402
+from app.ranking import hard_filter  # noqa: E402
+from app.titles import SENIOR_TITLE, TITLE_DROP, TITLE_KEEP  # noqa: E402
 
 API_URL = "http://127.0.0.1:8420"
 USER_AGENT = "job-machine-ats-watchlist/1.0 (personal job search)"
@@ -147,9 +149,38 @@ def _key(company: str, role: str) -> tuple[str, str]:
     return clean(company), clean(role)
 
 
+def filter_rows(rows: list[dict]) -> tuple[list[dict], dict[str, int]]:
+    """Drop non-engineering, senior, blocked, non-remote, India, Canada-only, and gated roles."""
+    kept: list[dict] = []
+    dropped: dict[str, int] = {}
+    for row in rows:
+        role = row.get("role", "")
+        if not TITLE_KEEP.search(role) or SENIOR_TITLE.search(role) or TITLE_DROP.search(role):
+            dropped["title"] = dropped.get("title", 0) + 1
+            continue
+        reason = hard_filter(
+            company=row.get("company", ""),
+            role=role,
+            location=row.get("location", ""),
+            url=row.get("url", ""),
+            source=row.get("source", ""),
+            jd_text=row.get("jd_text", ""),
+        )
+        if reason:
+            dropped[reason] = dropped.get(reason, 0) + 1
+            continue
+        kept.append(row)
+    return kept, dropped
+
+
 def untracked(rows: list[dict], dossiers: list[dict]) -> tuple[list[dict], int]:
-    """Exclude existing dossiers and duplicates returned by more than one board."""
-    urls = {canonical_job_url(job.get("job_url", "")) for job in dossiers}
+    """Exclude existing dossiers (matching job_url OR apply_url) and duplicates across boards."""
+    urls = set()
+    for job in dossiers:
+        for field in ("job_url", "apply_url"):
+            canon = canonical_job_url(job.get(field, ""))
+            if canon:
+                urls.add(canon)
     keys = {_key(job.get("company", ""), job.get("role", "")) for job in dossiers}
     seen_urls, seen_keys, new = set(), set(), []
     duplicates = 0
@@ -169,9 +200,9 @@ def poll(
     get_json: Callable[[str], object] = _get_json,
     request_json: Callable[[str, str, dict | None], object] = _request_json,
 ) -> dict:
-    """Fetch boards, dedupe against current dossiers, and stage new research rows."""
+    """Fetch boards, pre-filter, dedupe against current dossiers, and stage new research rows."""
     if not boards:
-        return {"fetched": 0, "new": 0, "duplicates": 0, "staged": 0, "failures": []}
+        return {"fetched": 0, "new": 0, "duplicates": 0, "dropped": {}, "staged": 0, "failures": []}
     rows, failures = [], []
     for board in boards:
         try:
@@ -179,7 +210,8 @@ def poll(
         except (OSError, ValueError, urllib.error.HTTPError) as error:
             failures.append(f"{board['company']} ({board['provider']}): {error}")
     dossiers = request_json(f"{api_url.rstrip('/')}/api/jobs", "GET", None)
-    new, duplicates = untracked(rows, dossiers)
+    unseen, duplicates = untracked(rows, dossiers)
+    new, dropped = filter_rows(unseen)
     staged = []
     if not dry_run:
         for row in new:
@@ -187,7 +219,10 @@ def poll(
             result = request_json(f"{api_url.rstrip('/')}/api/research", "POST", payload)
             if result.get("created"):
                 staged.append(result["item"])
-    return {"fetched": len(rows), "new": len(new), "duplicates": duplicates, "staged": len(staged), "failures": failures}
+    return {
+        "fetched": len(rows), "new": len(new), "duplicates": duplicates,
+        "dropped": dropped, "staged": len(staged), "failures": failures,
+    }
 
 
 def main() -> None:

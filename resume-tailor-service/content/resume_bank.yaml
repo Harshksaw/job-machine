@@ -19,7 +19,7 @@ profile_facts:
   - id: profile.education_start
     text: "Started the Bachelor of Computer Information Systems at Okanagan College in 2022."
   - id: profile.target_roles
-    text: "Targeting Software Engineer, Full-Stack, Backend, AI/ML, and React Native Mobile roles at the new-grad or early-career level."
+    text: "Targeting Software Engineer, Full-Stack, Backend, applied AI engineering (LLM products, RAG, agents), and React Native Mobile roles at the new-grad or early-career level. Not model training or ML research roles."
   - id: profile.relocation
     text: "Open to relocation."
   - id: profile.work_mode

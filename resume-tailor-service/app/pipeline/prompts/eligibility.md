@@ -10,20 +10,26 @@ Listing: {{job_url}}
 Job description:
 {{jd_text}}
 
-The candidate has about 2 years of experience, is authorized to work in Canada with no
-sponsorship needed, and can relocate within Canada and the US only.
+The candidate has about 2 years of experience, is authorized to work in Canada and the US
+with no sponsorship needed, and targets remote roles outside Canada only.
 
 The job is ineligible only when the posting clearly says one of these:
 - It needs more than 3 years of experience, or the title is senior, staff, lead,
   principal or architect. An experience band such as 2 to 5 years is NOT ineligible;
   only a stated minimum above 3 years is.
+- It is a YC / Work at a Startup role that asks for more than 2 years of experience, has a
+  founding engineer, founder, senior, staff or lead title, or is US only remote (YC roles
+  must be entry level, 0 to 2 years, and remote anywhere or open to Canada).
 - It is not software, data or AI engineering (for example sales, support, data
   annotation, manufacturing, hospitality or recruiting).
-- It is on site or hybrid somewhere outside Canada and the US.
+- It is hybrid or on site anywhere (remote roles only).
+- Its hiring location is only Canada, even if remote. A remote role open to the US or
+  worldwide is eligible even when Canada is also listed.
+- The company is Canonical or micro1.
 - It is based in India, or limits hires to India, even when another region is also named.
-- For a US restricted role, it explicitly says no visa sponsorship, US citizens or green card holders only, or
-  that candidates must already be authorized to work in the US. A posting that is
-  silent on sponsorship is eligible.
+- For a US restricted role, it explicitly says US citizens or green card holders only.
+  Do NOT mark ineligible for "authorized to work in the US" or "no sponsorship". A posting
+  that is silent on citizenship is eligible.
 
 A request to work a team's local hours is a scheduling requirement. Only classify it as a residence restriction when the posting also limits where hires may live.
 
