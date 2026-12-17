@@ -3,9 +3,9 @@
   "throttle_at": 0.8,
   "budgets": {},
   "routes": {
-    "direction": ["claude", "codex"],
-    "heavy": ["cursor", "codex"],
-    "bulk": ["cursor", "codex"]
+    "direction": ["claude"],
+    "heavy": ["cursor"],
+    "bulk": ["cursor"]
   },
   "tools": {
     "claude": {

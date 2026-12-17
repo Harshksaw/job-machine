@@ -55,6 +55,18 @@ def save(run, status, detail):
     tmp.replace(target)
 
 
+@contextmanager
+def tool_turn(tool):
+    """Gemini workers go one at a time: its per minute quota cannot feed parallel runs. Every other
+    worker CLI runs in parallel, limited only by the worker slots."""
+    if tool != "gemini":
+        yield
+        return
+    ROOT.mkdir(parents=True, exist_ok=True)
+    with lock(ROOT / "gemini-turn.lock", wait=True):
+        yield
+
+
 def read(path):
     run = json.loads(path.read_text())
     if run["status"] in ACTIVE:
@@ -126,7 +138,7 @@ def route(stage="research-job"):
                             capture_output=True, timeout=540, check=True)
     selection = json.loads(result.stdout)
     fallbacks = [selection["tool"], *selection.get("fallbacks", [])]
-    return list(dict.fromkeys(["opencode", *fallbacks, "codex", "gemini"]))
+    return list(dict.fromkeys(["opencode", *fallbacks, "gemini", "claude"]))
 
 
 def worker_dossier(job_id, session=None, *, filling=False):
@@ -176,25 +188,28 @@ def attempt(run, tool, session):
         "log exactly one applied event holding the confirmation evidence, and only after you saw it. "
         f"If blocked use title 'Stage blocked' and external_id '{blocked_id}', and state exactly why."
     )
-    try:
-        proc, path = agent_runs.launch(tool, stage, job_id, prompt)
-    except (OSError, ValueError) as error:
-        save(run, "running", f"{tool} could not launch: {error}")
-        return False
-    run["log"] = path.name
-    save(run, "running", "Worker started")
-    try:
-        code = proc.wait(timeout=LIMIT)
-    except subprocess.TimeoutExpired:
+    with tool_turn(tool):
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        proc.wait()
-        raise ValueError("Worker timed out. Inspect the log and saved work before retrying.")
+            proc, path = agent_runs.launch(tool, stage, job_id, prompt)
+        except (OSError, ValueError) as error:
+            save(run, "running", f"{tool} could not launch: {error}")
+            return False
+        run["log"] = path.name
+        save(run, "running", "Worker started")
+        try:
+            code = proc.wait(timeout=LIMIT)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
+            raise ValueError("Worker timed out. Inspect the log and saved work before retrying.")
     job = worker_dossier(job_id)
     done = report(job)
     if completed(done, job):
+        if tool == "gemini":
+            agent_runs.mark_gemini_ok(getattr(proc, "gemini_key", None))
         save(run, "running", done.detail[:1500])
         return True
     blocked = next((a for a in job.activities if a.external_id == blocked_id and a.session == session), None)
@@ -205,6 +220,16 @@ def attempt(run, tool, session):
                                      "rate limit", "not logged in", "invalid credential", "resource_exhausted"))
     if blocked:
         raise ValueError(blocked.detail or "Worker reported a blocker")
+    # A rate limited Gemini key rests, and the same stage retries on the next key. When every key
+    # rests for under 3 minutes (a per minute limit), wait for the first one instead of passing
+    # the stage on. Rests grow with each failure in a row, so this ends.
+    key = getattr(proc, "gemini_key", None)
+    if quota and tool == "gemini":
+        wait = agent_runs.cool_gemini_key(key, tail[-120:])
+        if wait is not None and wait <= 180:
+            save(run, "running", f"gemini key rate limited. Retrying with the next key in {round(wait)}s.")
+            time.sleep(wait)
+            return attempt(run, tool, session)
     # Out of quota, or exited without a report: pass the stage (and the saved work on the
     # dossier) to the next worker. Only a blocker the worker reported, or a timeout, which
     # may leave a browser tab mid form, stops the assignment.

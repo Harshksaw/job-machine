@@ -253,7 +253,7 @@ def list_summaries() -> list[JobSummary]:
     return [_summary(job) for job in load_jobs()]
 
 
-REPORT_FIELDS = ("status", "source", "fit_score", "updated_at", "activities")
+REPORT_FIELDS = ("status", "source", "fit_score", "updated_at", "activities", "company", "role")
 
 FOLLOW_UP_MIN_DAYS = 7
 _FOLLOW_UP_STATUSES = frozenset({"applied", "outreach"})

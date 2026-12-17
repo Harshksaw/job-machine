@@ -129,7 +129,7 @@ projects:
 
 achievements:
   - id: achievement.lms
-    text: "Sole developer of an internal LMS migration platform at **Okanagan College**, built and deployed end-to-end and relied on daily by **1,500+ staff and instructors** for the institution-wide Moodle-to-Brightspace transition, featuring guided step-by-step migration workflows with progress tracking and complete records, real-time notifications and chat, and AI-powered templating."
+    text: "Sole developer of an internal LMS migration platform at **Okanagan College**, built and deployed end-to-end for the institution-wide Moodle-to-Brightspace transition, featuring guided step-by-step migration workflows with progress tracking and complete records, real-time notifications and chat, and AI-powered templating."
   - id: achievement.stock
     text: "Built an end-to-end stock prediction pipeline covering **500 S&P 500 constituents** over 5 years of 15-minute bar data, with **XGBoost** models trained across 26 intraday horizons on **4x NVIDIA H100 GPUs** (DRAC), automated warm-start retraining every 15 minutes during market hours, and a **FastAPI** backend backed by a **PostgreSQL** data warehouse and a multi-rolling feature pipeline."
   - id: achievement.freelancer

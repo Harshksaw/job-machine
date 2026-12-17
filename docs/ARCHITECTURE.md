@@ -17,8 +17,8 @@ Two loosely coupled subsystems plus one agent driving them:
 | 2 | **Resume-tailor service** | `resume-tailor-service/` | FastAPI on `127.0.0.1:8420`, supervised by launchd | Inbox, dossiers, session history, tailored PDFs, application kits, people, dashboard UI |
 
 Discovery is LinkedIn, Wellfound, company ATS boards, and the approved remote boards.
-There is no RDS jobs database and no local Postgres mirror. Dossiers, people, and
-staged research results are stored in hosted Neon Postgres through the service API.
+There is no RDS jobs database. Dossiers, people, and staged research results are
+stored in local Postgres (`jobmachine` on localhost) through the service API.
 
 Two external dependencies: the **Anthropic models** (reached through the local
 `claude` CLI, no API key) and a **Google Apps Script webhook** (compact sheet log).
@@ -31,7 +31,7 @@ flowchart LR
     subgraph svc["resume-tailor-service :8420 (launchd)"]
       API["FastAPI app.main"]
       SPA["React SPA<br/>app/static (prebuilt)"]
-      STORE[("Neon Postgres<br/>documents: jobs, people, research")]
+      STORE[("Local Postgres<br/>documents: jobs, people, research")]
       SESS[("data/sessions.jsonl<br/>append only narrative")]
       OUT[("output/slug-hash/<br/>resume.pdf + meta.json")]
     end
@@ -103,7 +103,7 @@ app/main.py          FastAPI app; /health, /tailor; mounts API routers; SPA last
 app/job_store.py     dossier core: revisions, activity log, and capture dedupe
 app/people_store.py  people records and dossier associations
 app/research_store.py staged discovery rows, promoted only on an explicit action
-app/doc_store.py     Neon Postgres document backend, indexed for URL and role dedupe;
+app/doc_store.py     Local Postgres document backend, indexed for URL and role dedupe;
                      JSON files remain a local test and no-DATABASE_URL fallback
 app/session_store.py append-only JSONL narrative with per-session idempotency
 app/application_kit.py  kit + answer generation AND their fact-traceability gate
@@ -195,15 +195,16 @@ Commit `5ca2699` loosened this after over-strict traceability caused 502s on
 
 ### 3.4 Persistence
 
-Production records live in hosted Neon Postgres, selected by `DATABASE_URL_UNPOOLED`
-or `DATABASE_URL`. The service stores jobs, people, and research records in the
-`documents` table as JSONB documents with indexed `canonical_url`, `match_key`,
-`status`, `sort_key`, and lightweight summary columns. That lets the Inbox and
-dossier dedupe avoid loading every full JD and revision history. Postgres write
-transactions take a collection advisory lock, so separate service processes cannot
-interleave a read modify write update. The direct Neon URL is preferred for the
-long running FastAPI process; the driver disables prepared statements so a pooled URL
-also remains compatible with PgBouncer transaction pooling.
+Production records live in local Postgres 16, database `jobmachine` on localhost,
+selected by `DATABASE_URL_UNPOOLED` or `DATABASE_URL`. The service stores jobs, people,
+and research records in the `documents` table as JSONB documents with indexed
+`canonical_url`, `match_key`, `status`, `sort_key`, and lightweight summary columns.
+That lets the Inbox and dossier dedupe avoid loading every full JD and revision
+history. Postgres write transactions take a collection advisory lock, so separate
+service processes cannot interleave a read modify write update. The direct URL is
+preferred for the long running FastAPI process; the driver disables prepared
+statements so a pooled URL also remains compatible with PgBouncer transaction pooling.
+Hosted Neon was removed on 2026-12-15 after it ran out of transfer. Do not create another Neon project.
 
 The JSON stores (`data/jobs.json`, `data/people.json`, and `data/research.json`) are
 a deliberately retained fallback for local development and tests when no database URL

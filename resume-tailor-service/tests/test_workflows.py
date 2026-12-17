@@ -173,3 +173,15 @@ def test_workflow_tool_and_stage_literals_match_the_workflow_modules():
     assert set(config.WORKFLOW_STAGES) == {s for stages in wf.STAGES.values() for s in stages}
     with pytest.raises(ValueError, match="unknown worker"):
         config.PipelineConfig(workflow_order={"research-job": ["nobody"]})
+
+
+def test_gemini_workers_take_turns_and_other_workers_run_together(tmp_path, monkeypatch):
+    monkeypatch.setattr(wf, "ROOT", tmp_path)
+    with wf.tool_turn("gemini"):
+        with pytest.raises(BlockingIOError):
+            with wf.lock(tmp_path / "gemini-turn.lock"):
+                pass
+        with wf.tool_turn("cursor"), wf.tool_turn("codex"):
+            pass
+    with wf.lock(tmp_path / "gemini-turn.lock"):  # released once the first gemini worker is done
+        pass

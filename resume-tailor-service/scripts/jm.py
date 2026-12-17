@@ -32,7 +32,7 @@ from app.regions import hiring_priority, reviewed_tier, work_priority_tier  # no
 
 REPO = SERVICE.parent
 API = "http://127.0.0.1:8420"
-TOOLS = ("cursor", "codex", "opencode", "antigravity", "gemini")
+TOOLS = ("cursor", "codex", "opencode", "antigravity", "gemini", "claude")
 ACTIVE = {"queued", "running"}
 LANES = {
     # lane: (workflow goal or None, statuses the lane draws from)

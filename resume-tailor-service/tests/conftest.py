@@ -2,9 +2,9 @@ import os
 
 import pytest
 
-# app/main.py calls load_dotenv() on import, and `neon env pull` writes the real
-# Neon URLs into .env. Without this, importing the app in a test would point every
-# store at the production database. Tests choose a backend explicitly instead.
+# app/main.py calls load_dotenv() on import, which loads the local Postgres URLs
+# from .env. Without this, importing the app in a test would point every
+# store at the app database. Tests choose a backend explicitly instead.
 _DATABASE_VARS = ("DATABASE_URL", "DATABASE_URL_UNPOOLED")
 
 

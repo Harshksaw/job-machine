@@ -56,20 +56,16 @@ street address, DOB, salary figure, or ATS confirmation code into a committed fi
    save the reason/gaps, and never mark it skipped or archive it automatically. Harsh may
    improve or reconsider it later. 8+ = people-mining eligible.
 3. LinkedIn: human pace only. Max 12 connection requests per session. Every outreach
-   message shown to Harsh for approval BEFORE sending. No exceptions. Message content
-   depends on who they are: **only a recruiter, talent, or HR contact is told which role
-   he applied to.** An engineer, founder, hiring manager, or anyone else never hears about
-   the application and is never asked for a referral: open with their hook, ask one real
-   question about the problem the company is working on, and tie it to one real thing of
-   his that aligns with it. Keep both sides general ("building AI systems", "search and
-   retrieval"): **no tech stack in an outreach message**, no languages, frameworks,
-   databases, or model names, unless it is one genuinely impactful detail verified from
-   their own writing that he has real matching work for. **No student, new-grad, graduating,
-   or job-hunting framing in any outreach message**, on either branch: status is not the
-   story, and it turns the note into a favour request. He writes as someone who builds
-   things, present tense, about the work. Every sentence earns its place by being about
-   the work or the question, not about his situation. Ambiguous title = treat as
-   non-recruiter. No em-dashes in any of it. The full recipe is step 2 of
+   message shown to Harsh for approval BEFORE sending. No exceptions. **Every outreach
+   message says why he is writing (Harsh, 2026-12-14): he is asking about the open role at
+   their company and whether it is remote.** The old rule that engineers and founders never
+   hear about the role is retired: a note with only a clever question left people unsure why
+   he wrote. Name the role, ask if it is open to remote hires, add one line of what he
+   builds, in general terms, and offer his resume. Never ask for a referral. **No tech stack
+   in an outreach message**, no languages, frameworks, databases, or model names. **No
+   student, new-grad, graduating, or "looking for work" framing**: he writes as someone who
+   builds things, present tense. No em-dashes, no hyphenated words. Recruiter, engineer and
+   founder notes all follow this shape. The full recipe is step 2 of
    `prompts/outreach-run.md`.
 4. Wellfound note field, which is part of the application itself, so naming the role is
    fine here = custom per company: their product/mission hook, then one relevant real
@@ -164,11 +160,13 @@ employers with 1,000+ staff are still applied to, but sorted lower: keep the dos
 the same tier. Never skip a role for company size alone. The old `job_registry (RDS)` pipeline and its
 dossiers were removed on 2026-11-07.
 
-There is **no** RDS `job_registry`, **no** `jobs-pipeline/` directory, and **no** local
-Postgres jobs mirror. Dossiers do live in a hosted Neon Postgres database since
-2026-11-06, but only behind the service API; see "Dossier database" in the playbook. Do not start Docker for a jobs DB, do not look for `RDS_DSN`, and do
-not treat "RDS discovery lane is down" in old session notes as a current task. Existing
-dossiers with `source: job_registry (RDS)` stay as historical records.
+There is **no** RDS `job_registry`, **no** `jobs-pipeline/` directory, and **no** hosted
+database. Dossiers live in local Postgres (`jobmachine` on localhost), only behind the
+service API; see "Dossier database" in the playbook. Do not start Docker for a jobs DB,
+do not look for `RDS_DSN`, and do not connect Neon or run `neon deploy`: both hosted
+projects were deleted on 2026-12-15 because they ran out of transfer. Do not treat "RDS discovery
+lane is down" in old session notes as a current task. Existing dossiers with
+`source: job_registry (RDS)` stay as historical records.
 
 ## Eligibility and screening policy
 

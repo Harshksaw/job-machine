@@ -16,9 +16,6 @@
     },
     "firebase-earthnique": {
       "enabled": false
-    },
-    "Neon": {
-      "enabled": false
     }
   },
   "permission": {

@@ -1,0 +1,98 @@
+"""Watch every agent run and report on a loop, one line per event, for a monitor to stream.
+
+Each cycle prints a summary, then a line for every run that changed state, every run silent for
+15 minutes (the AGENTS.md hung threshold), and the Gemini key pool. It only reads the dashboard
+API and the run logs. It never stops, retries or starts anything.
+
+    .venv/bin/python scripts/watch_agents.py            # every 5 minutes
+    .venv/bin/python scripts/watch_agents.py --every 60 --once
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+BASE = "http://127.0.0.1:8420"
+LOG_DIR = Path(__file__).resolve().parents[2] / "logs" / "agents"
+HUNG_AFTER = 15 * 60
+ACTIVE = {"running", "queued"}
+
+
+def get(path: str):
+    with urllib.request.urlopen(BASE + path, timeout=20) as response:
+        return json.load(response)
+
+
+def runs() -> list[dict]:
+    data = get("/api/workflows")
+    if isinstance(data, dict):
+        data = data.get("workflows") or data.get("runs") or []
+    return data
+
+
+def log_tail(name: str | None) -> str:
+    """Last meaningful line of a run's log, which says what the agent is doing right now."""
+    if not name:
+        return ""
+    path = LOG_DIR / name
+    try:
+        with path.open("rb") as handle:
+            handle.seek(max(0, path.stat().st_size - 2000))
+            lines = [x.strip() for x in handle.read().decode(errors="replace").splitlines() if x.strip()]
+    except OSError:
+        return ""
+    return lines[-1][:110] if lines else ""
+
+
+def gemini_keys() -> str:
+    try:
+        agents = get("/api/system/stats").get("ai_usage", {}).get("agents", [])
+    except Exception:  # a stats hiccup must not end the watcher
+        return ""
+    row = next((a for a in agents if a["tool"] == "gemini"), None)
+    return f"gemini: {row['label']}, {row['detail']}" if row else ""
+
+
+def cycle(seen: dict[str, str]) -> list[str]:
+    now = datetime.now().strftime("%H:%M")
+    rows = runs()
+    active = [r for r in rows if r.get("status") in ACTIVE]
+    out = [f"{now} CHECK {len(active)} active, "
+           f"{sum(r.get('status') == 'blocked' for r in rows)} blocked, "
+           f"{sum(r.get('status') == 'completed' for r in rows)} completed. {gemini_keys()}"]
+    for run in rows:
+        key, status = run.get("id", ""), run.get("status", "")
+        label = f"{run.get('name') or run.get('company')} [{run.get('stage')}/{run.get('tool') or 'no worker'}]"
+        if seen.get(key) not in (None, status):
+            out.append(f"{now} CHANGED {label}: {seen[key]} -> {status}. {(run.get('detail') or '')[:140]}")
+        elif status in ACTIVE and run.get("quiet_seconds", 0) > HUNG_AFTER:
+            out.append(f"{now} HUNG {label}: silent {run['quiet_seconds'] // 60} min. Stop it and retry once. "
+                       f"Last log line: {log_tail(run.get('log'))}")
+        elif status in ACTIVE:
+            out.append(f"{now} OK {label}: quiet {run.get('quiet_seconds', 0)}s. {log_tail(run.get('log'))}")
+        seen[key] = status
+    return out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--every", type=int, default=300, help="seconds between checks")
+    parser.add_argument("--once", action="store_true")
+    args = parser.parse_args()
+    seen: dict[str, str] = {}
+    while True:
+        try:
+            print("\n".join(cycle(seen)), flush=True)
+        except Exception as error:  # the dashboard restarting is an event, not a reason to exit
+            print(f"{datetime.now():%H:%M} WATCHER cannot read the dashboard: {error}", flush=True)
+        if args.once:
+            return
+        time.sleep(args.every)
+
+
+if __name__ == "__main__":
+    main()

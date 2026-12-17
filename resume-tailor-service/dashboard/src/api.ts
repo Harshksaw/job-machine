@@ -457,6 +457,12 @@ export interface SystemStats {
     waiting: number;
     response_rate: number | null;
   };
+  today?: {
+    date: string;
+    counts: Record<string, number>;
+    items: { kind: string; company: string; role: string; title: string; at: string }[];
+    runs: { completed: number; blocked: number; running: number; by_tool: Record<string, number> };
+  } | null;
   by_status: Record<string, number>;
   by_source: { source: string; applied: number; responded: number; rejected: number; response_rate: number | null }[];
   by_fit: { fit: number; tracked: number; applied: number; responded: number; response_rate: number | null }[];

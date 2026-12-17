@@ -6,7 +6,7 @@ swap where documents live:
 - `JsonFileBackend` is the original layout: one JSON list per collection, read and
   rewritten whole under a process lock. It stays the default so the test suite
   and CI need no database and no secrets.
-- `SqlBackend` keeps one row per document (SQLite for tests, Postgres on Neon in
+- `SqlBackend` keeps one row per document (SQLite for tests, local Postgres in
   production). A write touches only the row it changes, and indexed columns
   (`canonical_url`, `match_key`, `status`, a precomputed `summary`) answer dedupe and
   the Inbox list without loading every dossier: jobs.json had reached 27 MB.
@@ -17,8 +17,8 @@ starting its own uvicorn, for instance) cannot interleave a read-modify-write.
 Transactions are re-entrant per thread, so `capture_job` can wrap `add_job` or
 `update_job` in one atomic unit.
 
-`DATABASE_URL` selects the SQL backend. A plain `postgresql://` URL, as Neon hands
-it out, is mapped to the psycopg driver.
+`DATABASE_URL` selects the SQL backend. A plain `postgresql://` URL is mapped to
+the psycopg driver.
 """
 from __future__ import annotations
 
@@ -145,7 +145,7 @@ class JsonFileBackend:
 
 
 # ---------------------------------------------------------------------------
-# SQL (SQLite in tests, Postgres on Neon)
+# SQL (SQLite in tests, local Postgres for the app)
 # ---------------------------------------------------------------------------
 
 
@@ -212,7 +212,7 @@ class SqlBackend:
     def __init__(self, url: str, *, engine: Engine | None = None):
         url = sqlalchemy_url(url)
         # prepare_threshold=None: psycopg's automatic prepared statements break
-        # behind Neon's PgBouncer (transaction mode) if the pooled URL is used.
+        # behind PgBouncer transaction pooling if a pooled URL is used.
         connect_args = {"prepare_threshold": None} if url.startswith("postgresql") else {}
         self.engine = engine or create_engine(
             url, pool_pre_ping=True, connect_args=connect_args
@@ -308,9 +308,9 @@ _SQL_BACKENDS: dict[str, SqlBackend] = {}
 
 
 def database_url_from_env() -> str:
-    """Neon's direct URL first: this is a long-running server, and the direct
+    """The direct URL first: this is a long-running server, and the direct
     connection keeps session behaviour that PgBouncer's transaction pooling drops.
-    `neon env pull` writes it as DATABASE_URL_UNPOOLED next to DATABASE_URL."""
+    `.env` sets DATABASE_URL_UNPOOLED next to DATABASE_URL."""
     return (
         os.environ.get("DATABASE_URL_UNPOOLED", "").strip()
         or os.environ.get("DATABASE_URL", "").strip()

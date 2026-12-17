@@ -190,3 +190,43 @@ def test_triage_prompts_keep_tier_a2_and_e_finds(task):
     assert "US residents only" not in prompt
     assert "residents of countries other than Canada" not in prompt
     assert "Tier A2" in prompt and "Tier E" in prompt and "India" in prompt
+
+
+def _two_keys(monkeypatch, tmp_path):
+    monkeypatch.setattr(agent_runs, "LOG_DIR", tmp_path)
+    for name in ("GEMINI_API_KEYS", "GEMINI_API_KEY_3"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "key-aaaa")
+    monkeypatch.setenv("GEMINI_API_KEY_2", "key-bbbb")
+
+
+def test_gemini_keys_rotate_across_processes_and_rest_when_limited(monkeypatch, tmp_path):
+    _two_keys(monkeypatch, tmp_path)
+    assert {agent_runs.next_gemini_key() for _ in range(4)} == {"key-aaaa", "key-bbbb"}
+    wait = agent_runs.cool_gemini_key("key-aaaa", "rate limit")
+    assert wait == 0  # the other key is free now
+    assert {agent_runs.next_gemini_key() for _ in range(3)} == {"key-bbbb"}
+    wait = agent_runs.cool_gemini_key("key-bbbb", "rate limit")
+    assert 0 < wait <= agent_runs.GEMINI_BACKOFF[0]
+    assert agent_runs.next_gemini_key() is None
+    assert [row["state"] for row in agent_runs.gemini_status()] == ["resting", "resting"]
+    assert all("key-" not in str(row) for row in agent_runs.gemini_status())
+
+
+def test_a_clean_run_clears_the_rest_and_backoff_grows(monkeypatch, tmp_path):
+    _two_keys(monkeypatch, tmp_path)
+    agent_runs.cool_gemini_key("key-aaaa")
+    agent_runs.cool_gemini_key("key-aaaa")
+    assert agent_runs.gemini_status()[0]["fails"] == 2
+    agent_runs.mark_gemini_ok("key-aaaa")
+    row = agent_runs.gemini_status()[0]
+    assert (row["state"], row["fails"]) == ("ready", 0)
+
+
+def test_claude_worker_uses_its_own_config_dir(monkeypatch, tmp_path):
+    monkeypatch.delenv("JM_CLAUDE_CONFIG_DIR", raising=False)
+    assert agent_runs._tool_env("claude")["CLAUDE_CONFIG_DIR"].endswith("/.claude-jm")
+    monkeypatch.setenv("JM_CLAUDE_CONFIG_DIR", str(tmp_path))
+    assert agent_runs._tool_env("claude")["CLAUDE_CONFIG_DIR"] == str(tmp_path)
+    assert "CLAUDE_CONFIG_DIR" not in agent_runs._tool_env("cursor")
+    assert agent_runs.TOOLS["claude"][:2] == ["claude", "-p"]

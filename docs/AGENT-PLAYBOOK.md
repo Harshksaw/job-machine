@@ -525,7 +525,9 @@ returns a JS shell, so use these instead:
 | Ashby | `https://api.ashbyhq.com/posting-api/job-board/<org>` returns all published postings with a `descriptionPlain` field. `<org>` is the path segment after `ashbyhq.com/`. |
 | Lever | `https://api.lever.co/v0/postings/<org>/<posting-id>` |
 | Greenhouse | `https://boards-api.greenhouse.io/v1/boards/<board-token>/jobs/<job-id>` |
-| Wellfound | Public job detail pages fetch fine. A company `/company/<x>/jobs` index can 403, so go to the specific `/jobs/<id>-<slug>` page. |
+| Wellfound | Public job detail pages fetch fine. A company `/company/<x>/jobs` index can 403, so go to the specific `/jobs/<id>-<slug>` page. Since 2026-12-15 the role pages' `__NEXT_DATA__` no longer carries `description`: search pages still give title, `liveStartAt`, `locationNames`, `acceptedRemoteLocationNames` and `atsSource` (a name, never a URL), and the full text is in the detail page's `<script type="application/ld+json">` JobPosting block (`description`, `datePosted`, `applicantLocationRequirements`, `experienceRequirements`). Check `liveStartAt` against the 30 day window; the remote pages hold a lot of stale posts. |
+| YC Work at a Startup | `curl` gets 406 unless it sends `Accept: text/html`, `Accept-Language: en-US,en;q=0.9` and a browser User-Agent. The list page (`/jobs`, role filter in the query) holds `props.jobs` in the `data-page` attribute (company, location, `applyUrl`) and ignores `page`; `/jobs/<id>` holds `props.job` with `descriptionHtml`, `minExperience` and `sponsorsVisa`. Verified 2026-12-15. |
+| LinkedIn guest search | `seeMoreJobPostings/search` ignores `f_WT=2`, so most cards are on site or hybrid: 0 of 50 were eligible on 2026-12-15. It answers 429 with a JavaScript challenge after a few calls, even at one request per 2 seconds. Read the detail text for "remote" before staging, and stop on the first 429. |
 
 **Redirect traps that return plausible but WRONG text.** Always confirm the returned role
 matches the one you asked for:
@@ -706,26 +708,27 @@ or inside the repo, and add a pattern there rather than turning the whole check 
 
 ---
 
-## Dossier database (Neon Postgres, since 2026-11-06)
+## Dossier database (local Postgres)
 
-Dossiers, people and session events live in Neon project `odd-voice-74887748`
-(`job-machine-oregon`, aws-us-west-2, branch `main`), one row per document in a
-`documents` table (`app/doc_store.py`). `resume-tailor-service/.env` holds
-`DATABASE_URL` and `DATABASE_URL_UNPOOLED` (written by `neon deploy`, gitignored); the
-service prefers the unpooled URL. Without either variable it falls back to JSON files in
-`data/`, which would start empty: the pre-migration JSON store was archived and removed on
-2026-11-07 (`session-artifacts/cleanup-2026-11-07/`). If the dashboard ever shows zero
-dossiers, check that `.env` still has the database URLs before anything else.
+Dossiers, people, research, pipeline rows, and session events live in local Postgres 16,
+database `jobmachine` on `localhost:5432`. One row per document in `documents`
+(`app/doc_store.py`). `resume-tailor-service/.env` holds `DATABASE_URL` and
+`DATABASE_URL_UNPOOLED`, both pointed at that database; the service prefers the unpooled
+URL. Without either variable it falls back to JSON files in `data/`, which are not the
+working store: the pre-migration JSON store was archived and removed on 2026-11-07
+(`session-artifacts/cleanup-2026-11-07/`). If the dashboard ever shows zero dossiers,
+check that `.env` still points at `localhost` and that `brew services` has Postgres 16
+running before anything else.
+
+Neon is gone. `job-machine-oregon` and the older Sydney project were deleted on
+2026-12-15 after the hosted transfer quota ran out. Do not run `neon deploy`,
+`neon env pull`, or create another Neon project, and do not put a Neon host back into
+`.env`.
 
 - **Always go through the API.** Never write to the database directly.
-- **Region matters.** The first project was created in Sydney (341 ms round trip from
-  Kelowna): the Inbox took 2.5 s and each save about 1 s. Oregon is 0.5 s and 0.2 s.
-  Neon cannot move a project, so a wrong region means a new project plus
-  `scripts/migrate_to_db.py` (idempotent, verifies counts).
-- **Tests never touch Neon.** `tests/conftest.py` strips the database variables that
-  `load_dotenv()` would load; the SQL path is tested on SQLite.
-- **Login:** `neon login` times out after 60 s. If an agent starts it, hand the link to
-  Harsh immediately, or have him run `! neon login` himself.
+- **Tests never touch this database.** `tests/conftest.py` strips the database variables
+  that `load_dotenv()` would load; the SQL path is tested on SQLite.
+- **Backups.** `scripts/backup-db.sh` dumps `jobmachine` with `pg_dump`.
 
 ## Service operations
 
@@ -789,7 +792,7 @@ back, rejected, by source, by fit, per week), runs connection checks, and lists 
 latency. "Heard back" counts any dossier with an `interview` activity, so log assessments
 and interviews with `kind: interview` or the rate reads low. Stats come from
 `job_store.report_rows()`, a narrow read: loading whole dossiers for a report took 20
-seconds against Neon, the narrow read takes 2.
+seconds, the narrow read takes 2.
 
 Connection checks are `POST /api/system/connections/<id>/check` with the
 `X-Job-Machine: dashboard` header. None spends a model call or a search credit. Add a
