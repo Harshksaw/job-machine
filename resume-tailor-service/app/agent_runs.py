@@ -6,6 +6,9 @@ detached subprocess in the repo root with its output in logs/agents/.
 """
 from __future__ import annotations
 
+import fcntl
+import hashlib
+import json
 import os
 import random
 import re
@@ -14,6 +17,7 @@ import signal
 import subprocess
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -272,6 +276,9 @@ def _opencode_model() -> str:
 
 TOOLS: dict[str, list[str]] = {
     "cursor": ["cursor-agent", "-p", "--force", "--trust", "--model", "grok-4.7-medium", "--output-format", "text"],
+    # Claude Code on a second login (JM_CLAUDE_CONFIG_DIR, see _tool_env). Workers need their tools, so
+    # this is not the isolated claude_cli call that generate-kit uses.
+    "claude": ["claude", "-p", "--dangerously-skip-permissions", "--model", "sonnet", "--output-format", "text"],
     "opencode": ["opencode", "run"],  # start() appends -m <model from OPENCODE_TIER>
     # Antigravity CLI (`agy`), default model; headless runs need the permission skip, as Cursor needs --force.
     "antigravity": ["agy", "--dangerously-skip-permissions", "-p"],
@@ -282,12 +289,100 @@ TOOLS: dict[str, list[str]] = {
 }
 
 
+# Seconds a rate limited key rests, longer for each failure in a row, so a per minute limit costs
+# two minutes and only a real daily quota costs an hour.
+GEMINI_BACKOFF = (120, 240, 600, 1800, 3600)
+
+
+def gemini_keys() -> list[str]:
+    """Keys from GEMINI_API_KEYS (comma list), GEMINI_API_KEY and GEMINI_API_KEY_2..9. Each key
+    should come from a different Google account's AI Studio project, since quota is per project."""
+    names = ["GEMINI_API_KEY", *(f"GEMINI_API_KEY_{n}" for n in range(2, 10))]
+    found = [*os.environ.get("GEMINI_API_KEYS", "").split(","), *(os.environ.get(n, "") for n in names)]
+    return list(dict.fromkeys(k.strip() for k in found if k.strip()))
+
+
+def _key_id(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()[:8]
+
+
+@contextmanager
+def _gemini_state():
+    """Supervisors are separate processes, so the rotation turn and each key's rest live in a file."""
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    path = LOG_DIR / "gemini-keys.json"
+    with (LOG_DIR / "gemini-keys.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            state = json.loads(path.read_text())
+        except (OSError, ValueError):
+            state = {}
+        state.setdefault("turn", 0)
+        state.setdefault("keys", {})
+        yield state
+        path.write_text(json.dumps(state))
+
+
+def next_gemini_key() -> str | None:
+    """Round robin over the keys that are not resting, so parallel workers use different keys."""
+    with _gemini_state() as state:
+        now = time.time()
+        live = [k for k in gemini_keys() if state["keys"].get(_key_id(k), {}).get("until", 0) <= now]
+        if not live:
+            return None
+        state["turn"] += 1
+        return live[state["turn"] % len(live)]
+
+
+def cool_gemini_key(key: str | None, why: str = "") -> float | None:
+    """Rest a rate limited key. Returns the seconds until some key is free again: 0 when one is free
+    now, None when no key is configured."""
+    with _gemini_state() as state:
+        now = time.time()
+        if key:
+            rec = state["keys"].setdefault(_key_id(key), {})
+            rec["fails"] = rec.get("fails", 0) + 1
+            rec.update(until=now + GEMINI_BACKOFF[min(rec["fails"], len(GEMINI_BACKOFF)) - 1], why=why[:120], at=now)
+        waits = [max(0.0, state["keys"].get(_key_id(k), {}).get("until", 0) - now) for k in gemini_keys()]
+        return min(waits) if waits else None
+
+
+def mark_gemini_ok(key: str | None) -> None:
+    """A clean run clears the key's failure streak."""
+    if not key:
+        return
+    with _gemini_state() as state:
+        rec = state["keys"].get(_key_id(key))
+        if rec:
+            rec.update(fails=0, until=0)
+
+
+def gemini_status() -> list[dict]:
+    """One row per key for the dashboard and `jm.py`. Keys show as their last four characters."""
+    with _gemini_state() as state:
+        now = time.time()
+        rows = []
+        for key in gemini_keys():
+            rec = state["keys"].get(_key_id(key), {})
+            left = max(0, round(rec.get("until", 0) - now))
+            rows.append({"key": "..." + key[-4:], "state": "resting" if left else "ready",
+                         "seconds_left": left, "fails": rec.get("fails", 0), "why": rec.get("why", "")})
+        return rows
+
+
 def _tool_env(tool: str) -> dict[str, str]:
     env = dict(os.environ)
     if tool == "gemini":
         # The global Gemini settings select the retired Google login. A separate home selects the
         # API key instead and leaves ~/.gemini alone (see ~/.job-machine-gemini/.gemini/settings.json).
         env["GEMINI_CLI_HOME"] = str(Path.home() / ".job-machine-gemini")
+        key = next_gemini_key()
+        if key:
+            env["GEMINI_API_KEY"] = key
+    if tool == "claude":
+        # A separate config folder is a separate login, and it carries none of the global plugins,
+        # hooks or plan mode default, which would stall or break a headless worker.
+        env["CLAUDE_CONFIG_DIR"] = os.environ.get("JM_CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude-jm")
     return env
 
 
@@ -325,12 +420,15 @@ def launch(tool: str, task: str, job_id: str | None, prompt: str):
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     log_path = LOG_DIR / f"{stamp}-{tool}-{task}{'-' + job_id if job_id else ''}.log"
+    env = _tool_env(tool)
     with open(log_path, "w") as log:
         proc = subprocess.Popen(
             [binary, *TOOLS[tool][1:], *(["-m", _opencode_model()] if tool == "opencode" else []), prompt],
             cwd=REPO, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-            start_new_session=True, env=_tool_env(tool),
+            start_new_session=True, env=env,
         )
+    # The supervisor rests this key if the run ends on a rate limit (see workflows.attempt).
+    proc.gemini_key = env.get("GEMINI_API_KEY") if tool == "gemini" else None
     return proc, log_path
 
 

@@ -48,7 +48,7 @@ _SOURCE_GROUPS = (
     ("a16z", "a16z"), ("indeed", "Indeed"),
 )
 _WEEKS = 12
-# Even the narrow read is a round trip to Neon per page load, so keep it for a minute.
+# Even the narrow read hits Postgres on every page load, so keep it for a minute.
 _STATS_TTL = 60
 _stats_cache: dict = {"at": 0.0, "value": None}
 
@@ -228,6 +228,25 @@ def _claude_limits(path: Path = _CLAUDE_USAGE) -> dict | None:
         return None
 
 
+def _with_gemini_keys(rows: list[dict]) -> list[dict]:
+    """Show the Gemini key pool on the existing Gemini row, so the Settings and Activity tabs
+    need no new panel: how many keys are ready and when a resting one is back."""
+    keys = agent_runs.gemini_status()
+    if not keys:
+        return rows
+    ready = sum(1 for k in keys if k["state"] == "ready")
+    resting = [k for k in keys if k["state"] == "resting"]
+    soonest = min((k["seconds_left"] for k in resting), default=0)
+    if ready:
+        label, status = f"{ready} of {len(keys)} keys ready", "ok"
+        detail = f"{len(resting)} resting, back in {soonest}s" if resting else "Rotating between keys"
+    else:
+        label, status = "All keys resting", "blocked"
+        detail = f"Back in {soonest}s ({', '.join(k['key'] for k in resting)})"
+    return [{**row, "label": label, "detail": detail, "status": status} if row["tool"] == "gemini" else row
+            for row in rows]
+
+
 def _ai_usage() -> dict | None:
     try:
         usage = json.loads(_AI_USAGE.read_text(encoding="utf-8"))
@@ -249,7 +268,7 @@ def _ai_usage() -> dict | None:
     return {
         "generated_at": usage.get("generated_at"),
         "providers": providers,
-        "agents": agent_health.agent_health(agent_runs.LOG_DIR),
+        "agents": _with_gemini_keys(agent_health.agent_health(agent_runs.LOG_DIR)),
         "limits": {
             "codex": _codex_limits(),
             "claude": _claude_limits(),
@@ -257,8 +276,63 @@ def _ai_usage() -> dict | None:
     }
 
 
+# What the Today panel counts, in display order, and which of those it lists one by one.
+_TODAY_KINDS = ("applied", "outreach", "email_sent", "reply", "interview", "research", "decision", "generated")
+_TODAY_LISTED = {"applied", "outreach", "email_sent", "reply", "interview"}
+
+
+def today_summary(jobs: list[dict], runs: list[dict], today: date | None = None) -> dict:
+    """Everything logged since local midnight: dossier events by kind, the newest of the ones
+    that matter listed with their company, and how the agent runs ended. The dossier store is
+    the log, so this only reads it."""
+    today = today or datetime.now().astimezone().date()
+    counts: Counter = Counter()
+    items: list[dict] = []
+    for job in jobs:
+        for activity in job.get("activities") or []:
+            moment = activity.get("occurred_at") or activity.get("created_at") or ""
+            try:
+                stamp = datetime.fromisoformat(moment.replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            if stamp.astimezone().date() != today:
+                continue
+            kind = activity.get("kind") or ""
+            counts[kind] += 1
+            if kind in _TODAY_LISTED:
+                items.append({"kind": kind, "company": job.get("company") or "", "role": job.get("role") or "",
+                              "title": activity.get("title") or "", "at": stamp.isoformat()})
+    items.sort(key=lambda item: item["at"], reverse=True)
+    ended: Counter = Counter()
+    by_tool: Counter = Counter()
+    for run in runs:
+        try:
+            changed = datetime.fromisoformat(str(run.get("updated") or "")).astimezone().date()
+        except ValueError:
+            continue
+        if changed == today:
+            ended[run.get("status") or ""] += 1
+            if run.get("status") == "completed":
+                by_tool[run.get("tool") or "unknown"] += 1
+    return {
+        "date": today.isoformat(),
+        "counts": {kind: counts[kind] for kind in _TODAY_KINDS},
+        "items": items[:60],
+        "runs": {"completed": ended["completed"], "blocked": ended["blocked"],
+                 "running": ended["running"] + ended["queued"], "by_tool": dict(by_tool)},
+    }
+
+
 def _stats() -> dict:
-    value = funnel(job_store.report_rows())
+    jobs = job_store.report_rows()
+    value = funnel(jobs)
+    from app import workflows  # late: workflows imports the agent modules this one already pulls in
+    try:
+        value["today"] = today_summary(jobs, workflows.recent())
+    except Exception:  # the Today panel must never take the whole stats page down
+        value["today"] = None
     value["backlog"]["research_new"] = len(research_store.list_items(None, "new"))
     value["people"] = dict(Counter(person.status for person in people_store.load_people()))
     value["ai_usage"] = _ai_usage()
@@ -388,7 +462,7 @@ def _check_telemetry() -> tuple[str, str]:
 
 
 CHECKS: dict[str, tuple[str, str, Callable[[], tuple[str, str]]]] = {
-    "database": ("Dossier database", "Reads the dossier index from Neon Postgres.", _check_database),
+    "database": ("Dossier database", "Reads the dossier index from local Postgres.", _check_database),
     "claude": ("Claude CLI", "Kit and resume generation run through it. Checks it is installed.",
                lambda: _cli_check(["claude", "--version"])),
     "cursor": ("Cursor CLI", "Runs the research and triage agents. Checks the login.",

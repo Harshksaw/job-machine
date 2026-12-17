@@ -5,24 +5,32 @@ Read `AGENTS.md` first (hard rules, dossier + sheet contracts). Then
 note cap. Use playwright mcp. This session sends nothing without approval
 (`AGENTS.md` rule 3).
 
+**Who to connect with (Harsh, 2026-12-13):** target software engineers and engineering
+managers on the team the role sits in, two per company, not the CEO or a founder by
+default. Founders only when the company is too small to have named engineers, or for the
+poster of a Hacker News hiring post.
+
+**Where to spend outreach (Harsh, 2026-12-14):** small startups first, mostly YC and Wellfound
+companies and people who posted the role themselves. Do not message the cofounders or
+executives of well known or large companies (ElevenLabs is the example): they get a flood of
+notes and the reply rate is very low. For those companies, apply through the form and skip
+outreach unless a named engineer on the team is the contact. When ranking the queue, put small
+startup dossiers and posters of a job post ahead of everything else, and drop founder drafts
+for companies with more than a few dozen staff.
+
 1. Open `http://127.0.0.1:8420/` -> Dossiers + People (or read
    `GET /api/jobs` and `GET /api/people`). Build the queue from active dossiers
    with fit ≥ 8 and people in `to-reach`/`queued`, newest first. Use the Sheet
    only as a compatibility cross-check. Set session=`Outreach <YYYY-MM-DD>`.
 2. For each person (cap the send list per `AGENTS.md` rule 3): draft a LinkedIn
-   connection note, ≤ 300 chars. Branch on their title:
-   - **Recruiter / talent / HR / people ops:** open with THEIR hook (specific,
-     from the hooks column), then one line of my relevance, a real project and
-     real number from `resume-tailor-service/content/resume_bank.yaml` that
-     matches what their company builds, then name the role I applied to.
-   - **Engineer / founder / hiring manager / anyone else:** NEVER mention the
-     application, never ask for a referral or a job. Open with THEIR hook, then
-     ask one genuine question about the problem the company is working on, kept
-     at the product level: what they are building and why, the hard part of it,
-     where it is heading. Tie it to the one real thing of mine that aligns,
-     described in the same general terms ("building AI systems", "search and
-     retrieval", "shipping product end to end"), not as a feature list. End on
-     the question.
+   connection note, ≤ 300 chars. Every note, for every title, says why I am
+   writing (Harsh, 2026-12-14): I am asking about the open role and whether it is
+   remote. Shape: "Hi <first name>, I'm interested in the <exact role> role at
+   <company>. Is it open to remote hires?", then one line of what I build, in
+   general terms and true to `resume-tailor-service/content/resume_bank.yaml`,
+   then an offer to share my resume. Never ask for a referral. A short hook of
+   theirs is optional and only if it fits in the limit. Recruiter / talent / HR
+   and engineer / founder / manager notes all follow this shape.
    - **No tech stack in the message.** Do not name languages, frameworks,
      databases, or model names on either side. The exception is a single
      genuinely impactful detail I actually verified from their post or their
@@ -39,9 +47,8 @@ note cap. Use playwright mcp. This session sends nothing without approval
    - **Both:** no em-dashes, ever (`AGENTS.md` working style). No flattery
      filler, no "passionate", no "I'd love to", no "just wanted to reach out",
      no compliment openers. Read like one engineer to another.
-   - If the title is ambiguous, treat them as non-recruiter and ask the
-     question. Only an explicit recruiting/talent/HR title unlocks the
-     applied-to-role line.
+   - The role named must be the exact role on the dossier, never a guess. If the
+     dossier has no role or the role was skipped, do not send.
 3. Show ALL drafts in one batch: person | company | draft. Wait for approval/edits.
 4. After approval: save the approved text on the Person record, then send each
    request at human pace (30-60s apart, browse the profile briefly first). Use the

@@ -107,3 +107,22 @@ def test_a_model_call_span_carries_usage_but_not_content_by_default(monkeypatch)
     with telemetry.span("claude.cli") as current:
         telemetry.record_generation("the prompt", "the reply", payload, "claude-haiku-4-5")
     assert current.attributes["langfuse.observation.output"] == "the reply"
+
+
+def test_today_summary_counts_the_local_day_and_lists_what_matters():
+    from datetime import date, datetime, timezone
+
+    day = datetime(2026, 12, 14, 12, 0).astimezone()
+    stamp = day.astimezone(timezone.utc).isoformat()
+    jobs = [{"company": "Taskade", "role": "Engineer", "activities": [
+        {"kind": "applied", "title": "Applied by email: Taskade", "created_at": stamp},
+        {"kind": "note", "title": "Claimed", "created_at": stamp},
+        {"kind": "applied", "title": "Old", "created_at": "2026-11-01T10:00:00+00:00"},
+    ]}]
+    runs = [{"status": "completed", "tool": "gemini", "updated": stamp},
+            {"status": "blocked", "tool": "gemini", "updated": "2026-11-01T10:00:00+00:00"}]
+    out = system.today_summary(jobs, runs, today=date(2026, 12, 14))
+    assert out["counts"]["applied"] == 1
+    assert [i["company"] for i in out["items"]] == ["Taskade"]
+    assert out["runs"]["completed"] == 1 and out["runs"]["blocked"] == 0
+    assert out["runs"]["by_tool"] == {"gemini": 1}

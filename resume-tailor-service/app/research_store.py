@@ -2,7 +2,7 @@
 
 Searches (the remote job boards, Cursor or OpenCode portal sweeps) land here
 first, so the apply queue only ever holds roles someone chose to promote. Same backend
-as the dossiers (Neon when DATABASE_URL is set, a local JSON file otherwise), separate
+as the dossiers (local Postgres when DATABASE_URL is set, a JSON file otherwise), separate
 collection.
 """
 from __future__ import annotations

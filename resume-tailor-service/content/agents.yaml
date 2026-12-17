@@ -42,6 +42,7 @@ adapters:
     capabilities: [reason, web, browser_read]
     cost_tier: 3
     max_parallel: 2
+    enabled: false
   cursor:
     type: cli
     command: [cursor-agent, -p, --force, --trust, --model, grok-4.7-medium, --output-format, text, "{prompt}"]

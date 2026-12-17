@@ -132,6 +132,46 @@ export default function Settings() {
 
       {message && <p className="text-sm text-amber-300">{message}</p>}
 
+      {stats?.today && (
+        <section aria-label="Today" className="space-y-3">
+          <h2 className="jm-section-title">Today, {stats.today.date}</h2>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+            <Tile label="Applied" value={stats.today.counts.applied ?? 0} />
+            <Tile label="LinkedIn sent" value={stats.today.counts.outreach ?? 0} />
+            <Tile label="Emails sent" value={stats.today.counts.email_sent ?? 0} />
+            <Tile label="Replies" value={stats.today.counts.reply ?? 0} />
+            <Tile label="Researched" value={stats.today.counts.research ?? 0} />
+            <Tile label="Kits made" value={stats.today.counts.generated ?? 0} />
+            <Tile
+              label="Runs finished"
+              value={stats.today.runs.completed}
+              hint={`${stats.today.runs.blocked} blocked, ${stats.today.runs.running} active`}
+            />
+            <Tile
+              label="Done by agent"
+              value={Object.keys(stats.today.runs.by_tool).length}
+              hint={Object.entries(stats.today.runs.by_tool).map(([tool, n]) => `${tool} ${n}`).join(", ") || "none yet"}
+            />
+          </div>
+          {stats.today.items.length > 0 && (
+            <ul className="jm-panel divide-y divide-zinc-800 text-sm">
+              {stats.today.items.map((item, index) => (
+                <li key={`${item.at}-${index}`} className="flex gap-3 px-4 py-2">
+                  <span className="w-16 shrink-0 tabular-nums text-zinc-500">
+                    {new Date(item.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                  <span className="w-24 shrink-0 text-zinc-400">{item.kind.replace("_", " ")}</span>
+                  <span className="text-zinc-200">
+                    {item.company ? `${item.company}: ` : ""}
+                    {item.title}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       {stats && (
         <>
           <section aria-label="Totals" className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
