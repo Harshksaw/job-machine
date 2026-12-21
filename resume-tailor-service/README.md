@@ -15,8 +15,7 @@ key is needed.
 
 ```bash
 cd resume-tailor-service
-cp .env.example .env   # fill APPS_SCRIPT_URL / APPS_SCRIPT_READ_SECRET, or point
-                        # APPS_SCRIPT_URL at http://127.0.0.1:8799/exec for the mock
+cp .env.example .env   # set DATABASE_URL and GEMINI_API_KEY
 ```
 
 ## Run locally
@@ -25,12 +24,13 @@ cp .env.example .env   # fill APPS_SCRIPT_URL / APPS_SCRIPT_READ_SECRET, or poin
 ./scripts/start.sh
 ```
 
-This installs dependencies (`uv sync`), starts the mock Google Sheet server
-on port 8799 when `APPS_SCRIPT_URL` points at localhost, and starts the API
-on `http://127.0.0.1:8420`. Ctrl-C tears both down.
+This installs dependencies (`uv sync`) and starts the API on
+`http://127.0.0.1:8420`. Ctrl-C stops it.
 
-*Local-only — the service has no auth and binds to 127.0.0.1. Re-add a
-token dependency before exposing it on a network.*
+*It binds to 127.0.0.1. To reach it from another machine, set
+`JOB_MACHINE_API_TOKEN` (every `/api` call then needs `Authorization: Bearer`)
+and expose it only on a private network such as Tailscale. The VPS setup is
+`docker-compose.vps.yml` at the repo root.*
 
 ## Run via Docker
 

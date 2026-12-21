@@ -53,9 +53,8 @@ CLI (Claude Code) for its one LLM call — the same login you set up in step 1
 — so no separate Anthropic API key is needed.
 ```bash
 cd resume-tailor-service
-cp .env.example .env   # fill APPS_SCRIPT_URL / APPS_SCRIPT_READ_SECRET, or point
-                       # APPS_SCRIPT_URL at http://127.0.0.1:8799/exec for the mock
-./scripts/start.sh     # uv sync + mock sheet + API on http://127.0.0.1:8420
+cp .env.example .env   # set DATABASE_URL and GEMINI_API_KEY
+./scripts/start.sh     # uv sync + API on http://127.0.0.1:8420
 ```
 See `resume-tailor-service/README.md` for full setup, the Docker option, and
 the API shape.

@@ -58,7 +58,7 @@ def _handle_http_status(provider: str, status_code: int) -> None:
 
 
 def fetch_page(url: str, *, client: httpx.Client | None = None) -> dict[str, Any]:
-    """Fetch a public web page via: Crawl4AI -> direct httpx -> Jina Reader -> Firecrawl."""
+    """Fetch a public web page via: Crawl4AI -> direct httpx -> keyless Jina Reader."""
     from app.pipeline import sdk
 
     url = (url or "").strip()
@@ -111,15 +111,11 @@ def fetch_page(url: str, *, client: httpx.Client | None = None) -> dict[str, Any
             except Exception as exc:
                 errors.append(f"httpx {type(exc).__name__}")
 
-        # 3. Jina Reader (free tier, 20 RPM anonymous / 10M free tokens with JINA_API_KEY)
+        # 3. Jina Reader, keyless (20 RPM anonymous)
         allowed, reason = quotas.can_use("jina")
         if allowed:
-            headers = {"Accept": "text/plain"}
-            jina_key = os.environ.get("JINA_API_KEY", "").strip()
-            if jina_key:
-                headers["Authorization"] = f"Bearer {jina_key}"
             try:
-                resp = http.get(f"https://r.jina.ai/{url}", headers=headers)
+                resp = http.get(f"https://r.jina.ai/{url}", headers={"Accept": "text/plain"})
                 quotas.record("jina")
                 if resp.status_code == 200 and resp.text.strip():
                     return {"ok": True, "provider": "jina", "text": resp.text.strip()[:MAX_CHARS], "error": ""}
@@ -130,29 +126,6 @@ def fetch_page(url: str, *, client: httpx.Client | None = None) -> dict[str, Any
         else:
             errors.append(reason)
 
-        # 4. Firecrawl free tier (1,000 credits/mo with FIRECRAWL_API_KEY)
-        fc_key = os.environ.get("FIRECRAWL_API_KEY", "").strip()
-        if fc_key:
-            allowed, reason = quotas.can_use("firecrawl")
-            if allowed:
-                try:
-                    resp = http.post(
-                        "https://api.firecrawl.dev/v1/scrape",
-                        headers={"Authorization": f"Bearer {fc_key}"},
-                        json={"url": url, "formats": ["markdown"]},
-                    )
-                    quotas.record("firecrawl")
-                    if resp.status_code == 200:
-                        md = str(((resp.json() or {}).get("data") or {}).get("markdown") or "").strip()
-                        if md:
-                            return {"ok": True, "provider": "firecrawl", "text": md[:MAX_CHARS], "error": ""}
-                    _handle_http_status("firecrawl", resp.status_code)
-                    errors.append(f"firecrawl HTTP {resp.status_code}")
-                except Exception as exc:
-                    errors.append(f"firecrawl {type(exc).__name__}")
-            else:
-                errors.append(reason)
-
         return {"ok": False, "provider": "", "text": "", "error": "; ".join(errors) or "no fetch provider succeeded"}
     finally:
         if should_close:
@@ -160,7 +133,7 @@ def fetch_page(url: str, *, client: httpx.Client | None = None) -> dict[str, Any
 
 
 def web_search(query: str, *, limit: int = 5, client: httpx.Client | None = None) -> dict[str, Any]:
-    """Search the web via: Exa free -> Tavily free -> self-hosted SearXNG ($0 unlimited)."""
+    """Search the web via the self-hosted SearXNG instance ($0 unlimited)."""
     query = (query or "").strip()
     if not query:
         return {"ok": False, "provider": "", "results": [], "error": "empty query"}
@@ -168,66 +141,7 @@ def web_search(query: str, *, limit: int = 5, client: httpx.Client | None = None
     http, should_close = _client(client)
     errors: list[str] = []
     try:
-        # 1. Exa ($10/mo free credits, no CC)
-        exa_key = os.environ.get("EXA_API_KEY", "").strip()
-        if exa_key:
-            allowed, reason = quotas.can_use("exa")
-            if allowed:
-                try:
-                    resp = http.post(
-                        "https://api.exa.ai/search",
-                        headers={"x-api-key": exa_key},
-                        json={"query": query, "numResults": limit, "contents": {"text": {"maxCharacters": 400}}},
-                    )
-                    quotas.record("exa")
-                    if resp.status_code == 200:
-                        rows = [
-                            {
-                                "title": str(item.get("title") or "").strip(),
-                                "url": str(item.get("url") or "").strip(),
-                                "snippet": str(item.get("text") or "").strip()[:400],
-                            }
-                            for item in (resp.json() or {}).get("results") or []
-                            if isinstance(item, dict) and item.get("url")
-                        ]
-                        return {"ok": True, "provider": "exa", "results": rows[:limit], "error": ""}
-                    _handle_http_status("exa", resp.status_code)
-                    errors.append(f"exa HTTP {resp.status_code}")
-                except Exception as exc:
-                    errors.append(f"exa {type(exc).__name__}")
-            else:
-                errors.append(reason)
-
-        # 2. Tavily (1,000 free credits/mo, no CC)
-        tavily_key = os.environ.get("TAVILY_API_KEY", "").strip()
-        if tavily_key:
-            allowed, reason = quotas.can_use("tavily")
-            if allowed:
-                try:
-                    resp = http.post(
-                        "https://api.tavily.com/search",
-                        json={"api_key": tavily_key, "query": query, "max_results": limit, "search_depth": "basic"},
-                    )
-                    quotas.record("tavily")
-                    if resp.status_code == 200:
-                        rows = [
-                            {
-                                "title": str(item.get("title") or "").strip(),
-                                "url": str(item.get("url") or "").strip(),
-                                "snippet": str(item.get("content") or "").strip()[:400],
-                            }
-                            for item in (resp.json() or {}).get("results") or []
-                            if isinstance(item, dict) and item.get("url")
-                        ]
-                        return {"ok": True, "provider": "tavily", "results": rows[:limit], "error": ""}
-                    _handle_http_status("tavily", resp.status_code)
-                    errors.append(f"tavily HTTP {resp.status_code}")
-                except Exception as exc:
-                    errors.append(f"tavily {type(exc).__name__}")
-            else:
-                errors.append(reason)
-
-        # 3. Self-hosted SearXNG ($0 unlimited fallback)
+        # Self-hosted SearXNG ($0 unlimited)
         searxng_url = os.environ.get("SEARXNG_URL", "").strip().rstrip("/")
         if searxng_url:
             try:

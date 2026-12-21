@@ -254,9 +254,8 @@ file against a fresh render, so drift is detectable. Verified in sync on
 2026-08-07.
 
 `serve.sh` vs `start.sh`: `serve.sh` is the non-interactive supervised entrypoint
-(no mock sheet, never blocks on a TTY, `exec`s so KeepAlive restarts cleanly);
-`start.sh` is the manual per-session runner that also starts the mock sheet when
-`APPS_SCRIPT_URL` points at loopback.
+(never blocks on a TTY, `exec`s so KeepAlive restarts cleanly); `start.sh` is the
+manual per-session runner.
 
 **CI** (`.github/workflows/ci.yml`) is path-scoped to `resume-tailor-service/**`:
 

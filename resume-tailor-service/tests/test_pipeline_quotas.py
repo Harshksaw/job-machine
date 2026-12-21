@@ -8,8 +8,8 @@ from app.pipeline import quotas, router
 
 def test_quota_rpm_rpd_monthly_and_cooldown(monkeypatch):
     monkeypatch.setenv("JM_QUOTA_GEMINI_RPM", "10")  # 90% cap => 9
-    monkeypatch.setenv("JM_QUOTA_EXA_RPD", "2")  # 90% => max(1, 1) => 1
-    monkeypatch.setenv("JM_QUOTA_TAVILY_MONTHLY", "2")  # 90% => 1
+    monkeypatch.setenv("JM_QUOTA_JINA_RPD", "2")  # 90% => max(1, 1) => 1
+    monkeypatch.setenv("JM_QUOTA_SEARXNG_MONTHLY", "2")  # 90% => 1
     t = 1_700_000_000.0
 
     # RPM cap
@@ -23,21 +23,21 @@ def test_quota_rpm_rpd_monthly_and_cooldown(monkeypatch):
     assert quotas.can_use("gemini", now=t + 61)[0]
 
     # Daily cap
-    quotas.record("exa", now=t)
-    ok, reason = quotas.can_use("exa", now=t)
+    quotas.record("jina", now=t)
+    ok, reason = quotas.can_use("jina", now=t)
     assert not ok and "daily cap" in reason
-    assert quotas.can_use("exa", now=t + 86400)[0]
+    assert quotas.can_use("jina", now=t + 86400)[0]
 
     # Monthly cap
-    quotas.record("tavily", now=t)
-    ok, reason = quotas.can_use("tavily", now=t)
+    quotas.record("searxng", now=t)
+    ok, reason = quotas.can_use("searxng", now=t)
     assert not ok and "monthly cap" in reason
 
     # 429 cooldown
-    quotas.mark_rate_limited("jina", seconds=300, reason="HTTP 429", now=t)
-    ok, reason = quotas.can_use("jina", now=t + 10)
+    quotas.mark_rate_limited("github", seconds=300, reason="HTTP 429", now=t)
+    ok, reason = quotas.can_use("github", now=t + 10)
     assert not ok and "cooling down" in reason
-    assert quotas.can_use("jina", now=t + 301)[0]
+    assert quotas.can_use("github", now=t + 301)[0]
 
     # Unlimited self-hosted provider
     for _ in range(50):
@@ -45,8 +45,8 @@ def test_quota_rpm_rpd_monthly_and_cooldown(monkeypatch):
     assert quotas.can_use("crawl4ai", now=t)[0]
 
     # Router integration: over quota (in the current day) => meter_over_budget returns True
-    quotas.record("exa")
-    assert router.meter_over_budget("exa") is True
+    quotas.record("jina")
+    assert router.meter_over_budget("jina") is True
 
 
 def test_quotas_api_endpoint():

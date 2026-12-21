@@ -76,17 +76,11 @@ bold "5/6  resume-tailor-service .env (no secrets needed)"
 if [ -f resume-tailor-service/.env ]; then
   ok ".env already exists — leaving it untouched"
 elif [ "$MODE" = "docker" ]; then
-  # In a container, 127.0.0.1 is the container itself, so the host mock sheet is
-  # unreachable. /tailor (all the run needs) works regardless; the dashboard's
-  # sheet-reads stay disabled unless you point APPS_SCRIPT_URL at a real /exec.
   cp resume-tailor-service/.env.example resume-tailor-service/.env
-  ok "created resume-tailor-service/.env (APPS_SCRIPT_URL left blank; /tailor works, dashboard reads disabled)"
+  ok "created resume-tailor-service/.env from .env.example"
 else
   cp resume-tailor-service/.env.example resume-tailor-service/.env
-  grep -q '127.0.0.1:8799' resume-tailor-service/.env || printf \
-    '\n# Auto-set by setup.sh: point the dashboard read-source at the bundled mock.\nAPPS_SCRIPT_URL=http://127.0.0.1:8799/exec\nAPPS_SCRIPT_READ_SECRET=local-dev\n' \
-    >> resume-tailor-service/.env
-  ok "created resume-tailor-service/.env (points at the bundled mock sheet on :8799)"
+  ok "created resume-tailor-service/.env from .env.example"
 fi
 
 if [ "$MODE" = "docker" ]; then
@@ -151,7 +145,7 @@ else
       curl -s 127.0.0.1:8420/health          # is it up?
       ./scripts/install-launchd.sh --check   # does the agent match the repo?
       tail -f ../logs/dashboard.log          # watch it
-      ./scripts/start.sh                     # foreground run instead (adds mock sheet :8799)
+      ./scripts/start.sh                     # foreground run instead
 EOF
 fi
 cat <<'EOF'
