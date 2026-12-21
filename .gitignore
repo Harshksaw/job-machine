@@ -73,3 +73,7 @@ remote_candidates*.json
 
 # per-machine secret salt
 .hallmark/
+
+# One-off agent scratch scripts (hold dossier data)
+resume-tailor-service/update_dossier.py
+resume-tailor-service/update_job.py
