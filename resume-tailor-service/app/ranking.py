@@ -81,7 +81,8 @@ BIG_NAMES = frozenset({
     "comcast", "verizon", "at&t", "t-mobile",
 })
 
-_YC = re.compile(r"\b(?:yc\s?[a-z]?\d{0,2}|y combinator|work at a startup|workatastartup)\b", re.I)
+# ycombinator.com/companies is a YC company page; news.ycombinator.com (Hacker News) is not YC.
+_YC = re.compile(r"\b(?:yc\s?[a-z]?\d{0,2}|y combinator|work at a startup|workatastartup)\b|ycombinator\.com/companies", re.I)
 _FOUNDING = re.compile(r"\b(?:founding|co-?founder|founder)\b", re.I)
 _PARENS = re.compile(r"\(([^)]{2,40})\)")
 _HEADCOUNT = re.compile(

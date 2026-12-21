@@ -184,6 +184,17 @@ def _default_enqueue(job_id: str):
     return created
 
 
+RESEARCHED_BRIEF_CHARS = 400
+
+
+def _already_researched(job) -> bool:
+    """A workflow or agent already wrote this dossier's research, so a packet run would
+    only repeat it. A short stub brief does not count."""
+    if len((job.research_brief or "").strip()) >= RESEARCHED_BRIEF_CHARS:
+        return True
+    return any(a.title == "Stage complete" for a in job.activities)
+
+
 def _healthy_adapter_available(cfg) -> bool:
     blocked = router_module.HEALTH.blocked_families()
     return any(
@@ -365,6 +376,8 @@ def reconcile_once(
             if job.status not in OPEN_FOR_REFILL or job.id in active_job_ids or job.id in processed_packet_job_ids:
                 continue
             if any(a.kind == "applied" for a in job.activities):
+                continue
+            if _already_researched(job):
                 continue
             if (job.company or "").strip().lower() in applied_companies:
                 continue

@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app import job_store, workflows
-from app.models import JobWorkspaceInput
+from app.models import JobActivityInput, JobWorkspaceInput
 from app.pipeline import api as pipeline_api
 from app.pipeline import config, reconciler, store
 
@@ -212,3 +212,28 @@ def test_reconciler_never_retries_failed_runs_of_closed_dossiers(monkeypatch, tm
 
     actions = reconciler.reconcile_once(auto_refill=False)["actions"]
     assert [(a["kind"], a["run_id"]) for a in actions] == [("retry_pipeline", still_open.id)]
+
+
+def test_reconciler_skips_dossiers_a_workflow_already_researched(monkeypatch, tmp_path):
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    monkeypatch.setattr(workflows, "recent", lambda: [])
+    monkeypatch.setattr(reconciler, "_healthy_adapter_available", lambda cfg: True)
+    cfg = config.load_config().model_copy(update={"workers": 4})
+    monkeypatch.setattr(config, "load_config", lambda: cfg)
+
+    def with_brief(company, brief):
+        return job_store.add_job(JobWorkspaceInput(
+            company=company, role="Backend Engineer", job_url=f"https://example.com/{company.lower()}",
+            fit_score=8, status="discovered", location="Remote, United States", work_mode="remote",
+            research_brief=brief,
+        ))
+
+    with_brief("BriefedCo", "SUMMARY:\n" + "x" * 500)
+    stub = with_brief("StubCo", "short stub")
+    staged = _job(company="StagedCo")
+    job_store.add_activity(staged.id, JobActivityInput(kind="note", title="Stage complete", session="Workflow w1"))
+    fresh = _job(company="FreshCo")
+
+    enqueued = []
+    reconciler.reconcile_once(enqueue_fn=lambda jid: enqueued.append(jid))
+    assert sorted(enqueued) == sorted([stub.id, fresh.id])

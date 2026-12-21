@@ -237,3 +237,11 @@ def test_aggregator_closed_guard_for_high_fit_linkedin_without_apply_url(isolate
     assert res.steps["liveness"].output["state"] == "aggregator_closed_check_ats"
     assert "aggregator_closed_check_ats" in job_store.get_job(job.id).notes
 
+
+
+def test_yc_company_page_url_is_yc_but_hacker_news_is_not():
+    from app.ranking import is_yc_listing
+
+    assert is_yc_listing(url="https://www.ycombinator.com/companies/mixrank/jobs/Fnwsojk-j")
+    assert not is_yc_listing(url="https://news.ycombinator.com/item?id=50339013")
+    assert not is_yc_listing(source="Harsh file", company="MixRank", url="https://jobs.ashbyhq.com/mixrank/1")
