@@ -38,7 +38,7 @@ def test_mutating_routes_need_the_dashboard_header(client):
 def test_put_saves_a_new_version_and_rollback_restores(client):
     body = client.get("/api/pipeline/config").json()
     body["workers"] = 7
-    body["adapters"]["cursor"]["enabled"] = False
+    body["adapters"]["claude_haiku"]["enabled"] = False
 
     saved = client.put("/api/pipeline/config", json=body, headers=HEADERS)
     assert saved.status_code == 200
@@ -50,7 +50,7 @@ def test_put_saves_a_new_version_and_rollback_restores(client):
 
     rolled = client.post("/api/pipeline/config/rollback/1", headers=HEADERS).json()
     assert rolled["version"] == 3
-    assert rolled["adapters"]["cursor"]["enabled"] is True
+    assert rolled["adapters"]["claude_haiku"]["enabled"] is True
     assert client.post("/api/pipeline/config/rollback/99", headers=HEADERS).status_code == 404
 
     reset = client.post("/api/pipeline/config/reset", headers=HEADERS).json()

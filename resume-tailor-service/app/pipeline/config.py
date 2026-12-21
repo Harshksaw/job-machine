@@ -32,7 +32,7 @@ Capability = Literal["cheap", "reason", "web", "browser_read"]
 API_PROVIDERS = ("gemini",)
 # `sdk` model strings are "<provider>:<model>". google-gla is the Pydantic AI v1 name for
 # Google AI Studio, kept as an alias of v2's "google". Only ollama (local) needs no key.
-SDK_PROVIDERS = ("openrouter", "openai", "anthropic", "google", "google-gla", "ollama", "groq")
+SDK_PROVIDERS = ("openrouter", "openai", "anthropic", "google", "google-gla", "ollama")
 SDK_KEYLESS = ("ollama",)
 # Built in tools an sdk agent may be given (app/pipeline/sdk.py).
 SDK_TOOLS = ("web_fetch", "dossier_read", "web_search", "github_org_people")

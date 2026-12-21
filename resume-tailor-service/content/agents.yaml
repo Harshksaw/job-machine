@@ -8,7 +8,7 @@
 #
 # Command placeholders: {prompt} (required for cli), {schema} (the step's JSON schema).
 # sdk adapters take a Pydantic AI model string, provider:model, with provider one of
-# openrouter, openai, anthropic, google (google-gla), ollama; `tools` are built in read
+# openai, anthropic, google (google-gla), openrouter, ollama; `tools` are built in read
 # only tools (web_fetch, dossier_read) and `mcp` names entries of `mcp_servers`.
 # `family` is the tool name used by app/agent_health.py and tools/ai-meter, so a blocked
 # or over budget tool drops out of every chain that uses it.
@@ -51,6 +51,7 @@ adapters:
     capabilities: [reason, web, browser_read]
     cost_tier: 3
     max_parallel: 2
+    enabled: false
   opencode_free:
     type: cli
     command: [opencode, run, --auto, -m, opencode/big-pickle, "{prompt}"]
@@ -59,6 +60,7 @@ adapters:
     capabilities: [web]
     cost_tier: 1
     max_parallel: 1
+    enabled: false
   antigravity:
     type: cli
     command: [agy, --dangerously-skip-permissions, -p, "{prompt}"]
@@ -67,18 +69,6 @@ adapters:
     capabilities: [reason, web, browser_read]
     cost_tier: 3
     max_parallel: 1
-  openrouter_haiku:
-    # In process agent on Pydantic AI (spec 13.1). One OpenRouter key reaches many
-    # vendors, so losing one is a model string change. Disabled by default so setting
-    # OPENROUTER_API_KEY for openrouter_free never spends paid credits.
-    type: sdk
-    model: "openrouter:anthropic/claude-haiku-4.5"
-    key_env: OPENROUTER_API_KEY
-    family: openrouter
-    tools: [web_fetch, dossier_read]
-    capabilities: [cheap, reason, web]
-    cost_tier: 2
-    max_parallel: 2
     enabled: false
   gemini_flash:
     # The same in process agent on a direct Google AI Studio key.
@@ -90,39 +80,7 @@ adapters:
     capabilities: [cheap, reason, web]
     cost_tier: 2
     max_parallel: 2
-    enabled: false
-  groq_llama:
-    # Free tier LPU inference (auto-skipped until GROQ_API_KEY is set).
-    type: sdk
-    model: "groq:llama-3.3-70b-versatile"
-    key_env: GROQ_API_KEY
-    family: groq
-    tools: [web_fetch, dossier_read, web_search, github_org_people]
-    capabilities: [cheap, reason, web]
-    cost_tier: 1
-    max_parallel: 2
     enabled: true
-  openrouter_free:
-    # Free rotating OpenRouter tier (45 RPD cap in quotas.py, auto-skipped without key).
-    type: sdk
-    model: "openrouter:meta-llama/llama-3.3-70b-instruct:free"
-    key_env: OPENROUTER_API_KEY
-    family: openrouter_free
-    tools: [web_fetch, dossier_read, web_search, github_org_people]
-    capabilities: [cheap, reason, web]
-    cost_tier: 1
-    max_parallel: 2
-    enabled: true
-  ollama_local:
-    # $0 unlimited local/VPS fallback (enable when Ollama is running).
-    type: sdk
-    model: "ollama:qwen2.5:7b"
-    family: ollama
-    tools: [web_fetch, dossier_read, web_search, github_org_people]
-    capabilities: [cheap, reason, web]
-    cost_tier: 1
-    max_parallel: 1
-    enabled: false
 capability_caps:
   browser_read: 2
 steps: {}

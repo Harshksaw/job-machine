@@ -51,8 +51,8 @@ services:
       - ./resume-tailor-service/.env.vps
     environment:
       DATABASE_URL: postgresql://jobmachine:${POSTGRES_PASSWORD:-change-me-local}@postgres:5432/jobmachine
-      PIPELINE_WORKERS: ${PIPELINE_WORKERS:-4}
-      RECONCILER_SECONDS: ${RECONCILER_SECONDS:-120}
+      PIPELINE_WORKERS: ${PIPELINE_WORKERS:-0}
+      RECONCILER_SECONDS: ${RECONCILER_SECONDS:-0}
       QUICK_FILL_LEARN_MINUTES: "0"
       CRAWL4AI_URL: http://crawl4ai:11235
       CRAWL4AI_API_TOKEN: ${CRAWL4AI_API_TOKEN:-}

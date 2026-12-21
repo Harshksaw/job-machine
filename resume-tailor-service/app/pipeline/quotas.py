@@ -22,8 +22,6 @@ WINDOW_SECONDS = 60.0
 # None means unlimited (e.g. self-hosted Crawl4AI, SearXNG, local Ollama, free OpenCode).
 DEFAULT_LIMITS: dict[str, dict[str, int | None]] = {
     "gemini": {"rpm": 10, "rpd": 800, "monthly": None},
-    "groq": {"rpm": 25, "rpd": 900, "monthly": None},
-    "openrouter_free": {"rpm": 15, "rpd": 45, "monthly": None},
     "exa": {"rpm": 10, "rpd": None, "monthly": 2200},
     "tavily": {"rpm": 10, "rpd": None, "monthly": 900},
     "jina": {"rpm": 18, "rpd": None, "monthly": None},

@@ -174,22 +174,11 @@ def test_an_adapter_without_its_key_is_skipped_and_says_why(monkeypatch):
     assert [spec.name for spec in chain] == ["or", "cli"]
 
 
-def test_openrouter_is_enabled_by_default_but_skipped_without_its_key(monkeypatch):
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+def test_default_adapters_are_claude_and_gemini_only():
     defaults = config.load_defaults()
-    assert defaults.adapters["openrouter_free"].enabled is True
-    assert defaults.adapters["openrouter_haiku"].enabled is False
-    assert "web" in defaults.adapters["groq_llama"].capabilities
-    assert "web" in defaults.adapters["openrouter_free"].capabilities
-    health = Health(blocked_families=lambda: set())
-
-    names = [s.name for s in resolve_chain(_Step(), defaults, health=health, ledger_stats={}, rng=random.Random(0))]
-    assert "openrouter_free" not in names
-    assert "openrouter_haiku" not in names
-
-    rows = {row["name"]: row for row in _client().get("/api/pipeline/adapters").json()}
-    assert rows["openrouter_free"]["key_set"] is False
-    assert rows["openrouter_free"]["health"]["reason"] == "OPENROUTER_API_KEY is not set"
+    enabled = {name for name, spec in defaults.adapters.items() if spec.enabled}
+    assert enabled == {"gemini_lite", "claude_haiku", "gemini_flash"}
+    assert not any(name.startswith(("openrouter", "groq", "ollama")) for name in defaults.adapters)
 
 
 # 4. hot reload: the stored config is read per call
