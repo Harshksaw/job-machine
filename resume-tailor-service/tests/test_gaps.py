@@ -291,3 +291,22 @@ def test_duplicate_of_applied_dossier_is_flagged(store):
     job = _job(job_url="https://example.com/b")
     _handoff(job.id, questions=[{"label": "Why?", "required": True}])
     assert _row(job.id)["duplicate_of"] == done.id
+
+
+def test_standing_rule_fills_gap_draft_when_missing_from_personal_table(store):
+    job = _job(location="Remote, United States")
+    _handoff(
+        job.id,
+        questions=[{"label": "Do you require visa sponsorship?", "required": True}],
+        blanks=[{"label": "How did you hear about us?", "reason": "unmatched select"}],
+    )
+    by_label = {g["label"]: g for g in _row(job.id)["gaps"]}
+    assert by_label["Do you require visa sponsorship?"]["draft"] == "No"
+    assert by_label["Do you require visa sponsorship?"]["source"] == "standing"
+    assert by_label["How did you hear about us?"]["draft"] == "Company careers page"
+    assert by_label["How did you hear about us?"]["source"] == "standing"
+    # Existing personal answer wins over standing rule ("Earliest start" is in SYNTHETIC).
+    _handoff(job.id, questions=[{"label": "Earliest start", "required": True}])
+    earliest = {g["label"]: g for g in _row(job.id)["gaps"]}["Earliest start"]
+    assert earliest["draft"] == "Sometime 2099"
+    assert earliest["source"] == "personal"

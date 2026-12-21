@@ -497,6 +497,9 @@ class GenerateAnswerRequest(BaseModel):
     question: str
     constraints: str = ""
     session: str = ""
+    options: list[str] = Field(default_factory=list)
+    kind: str = "text"
+    required: bool | None = None
 
     @field_validator("question")
     @classmethod

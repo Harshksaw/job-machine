@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-BASE = "http://127.0.0.1:8420"
+BASE = (os.environ.get("JOB_MACHINE_API") or os.environ.get("RESUME_TAILOR_URL") or "http://127.0.0.1:8420").strip().rstrip("/")
 LOG_DIR = Path(__file__).resolve().parents[2] / "logs" / "agents"
 HUNG_AFTER = 15 * 60
 ACTIVE = {"running", "queued"}

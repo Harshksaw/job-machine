@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import urllib.request
 from collections import Counter
@@ -34,7 +35,8 @@ def _call(method: str, url: str, body: dict | None = None, timeout: int = 180) -
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--service-url", default="http://127.0.0.1:8420")
+    default_api = (os.environ.get("JOB_MACHINE_API") or os.environ.get("RESUME_TAILOR_URL") or "http://127.0.0.1:8420").strip().rstrip("/")
+    parser.add_argument("--service-url", default=default_api)
     parser.add_argument("--browser", action="store_true")
     parser.add_argument("--id", action="append", default=[])
     args = parser.parse_args()

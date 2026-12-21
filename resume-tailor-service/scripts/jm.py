@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -31,7 +32,7 @@ sys.path.insert(0, str(SERVICE))
 from app.regions import hiring_priority, reviewed_tier, work_priority_tier  # noqa: E402
 
 REPO = SERVICE.parent
-API = "http://127.0.0.1:8420"
+API = (os.environ.get("JOB_MACHINE_API") or os.environ.get("RESUME_TAILOR_URL") or "http://127.0.0.1:8420").strip().rstrip("/")
 TOOLS = ("cursor", "codex", "opencode", "antigravity", "gemini", "claude")
 ACTIVE = {"queued", "running"}
 LANES = {

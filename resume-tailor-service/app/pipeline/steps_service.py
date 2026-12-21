@@ -19,7 +19,7 @@ import uuid
 from pathlib import Path
 from typing import Callable
 
-from app import job_store, llm
+from app import job_store, llm, standing_answers
 from app.application_kit import _answer_schema, _judgment_clarification, _kit_schema, generate_answer, generate_kit
 from app.bank import load_bank
 from app.errors import JobGenerationError
@@ -214,7 +214,23 @@ def answers_step(complete: Complete | None = None, *, bank_path: Path | None = N
             if _key(field.label) in existing:
                 skipped.append({"label": field.label, "why": "already answered"})
                 continue
+            # `required` defaults to False on a FormField, which only means "not marked required".
+            # Pass it when it is True, and let the label's own "(optional)" decide the rest.
             judgment = _judgment_clarification(field.label) is not None
+            standing = standing_answers.resolve(
+                ctx.job, field.label, field.options, field.kind, True if field.required else None
+            ) if (judgment or not _personal(field)) else None
+            if standing is not None and standing.blank:
+                skipped.append({"label": field.label, "why": standing.note})
+                continue
+            if standing is not None:
+                stamp = now_iso()
+                new.append(ApplicationAnswer(
+                    id=uuid.uuid4().hex, created_at=stamp, updated_at=stamp, question=field.label,
+                    answer=standing.answer, constraints="standing rule", source_ids=[],
+                ))
+                existing.add(_key(field.label))
+                continue
             if not judgment and _personal(field):
                 skipped.append({"label": field.label, "why": "personal value, from PERSONAL-ANSWERS.md"})
                 continue

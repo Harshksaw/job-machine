@@ -21,6 +21,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from app import service_url
+
 REPO = Path(__file__).resolve().parents[2]
 LOG_DIR = REPO / "logs" / "agents"
 _EXTRA_PATHS = [str(Path.home() / ".local/bin"), str(Path.home() / ".opencode/bin")] + ["/opt/homebrew/bin", "/usr/local/bin"]
@@ -257,14 +259,17 @@ def _watchdog(proc: subprocess.Popen, log_path: Path) -> None:
 # research (45 minute timeouts), so mimo is out and big-pickle is listed three times to weight the draw.
 # 2026-12-02 smoke test of "reply ok": flint-40b-free answered in 3s; big-pickle and deepseek-v4.1-flash-free
 # gave no reply in 45s and 90s (the "Worker timed out" blocks), beam-free returned garbage. Keep big-pickle once.
-OPENCODE_FREE_MODELS = ["opencode/flint-40b-free", "opencode/flint-40b-free", "opencode/big-pickle"]
+# 2026-12-19: flint-40b-free and beam-free now return "Unexpected server error" in about a second, so every run
+# that drew flint (two of three) died at once. big-pickle, deepseek-v4.1-flash-free and mimo-v2.6-flash-free
+# answered "reply ok"; big-pickle is the only one with a record of finishing real batches, so it is the whole pool.
+OPENCODE_FREE_MODELS = ["opencode/big-pickle"]
 # 2026-11-29: deepseek-v4-pro is hosted outside the US and Europe and is refused until Harsh selects Global in the
 # OpenCode console privacy settings, so the go tier uses US hosted models that answered a smoke test.
 OPENCODE_GO_MODELS = ["opencode-go/claude-haiku-5-5", "opencode-go/gpt-5.6-luna"]
 # "mixed" spends the Go plan on most runs (both models answered in 3s on 2026-12-02) and keeps one in
 # five on the free tier, so the weekly Go allowance and the free pool are both used.
 OPENCODE_MODELS = {"free": OPENCODE_FREE_MODELS, "go": OPENCODE_GO_MODELS,
-                   "mixed": [*OPENCODE_GO_MODELS, *OPENCODE_GO_MODELS, "opencode/flint-40b-free"]}
+                   "mixed": [*OPENCODE_GO_MODELS, *OPENCODE_GO_MODELS, "opencode/big-pickle"]}
 
 
 def _opencode_model() -> str:
@@ -413,6 +418,7 @@ def start(tool: str, task: str, job_id: str | None = None) -> dict:
 
 
 def launch(tool: str, task: str, job_id: str | None, prompt: str):
+    prompt = service_url.apply_api_url(prompt)
     # launchd starts the service with a minimal PATH, so look in the usual install dirs.
     binary = shutil.which(TOOLS[tool][0], path=os.pathsep.join([*_EXTRA_PATHS, os.environ.get("PATH", "")]))
     if binary is None:

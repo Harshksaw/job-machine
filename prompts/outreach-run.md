@@ -18,6 +18,28 @@ outreach unless a named engineer on the team is the contact. When ranking the qu
 startup dossiers and posters of a job post ahead of everything else, and drop founder drafts
 for companies with more than a few dozen staff.
 
+**When to use InMail credits:** Check the actual plan, remaining credits, and next
+renewal or expiry before picking the send channel. Use a regular message for an
+existing connection or a connection note when that route makes sense. Consider
+InMail when the balance is near the plan's rollover cap and the next renewal
+would add fewer credits, or when credits are due to expire. On Premium Career,
+the 15-credit cap and 5-credit monthly allotment mean that a balance above 10
+before renewal would leave some of the next allotment unused.
+
+- First pick live roles scored 8 or higher at small companies where the employer
+  can hire someone working remotely from Kelowna. Prefer the job poster, hiring
+  manager, or recruiter assigned to the role. For US, UK, and Australian roles,
+  check the actual hiring location separately from the company's location.
+- A strong match with unclear hiring scope can qualify if the contact can answer
+  whether the role is open to someone working from BC. Consider a 6 or 7 only
+  when credits would otherwise go unused, the role is live, there is a specific
+  match in the resume bank, and the contact owns the opening. Pull those dossiers
+  explicitly for this exception to the usual 8+ queue.
+- Check the Person record and dossier activity before drafting to avoid a repeat
+  message. Include the InMail draft, contact, and reason for spending a credit
+  in the approval batch. Log an approved send as `outreach` with channel `InMail`
+  and the exact message. Track InMail separately from connection requests.
+
 1. Open `http://127.0.0.1:8420/` -> Dossiers + People (or read
    `GET /api/jobs` and `GET /api/people`). Build the queue from active dossiers
    with fit ≥ 8 and people in `to-reach`/`queued`, newest first. Use the Sheet

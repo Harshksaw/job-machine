@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 from app.models import JobWorkspace
 
-from app import agent_health, agent_runs, job_store
+from app import agent_health, agent_runs, job_store, service_url
 
 # The research prompt makes a worker post "Claimed by Cursor research-job" and stop on any such
 # note from the last 2 hours. Under a supervisor that note is the earlier attempt's own, so every
@@ -142,7 +142,7 @@ def route(stage="research-job"):
 
 
 def worker_dossier(job_id, session=None, *, filling=False):
-    url = f"http://127.0.0.1:8420/api/jobs/{job_id}"
+    url = f"{service_url.api_url()}/api/jobs/{job_id}"
     if session:
         response = httpx.post(url + "/workflow-claim", headers={"X-Job-Machine": "dashboard"},
                               json={"session": session, "filling": filling}, timeout=30)
@@ -175,7 +175,10 @@ def attempt(run, tool, session):
         return True
     # A blocked report from a previous attempt remains as history.
     blocked_id = uuid.uuid4().hex
-    prompt = WORKER_CLAIM_STEP.sub(SUPERVISED_CLAIM, agent_runs.JOB_TASKS[stage]["prompt"].format(job_id=job_id))
+    prompt = WORKER_CLAIM_STEP.sub(
+        SUPERVISED_CLAIM,
+        service_url.apply_api_url(agent_runs.JOB_TASKS[stage]["prompt"].format(job_id=job_id)),
+    )
     prompt += (
         f"\nSupervisor assignment {session}. Your supervisor already atomically claimed this job for you. "
         "Use that claim for this assignment; do not add a separate claim. Call our API with curl from the "

@@ -12,8 +12,11 @@ export PATH="$HOME/.local/bin:/opt/homebrew/bin:/Library/TeX/texbin:/usr/local/b
 # Load .env (APPS_SCRIPT_URL / secrets) if present.
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
 
+HOST="${JOB_MACHINE_HOST:-127.0.0.1}"
+PORT="${JOB_MACHINE_PORT:-8420}"
+
 # Timestamp each boot so restarts are visible in the log.
-echo "[serve] $(date '+%Y-%m-%dT%H:%M:%S%z') starting uvicorn on 127.0.0.1:8420 (pid $$)"
+echo "[serve] $(date '+%Y-%m-%dT%H:%M:%S%z') starting uvicorn on ${HOST}:${PORT} (pid $$)"
 
 # exec so launchd supervises the real process and KeepAlive restarts work cleanly.
-exec uv run uvicorn app.main:app --host 127.0.0.1 --port 8420
+exec uv run uvicorn app.main:app --host "$HOST" --port "$PORT"

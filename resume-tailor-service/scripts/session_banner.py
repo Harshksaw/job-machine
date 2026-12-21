@@ -8,10 +8,11 @@ fails: if the service is down the banner says so instead of raising.
 from __future__ import annotations
 
 import json
+import os
 import urllib.request
 from datetime import datetime, timezone
 
-API = "http://127.0.0.1:8420"
+API = (os.environ.get("JOB_MACHINE_API") or os.environ.get("RESUME_TAILOR_URL") or "http://127.0.0.1:8420").strip().rstrip("/")
 
 CHEAT_SHEET = """Job Machine commands (full page: docs/HANDBOOK.md, run /jm-help to show it):
 /jm-brainstorm plan only | /jm-research | /jm-apply | /jm-outreach | /jm-status | /jm-health | /jm-logs | /jm-help
@@ -34,7 +35,7 @@ def banner() -> str:
         jobs = get("/api/jobs")
         stats = get("/api/system/stats")
     except Exception:  # noqa: BLE001 - a banner must never break the session
-        return "Job Machine: dashboard is not answering on 127.0.0.1:8420. Run /jm-health to see why."
+        return f"Job Machine: dashboard is not answering on {API}. Run /jm-health to see why."
     now = datetime.now(timezone.utc)
     running = sum(run["status"] == "running" for run in runs)
     queued = sum(run["status"] == "queued" for run in runs)

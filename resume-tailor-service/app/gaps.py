@@ -24,7 +24,7 @@ from pathlib import Path
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from app import application_kit, job_store, session_store
+from app import application_kit, job_store, session_store, standing_answers
 from app.bank import load_bank
 from app.errors import ClaudeCliError, JobDecisionConflictError, JobGenerationError
 from app.fillers import HANDOFF_TITLE
@@ -288,7 +288,17 @@ def _gap(label: str, required: bool, kind: str, *, job: JobWorkspace, reason: st
         if value:
             gap.update(draft=value, source="personal")
         else:
-            gap["note"] = PERSONAL_NOTE
+            standing = standing_answers.resolve(
+                job, label, required=True if required else None,
+                answers_path=answers_path or ANSWERS_PATH,
+            )
+            if standing is not None:
+                if standing.blank:
+                    gap["note"] = standing.note
+                else:
+                    gap.update(draft=standing.answer, source="standing")
+            else:
+                gap["note"] = PERSONAL_NOTE
         return gap
     if kind == "free_text":
         saved = _match_answer(job, label)
@@ -300,6 +310,16 @@ def _gap(label: str, required: bool, kind: str, *, job: JobWorkspace, reason: st
     value = lookup_personal(label, answers_path)  # a select the index already answers
     if value:
         gap.update(draft=value, source="personal")
+    else:
+        standing = standing_answers.resolve(
+            job, label, required=True if required else None,
+            answers_path=answers_path or ANSWERS_PATH,
+        )
+        if standing is not None:
+            if standing.blank:
+                gap["note"] = standing.note
+            else:
+                gap.update(draft=standing.answer, source="standing")
     return gap
 
 

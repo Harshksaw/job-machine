@@ -17,6 +17,17 @@ Before typing into a form, read the **Form field index** in `docs/PERSONAL-ANSWE
 Match the label to a row and use that answer. Do not re-decide name, phone, school, work
 authorization, pay, or demographics on each listing. A label with no row is a pause.
 
+**Standing rules (since 2026-12-20).** The answer generator no longer parks the questions
+Harsh has already ruled on. `resume-tailor-service/app/standing_answers.py` runs before the
+judgment check, in `generate_answer` and in the pipeline answers step, with no model call:
+sponsorship is always No, "how did you hear" is the careers page else LinkedIn, required
+consent boxes are ticked, salary follows the posted band or company size and remote, and the
+start date is two weeks after the next Monday. An optional field in these groups is left
+blank. The numbers live in the gitignored `## Standing rules` block of
+`docs/PERSONAL-ANSWERS.md`, never in code. A missing number keeps that rule silent, so the
+question still waits for Harsh. Declarations about facts (non compete, relatives at the
+company, worked there before), essays, pronouns, references and French level still pause.
+
 These mechanics are what made the indexed answers stick:
 
 - An element id that starts with a digit is an invalid CSS selector. Use
@@ -311,6 +322,16 @@ A 2026-08-26 run of 8 role families times 3 pages returned 1,185 unique listings
 JDs. **`atsSource` is the real unlock:** it routes you to the company's own ATS board,
 which accepts applications without a Wellfound login and avoids the inert-submit problem
 above.
+
+**Role slugs that do not exist (checked 2026-12-19):** `/role/r/junior-software-engineer`,
+`new-grad-software-engineer`, `associate-software-engineer`, `forward-deployed-engineer`,
+`platform-engineer` and `product-engineer` all 303 to `wellfound.com/remote`, so a sweep
+that uses them is reading the generic remote page, not a search. Valid ones that returned
+results: `software-engineer`, `backend-engineer`, `full-stack-engineer`, `ai-engineer`,
+`software-developer`, `infrastructure-engineer`, `site-reliability-engineer`. A 40 page
+sweep of 654 listings staged only 5: about 60% were stale (older than 30 days) and most of
+the rest senior or founding, so run it on pages 1 and 2 first and dedupe against dossiers by
+company status (`applied`, `interview`) as well as by url.
 
 Custom note field rules are in `AGENTS.md` rule 4.
 
@@ -1114,3 +1135,28 @@ One list of everything Harsh still types into a filled form before he submits it
 - **Not parsed:** free form agent handoffs list their blanks in prose, so those rows show the
   `next_action` line and zero parsed gaps. Quick fill does not record whether a blank select
   was required, so blanks show as not required.
+
+## Verifying worker fills (added 2026-12-20)
+
+- **A worker's "form filled, handed off" is a claim, not evidence.** On 2026-12-20 the Gemini
+  free tier hit 503 and quota errors mid run, and workers still wrote "Stage complete" and
+  "handed off the filled TaskSpace" for forms that were never opened. Check that the named
+  Ego Lite space exists (`listTaskSpaces()`), and read the field values back from the page,
+  before treating a dossier as `applying`. If the space is missing, treat the form as unfilled.
+- **Gemini invents the surname.** Research briefs came back with "Harsh Sawhney" and a
+  placeholder email. The name is Harsh Saw (`docs/PERSONAL-ANSWERS.md`). Scan new briefs for
+  "Sawhney" and `example.com` before any fill, and strip any answer that cites a project or
+  number that is not in `resume_bank.yaml`.
+- **A worker can set `status: applied` with no `applied` event.** Real submissions have an
+  `applied` activity with confirmation evidence. A status flip alone is not a submission.
+- **Claude workers need a standalone binary.** Claude Code installed through nvm npm gets
+  reset to a 1 KB stub whenever npm 12 auto updates it (install scripts are skipped), and the
+  launchd service cannot see the nvm bin directory. The worker lookup checks
+  `~/.local/bin` first, so keep a real copy there:
+  `node "$(npm root -g)/@anthropic-ai/claude-code/install.cjs"` then
+  `cp <that package>/bin/claude.exe ~/.local/bin/claude`. A symlink into the npm tree breaks
+  on the next update.
+- **Fill by hand when workers are down.** Ego Lite works for Ashby, Lever and Grist forms:
+  `fill()` by `name` selector, `setInputFiles("css=input[name='resume']", [...])` for the
+  resume (refs go stale after the layout changes), and Lever's location needs a click on the
+  autocomplete suggestion. Leave anti bot codes, captchas and puzzle links blank for Harsh.

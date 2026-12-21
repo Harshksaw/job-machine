@@ -23,7 +23,9 @@ import httpx
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-DEFAULT_API = "http://127.0.0.1:8420"
+from app import service_url
+
+DEFAULT_API = service_url.DEFAULT_API
 # The service's guard header for writes (app/search.py _require_dashboard).
 _WRITE_HEADERS = {"X-Job-Machine": "dashboard"}
 # Fields a patch may never touch: identity, history, and the application record.
@@ -37,7 +39,7 @@ class Api:
     """Thin client over the service routes the tools use."""
 
     def __init__(self, client: httpx.Client | None = None, base_url: str | None = None):
-        base = (base_url or os.environ.get("JOB_MACHINE_API") or DEFAULT_API).rstrip("/")
+        base = (base_url or service_url.api_url()).rstrip("/")
         self._client = client or httpx.Client(base_url=base, timeout=30)
 
     def request(self, method: str, path: str, **kwargs) -> Any:

@@ -19,7 +19,7 @@ SAMPLE_JDS = [
 
 
 def main() -> int:
-    base_url = os.environ.get("RESUME_TAILOR_URL", "http://localhost:8420")
+    base_url = (os.environ.get("JOB_MACHINE_API") or os.environ.get("RESUME_TAILOR_URL") or "http://127.0.0.1:8420").strip().rstrip("/")
 
     failures = []
     for company, role, jd_text in SAMPLE_JDS:

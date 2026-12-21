@@ -136,7 +136,8 @@ def test_packet_pipeline_end_to_end_reaches_packet_ready_with_a_brief():
     assert [f.label for f in saved.form_fields] == [f["label"] for f in FORM["fields"]]
     questions = {a.question: a for a in saved.application_answers}
     assert set(questions) == {"Why Acme Cloud?", "Do you require visa sponsorship?"}
-    assert questions["Do you require visa sponsorship?"].needs_user_input
+    sponsorship = questions["Do you require visa sponsorship?"]
+    assert sponsorship.answer == "No" and not sponsorship.needs_user_input  # a standing rule
     assert saved.review.passed is True
     assert [p.name for p in people_store.people_for_job(job.id, job.company, job.role)] == ["Dana Lee"]
     # The brief and the status.
@@ -146,7 +147,7 @@ def test_packet_pipeline_end_to_end_reaches_packet_ready_with_a_brief():
     assert "Fit: 8/10" in brief["SUMMARY"]
     assert "No Go in production" in saved.notes
     assert "Why Acme Cloud?" in brief["WHAT TO PUT IN"]
-    assert "Do you require visa sponsorship?" in brief["NEEDS HARSH"]
+    assert brief["NEEDS HARSH"].strip() == "nothing flagged"  # sponsorship is a standing rule now
     assert "Dana Lee" in brief["PEOPLE"]
     assert "\u2014" not in saved.research_brief
     # Nothing was sent anywhere: people start at to-reach.

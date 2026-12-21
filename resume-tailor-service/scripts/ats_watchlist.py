@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import re
 import sys
 import urllib.error
@@ -27,7 +28,7 @@ from app.job_store import canonical_job_url  # noqa: E402
 from app.ranking import hard_filter  # noqa: E402
 from app.titles import SENIOR_TITLE, TITLE_DROP, TITLE_KEEP  # noqa: E402
 
-API_URL = "http://127.0.0.1:8420"
+API_URL = (os.environ.get("JOB_MACHINE_API") or os.environ.get("RESUME_TAILOR_URL") or "http://127.0.0.1:8420").strip().rstrip("/")
 USER_AGENT = "job-machine-ats-watchlist/1.0 (personal job search)"
 PROVIDERS = {"greenhouse", "lever", "ashby"}
 

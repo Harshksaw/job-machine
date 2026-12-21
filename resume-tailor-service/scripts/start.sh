@@ -22,5 +22,7 @@ if printf '%s' "${APPS_SCRIPT_URL:-}" | grep -qE '127\.0\.0\.1|localhost'; then
   MOCK_PID=$!
 fi
 
-echo "Starting API on http://127.0.0.1:8420 …"
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8420
+JM_HOST="${JOB_MACHINE_HOST:-127.0.0.1}"
+JM_PORT="${JOB_MACHINE_PORT:-8420}"
+echo "Starting API on http://${JM_HOST}:${JM_PORT} …"
+uv run uvicorn app.main:app --host "$JM_HOST" --port "$JM_PORT"

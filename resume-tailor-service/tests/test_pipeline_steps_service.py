@@ -173,20 +173,45 @@ def test_answers_drafts_free_text_and_flags_judgment_fields_for_harsh():
     project = answers["Tell us about a project you built (GitHub link optional)"]
     assert project.answer.startswith("I built a RAG platform") and not project.needs_user_input
     assert project.source_ids == ["project.docintel.bullet.1"]
+    # No salary numbers in the (empty) standing rules file, so salary still waits for Harsh.
     assert answers["What is your expected salary?"].needs_user_input
-    assert answers["Do you require visa sponsorship?"].needs_user_input
+    # Standing rules answer these without the model: sponsorship is No, no careers page option
+    # so LinkedIn.
+    sponsorship = answers["Do you require visa sponsorship?"]
+    assert sponsorship.answer == "No" and not sponsorship.needs_user_input and sponsorship.source_ids == []
+    heard = answers["How did you hear about us?"]
+    assert heard.answer == "LinkedIn" and not heard.needs_user_input
     # Only the free text field reached the model; judgment questions never do.
     assert len(model.prompts) == 1
     assert "Under 120 words" in model.prompts[0]
     output = result.steps["answers"].output
-    assert output["answered"] == 1
-    assert sorted(output["needs_user_input"]) == [
-        "Do you require visa sponsorship?", "How did you hear about us?", "What is your expected salary?"]
-    # A choice field is never skipped silently (rule 5): it waits for Harsh with its options.
-    heard = answers["How did you hear about us?"]
-    assert heard.needs_user_input and heard.answer == "" and "LinkedIn, Other" in heard.clarification
+    assert output["answered"] == 3  # the model drafted one; the standing rules added two more
+    assert output["needs_user_input"] == ["What is your expected salary?"]
     skipped = {item["label"] for item in output["skipped"]}
     assert {"First name", "Email", "Resume"} == skipped
+
+
+def test_answers_resolves_short_judgment_field_with_personal_word_via_standing_rules():
+    job = _job(
+        location="Remote, United States",
+        form_fields=[
+            FormField(
+                label="Authorized to work in this country?",
+                kind="select",
+                options=["Yes", "No"],
+                required=True,
+            )
+        ],
+    )
+    model = Script(GOOD_ANSWER)
+    result = _run(job, steps_service.answers_step(complete=model))
+    assert result.status == "packet_ready"
+    assert model.prompts == []
+    saved = job_store.get_job(job.id).application_answers
+    assert len(saved) == 1
+    assert saved[0].answer == "Yes"
+    assert saved[0].constraints == "standing rule"
+    assert not saved[0].needs_user_input
 
 
 def test_answers_stop_before_the_next_field_once_the_run_is_cancelled():

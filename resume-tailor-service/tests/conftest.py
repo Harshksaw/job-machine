@@ -31,6 +31,13 @@ def pytest_configure(config):
 
 
 @pytest.fixture(autouse=True)
+def no_private_answers(monkeypatch, tmp_path_factory):
+    """The standing answer rules read docs/PERSONAL-ANSWERS.md; a test must never read the real one."""
+    from app import standing_answers
+    monkeypatch.setattr(standing_answers, "ANSWERS_PATH", tmp_path_factory.getbasetemp() / "no-answers.md")
+
+
+@pytest.fixture(autouse=True)
 def no_database_url(monkeypatch):
     for name in _DATABASE_VARS:
         monkeypatch.delenv(name, raising=False)

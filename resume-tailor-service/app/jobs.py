@@ -427,6 +427,9 @@ def generate_answer(
             bank,
             request.question,
             request.constraints,
+            options=request.options,
+            kind=request.kind,
+            required=request.required,
         )
     except JobGenerationError as exc:
         raise HTTPException(status_code=502, detail=str(exc))

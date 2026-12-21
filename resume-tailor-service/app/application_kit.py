@@ -8,7 +8,7 @@ from typing import Callable
 
 from pydantic import ValidationError
 
-from app import traceability
+from app import standing_answers, traceability
 from app.bank import ResumeBank
 from app import llm
 from app.errors import JobGenerationError
@@ -605,7 +605,15 @@ def generate_answer(
     complete: Callable[[str], str] = llm.completer("reason", _answer_schema(), step="answers"),
     max_retries: int = 1,
     previous_errors: list[str] | None = None,
+    options: tuple[str, ...] | list[str] = (),
+    kind: str = "text",
+    required: bool | None = None,
 ) -> GeneratedAnswer:
+    # A question Harsh already ruled on (sponsorship, salary, how he heard, consent, start
+    # date) is answered from his standing rules before the judgment check can park it.
+    standing = standing_answers.resolve(job, question, options, kind, required)
+    if standing is not None:
+        return GeneratedAnswer(answer=standing.answer, clarification=standing.note)
     clarification = _judgment_clarification(question)
     if clarification is not None:
         return GeneratedAnswer(

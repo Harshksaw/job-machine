@@ -20,12 +20,13 @@ the machine, and whether to track them is Harsh's call.
 """
 import argparse
 import json
+import os
 import re
 import sys
 import urllib.request
 from datetime import date
 
-BASE = "http://127.0.0.1:8420"
+BASE = (os.environ.get("JOB_MACHINE_API") or os.environ.get("RESUME_TAILOR_URL") or "http://127.0.0.1:8420").strip().rstrip("/")
 # Words that vary between an employer's email signature and the dossier's company name.
 _NOISE = {
     "inc", "llc", "ltd", "corp", "corporation", "co", "the", "team", "hiring",

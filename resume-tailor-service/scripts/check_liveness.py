@@ -19,6 +19,7 @@ cleanup must never delete on "unknown".
 import argparse
 from datetime import UTC, datetime, timedelta
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -209,6 +210,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
+    if args.report and not args.service_url and not args.candidates and not args.results:
+        args.service_url = (
+            os.environ.get("JOB_MACHINE_API")
+            or os.environ.get("RESUME_TAILOR_URL")
+            or "http://127.0.0.1:8420"
+        ).strip().rstrip("/")
     if args.service_url:
         if args.candidates or args.results or not args.report:
             parser.error("nightly mode requires --service-url and --report only")
