@@ -274,8 +274,26 @@ def reconcile_once(
 
     from app.pipeline.pipelines import PACKET_PIPELINE
 
+    all_jobs = job_store.load_jobs()
+    applied_companies = {
+        j.company.strip().lower()
+        for j in all_jobs
+        if (j.company or "").strip()
+        and (j.status in ("applied", "interview") or any(a.kind == "applied" for a in j.activities))
+    }
+    # Only dossiers still open for work: never revive one that was applied to, skipped or closed.
+    retryable_job_ids = {
+        j.id
+        for j in all_jobs
+        if j.status in OPEN_FOR_REFILL
+        and not any(a.kind == "applied" for a in j.activities)
+        and (j.company or "").strip().lower() not in applied_companies
+    }
+
     for run in all_runs:
         if run.pipeline != "packet" or run.status != "failed" or run.job_id in active_job_ids:
+            continue
+        if run.job_id not in retryable_job_ids:
             continue
         if is_quarantined(run.job_id, now=ts) is not None:
             continue
@@ -342,13 +360,6 @@ def reconcile_once(
         )
     }
     if auto_refill and free_slots > 0 and can_run_models:
-        all_jobs = job_store.load_jobs()
-        applied_companies = {
-            j.company.strip().lower()
-            for j in all_jobs
-            if (j.company or "").strip()
-            and (j.status in ("applied", "interview") or any(a.kind == "applied" for a in j.activities))
-        }
         candidates = []
         for job in all_jobs:
             if job.status not in OPEN_FOR_REFILL or job.id in active_job_ids or job.id in processed_packet_job_ids:

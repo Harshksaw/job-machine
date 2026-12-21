@@ -190,3 +190,25 @@ def test_reconciler_skips_dossiers_with_terminal_packet_runs(monkeypatch, tmp_pa
     enqueued = []
     reconciler.reconcile_once(enqueue_fn=lambda jid: enqueued.append(jid))
     assert enqueued == [fresh.id]
+
+
+def test_reconciler_never_retries_failed_runs_of_closed_dossiers(monkeypatch, tmp_path):
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    monkeypatch.setattr(workflows, "recent", lambda: [])
+    monkeypatch.setattr(reconciler, "_healthy_adapter_available", lambda cfg: True)
+
+    from app.pipeline.pipelines import PACKET_PIPELINE
+
+    def failed_run(job):
+        run = store.create_run(job.id, PACKET_PIPELINE.name, PACKET_PIPELINE.order)
+        store.update_step(run.id, "review", status="failed", error="boom")
+        store.finish_run(run.id, "failed", "review: boom")
+        return run
+
+    for status in ("skipped", "applied", "archived", "rejected"):
+        failed_run(_job(company=f"Closed_{status}", status=status))
+    failed_run(_job(company="Closed_applied", role="Second Role", status="discovered"))
+    still_open = failed_run(_job(company="OpenCo", status="discovered"))
+
+    actions = reconciler.reconcile_once(auto_refill=False)["actions"]
+    assert [(a["kind"], a["run_id"]) for a in actions] == [("retry_pipeline", still_open.id)]
