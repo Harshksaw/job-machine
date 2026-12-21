@@ -4,7 +4,7 @@
 #
 # Usage:
 #   cp resume-tailor-service/.env.vps.example resume-tailor-service/.env.vps
-#   docker compose -f docker-compose.vps.yml up -d --build
+#   docker compose --env-file resume-tailor-service/.env.vps -f docker-compose.vps.yml up -d --build
 #
 # Bind JOB_MACHINE_BIND to your Tailscale IP (e.g. 100.x.y.z), never 0.0.0.0.
 
@@ -29,11 +29,17 @@ services:
     restart: unless-stopped
     mem_limit: 1g
     cpus: "1.0"
+    environment:
+      CRAWL4AI_API_TOKEN: ${CRAWL4AI_API_TOKEN:-}
 
   searxng:
     image: searxng/searxng:latest
     restart: unless-stopped
     mem_limit: 512m
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-change-me-searxng-secret}
+    volumes:
+      - ./deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro
 
   job-machine:
     build: ./resume-tailor-service
@@ -49,6 +55,7 @@ services:
       RECONCILER_SECONDS: ${RECONCILER_SECONDS:-120}
       QUICK_FILL_LEARN_MINUTES: "0"
       CRAWL4AI_URL: http://crawl4ai:11235
+      CRAWL4AI_API_TOKEN: ${CRAWL4AI_API_TOKEN:-}
       SEARXNG_URL: http://searxng:8080
     ports:
       - "${JOB_MACHINE_BIND:-127.0.0.1}:8420:8420"

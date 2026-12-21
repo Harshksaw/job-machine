@@ -177,15 +177,19 @@ def test_an_adapter_without_its_key_is_skipped_and_says_why(monkeypatch):
 def test_openrouter_is_enabled_by_default_but_skipped_without_its_key(monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     defaults = config.load_defaults()
-    assert defaults.adapters["openrouter_haiku"].enabled is True
+    assert defaults.adapters["openrouter_free"].enabled is True
+    assert defaults.adapters["openrouter_haiku"].enabled is False
+    assert "web" in defaults.adapters["groq_llama"].capabilities
+    assert "web" in defaults.adapters["openrouter_free"].capabilities
     health = Health(blocked_families=lambda: set())
 
     names = [s.name for s in resolve_chain(_Step(), defaults, health=health, ledger_stats={}, rng=random.Random(0))]
+    assert "openrouter_free" not in names
     assert "openrouter_haiku" not in names
 
     rows = {row["name"]: row for row in _client().get("/api/pipeline/adapters").json()}
-    assert rows["openrouter_haiku"]["key_set"] is False
-    assert rows["openrouter_haiku"]["health"]["reason"] == "OPENROUTER_API_KEY is not set"
+    assert rows["openrouter_free"]["key_set"] is False
+    assert rows["openrouter_free"]["health"]["reason"] == "OPENROUTER_API_KEY is not set"
 
 
 # 4. hot reload: the stored config is read per call

@@ -21,7 +21,12 @@ Read AGENTS.md first. One session per dossier. Never re-send an application. Sub
 
 
 def get(path: str):
-    with urllib.request.urlopen(API + path, timeout=2.5) as response:
+    headers = {}
+    token = os.environ.get("JOB_MACHINE_API_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(API + path, headers=headers)
+    with urllib.request.urlopen(req, timeout=2.5) as response:
         return json.load(response)
 
 

@@ -79,7 +79,11 @@ def fetch_page(url: str, *, client: httpx.Client | None = None) -> dict[str, Any
         crawl4ai_url = os.environ.get("CRAWL4AI_URL", "").strip().rstrip("/")
         if crawl4ai_url:
             try:
-                resp = http.post(f"{crawl4ai_url}/md", json={"url": url})
+                c4a_headers: dict[str, str] = {}
+                c4a_token = os.environ.get("CRAWL4AI_API_TOKEN", "").strip()
+                if c4a_token:
+                    c4a_headers["Authorization"] = f"Bearer {c4a_token}"
+                resp = http.post(f"{crawl4ai_url}/md", json={"url": url}, headers=c4a_headers)
                 if resp.status_code == 200:
                     data = resp.json() if "json" in resp.headers.get("content-type", "") else {}
                     text = str(data.get("markdown") or resp.text or "").strip()

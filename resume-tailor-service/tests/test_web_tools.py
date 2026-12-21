@@ -115,3 +115,19 @@ def test_fetch_page_refuses_private_and_loopback_hosts(monkeypatch):
         assert res["ok"] is False
         assert "non-public host" in res["error"]
     assert calls == []
+
+
+def test_fetch_page_sends_crawl4ai_bearer_token(monkeypatch):
+    monkeypatch.setenv("CRAWL4AI_URL", "http://crawl4ai:11235")
+    monkeypatch.setenv("CRAWL4AI_API_TOKEN", "c4a-secret")
+    seen_auth = []
+
+    def handler(req):
+        if "crawl4ai" in str(req.url):
+            seen_auth.append(req.headers.get("Authorization"))
+            return httpx.Response(200, json={"markdown": "Real company page content " * 20})
+        return httpx.Response(500)
+
+    res = web_tools.fetch_page("https://acme.example/about", client=_client(handler))
+    assert res["ok"] and res["provider"] == "crawl4ai"
+    assert seen_auth == ["Bearer c4a-secret"]

@@ -11,7 +11,7 @@ import type {
   ResumeBank,
   TailoredResumeMeta,
 } from "../types";
-import { fetchTailored, loadResumeBank } from "../api";
+import { apiFetch, fetchTailored, getApiToken, loadResumeBank } from "../api";
 
 interface Props {
   job: JobWorkspace;
@@ -93,6 +93,36 @@ export default function JobResume({ job, busy, onTailor }: Props) {
   const [bank, setBank] = useState<ResumeBank | null>(null);
   const [loading, setLoading] = useState(Boolean(id));
   const [error, setError] = useState("");
+  const [pdfUrl, setPdfUrl] = useState("");
+
+  useEffect(() => {
+    if (!id) {
+      setPdfUrl("");
+      return;
+    }
+    const rawUrl = `/api/tailored/${encodeURIComponent(id)}/pdf`;
+    if (!getApiToken()) {
+      setPdfUrl(rawUrl);
+      return;
+    }
+    let cancelled = false;
+    let objectUrl = "";
+    setPdfUrl("");
+    apiFetch(rawUrl)
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!blob || cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setPdfUrl(objectUrl);
+      })
+      .catch(() => {
+        /* leave pdfUrl empty on error */
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [id]);
 
   useEffect(() => {
     if (!id) {
@@ -163,10 +193,10 @@ export default function JobResume({ job, busy, onTailor }: Props) {
             {meta ? `${meta.pages} page${meta.pages === 1 ? "" : "s"}` : "Artifact"}
           </span>
           <a
-            href={`/api/tailored/${encodeURIComponent(id)}/pdf`}
+            href={pdfUrl || undefined}
             target="_blank"
             rel="noopener noreferrer"
-            className="ml-auto rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            className={`ml-auto rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white ${pdfUrl ? "" : "pointer-events-none opacity-40"}`}
             aria-label="Open tailored resume PDF"
             title="Open PDF"
           >
@@ -240,12 +270,18 @@ export default function JobResume({ job, busy, onTailor }: Props) {
         )}
       </div>
       <div className="min-h-[42rem] bg-white">
-        <iframe
-          key={id}
-          title={`Tailored resume for ${job.company}`}
-          src={`/api/tailored/${encodeURIComponent(id)}/pdf`}
-          className="h-full min-h-[42rem] w-full border-0"
-        />
+        {pdfUrl ? (
+          <iframe
+            key={id}
+            title={`Tailored resume for ${job.company}`}
+            src={pdfUrl}
+            className="h-full min-h-[42rem] w-full border-0"
+          />
+        ) : (
+          <div className="flex h-full min-h-[42rem] items-center justify-center bg-zinc-950 text-sm text-zinc-500">
+            Loading PDF...
+          </div>
+        )}
       </div>
     </div>
   );

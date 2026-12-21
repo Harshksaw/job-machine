@@ -114,7 +114,11 @@ def check(url: str, role: str = "") -> tuple[str, str]:
 
 def _api_request(url: str, *, method: str = "GET") -> tuple[int, str]:
     """Make a loopback service request without treating failures as closures."""
-    request = urllib.request.Request(url, method=method, headers=UA)
+    headers = dict(UA)
+    token = os.environ.get("JOB_MACHINE_API_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, method=method, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
             return response.status, response.read().decode("utf-8", "ignore")

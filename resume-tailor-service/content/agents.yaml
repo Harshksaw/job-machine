@@ -69,8 +69,8 @@ adapters:
     max_parallel: 1
   openrouter_haiku:
     # In process agent on Pydantic AI (spec 13.1). One OpenRouter key reaches many
-    # vendors, so losing one is a model string change. Without OPENROUTER_API_KEY in
-    # .env the router skips it.
+    # vendors, so losing one is a model string change. Disabled by default so setting
+    # OPENROUTER_API_KEY for openrouter_free never spends paid credits.
     type: sdk
     model: "openrouter:anthropic/claude-haiku-4.5"
     key_env: OPENROUTER_API_KEY
@@ -79,7 +79,7 @@ adapters:
     capabilities: [cheap, reason, web]
     cost_tier: 2
     max_parallel: 2
-    enabled: true
+    enabled: false
   gemini_flash:
     # The same in process agent on a direct Google AI Studio key.
     type: sdk
@@ -98,7 +98,7 @@ adapters:
     key_env: GROQ_API_KEY
     family: groq
     tools: [web_fetch, dossier_read, web_search, github_org_people]
-    capabilities: [cheap, reason]
+    capabilities: [cheap, reason, web]
     cost_tier: 1
     max_parallel: 2
     enabled: true
@@ -108,8 +108,8 @@ adapters:
     model: "openrouter:meta-llama/llama-3.3-70b-instruct:free"
     key_env: OPENROUTER_API_KEY
     family: openrouter_free
-    tools: [web_fetch, dossier_read]
-    capabilities: [cheap]
+    tools: [web_fetch, dossier_read, web_search, github_org_people]
+    capabilities: [cheap, reason, web]
     cost_tier: 1
     max_parallel: 2
     enabled: true
@@ -118,8 +118,8 @@ adapters:
     type: sdk
     model: "ollama:qwen2.5:7b"
     family: ollama
-    tools: [web_fetch, dossier_read]
-    capabilities: [cheap]
+    tools: [web_fetch, dossier_read, web_search, github_org_people]
+    capabilities: [cheap, reason, web]
     cost_tier: 1
     max_parallel: 1
     enabled: false

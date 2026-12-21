@@ -25,6 +25,7 @@ RUN uv sync --frozen --no-dev
 
 COPY app ./app
 COPY content ./content
+COPY scripts ./scripts
 COPY templates ./templates
 
 RUN mkdir -p /srv/app/output /srv/app/data

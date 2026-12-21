@@ -27,8 +27,11 @@ OPEN = {"discovered", "researching", "ready", "applying"}
 
 def _call(method: str, url: str, body: dict | None = None, timeout: int = 180) -> dict | list:
     data = json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(url, data=data, method=method, headers={
-        "Content-Type": "application/json", "X-Job-Machine": "dashboard"})
+    headers = {"Content-Type": "application/json", "X-Job-Machine": "dashboard"}
+    token = os.environ.get("JOB_MACHINE_API_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, data=data, method=method, headers=headers)
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode())
 

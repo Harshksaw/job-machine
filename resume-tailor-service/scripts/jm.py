@@ -29,6 +29,7 @@ from pathlib import Path
 
 SERVICE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SERVICE))
+from app import service_url  # noqa: E402
 from app.regions import hiring_priority, reviewed_tier, work_priority_tier  # noqa: E402
 
 REPO = SERVICE.parent
@@ -48,7 +49,7 @@ def call(path: str, body: dict | None = None):
     request = urllib.request.Request(
         API + path,
         data=None if body is None else json.dumps(body).encode(),
-        headers={"Content-Type": "application/json", "X-Job-Machine": "dashboard"},
+        headers=service_url.api_headers({"Content-Type": "application/json", "X-Job-Machine": "dashboard"}),
     )
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.load(response)

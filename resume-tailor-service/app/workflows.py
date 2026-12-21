@@ -144,10 +144,10 @@ def route(stage="research-job"):
 def worker_dossier(job_id, session=None, *, filling=False):
     url = f"{service_url.api_url()}/api/jobs/{job_id}"
     if session:
-        response = httpx.post(url + "/workflow-claim", headers={"X-Job-Machine": "dashboard"},
+        response = httpx.post(url + "/workflow-claim", headers=service_url.api_headers({"X-Job-Machine": "dashboard"}),
                               json={"session": session, "filling": filling}, timeout=30)
     else:
-        response = httpx.get(url, timeout=30)
+        response = httpx.get(url, headers=service_url.api_headers(), timeout=30)
     if response.status_code == 409:
         raise ValueError(response.json()["detail"])
     response.raise_for_status()

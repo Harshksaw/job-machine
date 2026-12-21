@@ -326,6 +326,21 @@ def reconcile_once(
     # 3. Auto-refill idle packet slots from top-ranked eligible dossiers.
     free_slots = max(0, int(cfg.workers) - active_packet_count)
     enqueued_count = 0
+    processed_packet_job_ids = {
+        r.job_id
+        for r in all_runs
+        if r.pipeline == "packet"
+        and r.status in (
+            "queued",
+            "running",
+            "failed",
+            "packet_ready",
+            "retained_for_review",
+            "ineligible",
+            "closed_posting",
+            "cancelled",
+        )
+    }
     if auto_refill and free_slots > 0 and can_run_models:
         all_jobs = job_store.load_jobs()
         applied_companies = {
@@ -336,7 +351,7 @@ def reconcile_once(
         }
         candidates = []
         for job in all_jobs:
-            if job.status not in OPEN_FOR_REFILL or job.id in active_job_ids:
+            if job.status not in OPEN_FOR_REFILL or job.id in active_job_ids or job.id in processed_packet_job_ids:
                 continue
             if any(a.kind == "applied" for a in job.activities):
                 continue
@@ -348,7 +363,7 @@ def reconcile_once(
             if blocking:
                 continue
             ranked = ranking.rank_job(job)
-            if ranked.effort == "drop":
+            if ranked.effort in ("drop", "park"):
                 continue
             candidates.append((ranked.sort_key, job))
         candidates.sort(key=lambda pair: pair[0])

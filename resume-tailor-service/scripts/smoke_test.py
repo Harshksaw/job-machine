@@ -22,10 +22,15 @@ def main() -> int:
     base_url = (os.environ.get("JOB_MACHINE_API") or os.environ.get("RESUME_TAILOR_URL") or "http://127.0.0.1:8420").strip().rstrip("/")
 
     failures = []
+    headers = {}
+    token = os.environ.get("JOB_MACHINE_API_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     for company, role, jd_text in SAMPLE_JDS:
         resp = httpx.post(
             f"{base_url}/tailor",
             json={"jd_text": jd_text, "company": company, "role": role},
+            headers=headers,
             timeout=60,
         )
         if resp.status_code != 200:

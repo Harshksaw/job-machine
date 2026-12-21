@@ -31,6 +31,7 @@ from pathlib import Path
 API = (os.environ.get("JOB_MACHINE_API") or os.environ.get("RESUME_TAILOR_URL") or "http://127.0.0.1:8420").strip().rstrip("/")
 SERVICE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SERVICE))
+from app import service_url  # noqa: E402
 from app.titles import SENIOR_TITLE
 from app.pipeline.steps_agent import SPECIALIST_ML_TITLE  # noqa: E402
 from app.regions import hiring_priority, is_india, reviewed_tier, work_priority_tier  # noqa: E402
@@ -144,13 +145,14 @@ def _env(tool: str) -> dict:
 
 
 def _get(path: str):
-    with urllib.request.urlopen(API + path, timeout=30) as resp:
+    req = urllib.request.Request(API + path, headers=service_url.api_headers())
+    with urllib.request.urlopen(req, timeout=30) as resp:
         return json.load(resp)
 
 
 def _send(method: str, path: str, body: dict | None = None):
     req = urllib.request.Request(API + path, method=method, data=json.dumps(body or {}).encode(),
-                                 headers={"Content-Type": "application/json", "X-Job-Machine": "dashboard"})
+                                 headers=service_url.api_headers({"Content-Type": "application/json", "X-Job-Machine": "dashboard"}))
     with urllib.request.urlopen(req, timeout=30) as resp:
         raw = resp.read()
     return json.loads(raw) if raw else None

@@ -43,6 +43,7 @@ class Api:
         self._client = client or httpx.Client(base_url=base, timeout=30)
 
     def request(self, method: str, path: str, **kwargs) -> Any:
+        kwargs["headers"] = service_url.api_headers(kwargs.get("headers"))
         try:
             response = self._client.request(method, path, **kwargs)
         except httpx.HTTPError as exc:

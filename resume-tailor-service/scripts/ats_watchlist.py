@@ -24,6 +24,7 @@ from typing import Callable
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from app import service_url  # noqa: E402
 from app.job_store import canonical_job_url  # noqa: E402
 from app.ranking import hard_filter  # noqa: E402
 from app.titles import SENIOR_TITLE, TITLE_DROP, TITLE_KEEP  # noqa: E402
@@ -45,12 +46,12 @@ def _request_json(url: str, method: str = "GET", payload: dict | None = None) ->
         url,
         data=data,
         method=method,
-        headers={
+        headers=service_url.api_headers({
             "User-Agent": USER_AGENT,
             "Accept": "application/json",
             "Content-Type": "application/json",
             "X-Job-Machine": "dashboard",
-        },
+        }),
     )
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.loads(response.read())

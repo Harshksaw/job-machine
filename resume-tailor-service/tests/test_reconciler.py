@@ -65,7 +65,7 @@ def test_reconciler_auto_refills_top_ranked_dossiers(monkeypatch, tmp_path):
     cfg = config.load_config().model_copy(update={"workers": 1})
     monkeypatch.setattr(config, "load_config", lambda: cfg)
 
-    low = _job(company="Low", fit=6)
+    low = _job(company="Low", fit=7)
     high = _job(company="High", fit=9)
     enqueued = []
     report = reconciler.reconcile_once(enqueue_fn=lambda jid: enqueued.append(jid))
@@ -156,3 +156,37 @@ def test_reconciler_resets_downstream_and_quarantines_zero_attempt_failures(monk
     r3 = reconciler.reconcile_once(auto_refill=False, max_retries=2)
     assert any(a["kind"] == "quarantine_pipeline" for a in r3["actions"])
     assert reconciler.is_quarantined(job.id) is not None
+
+
+def test_reconciler_never_enqueues_parked_low_fit_dossiers(monkeypatch, tmp_path):
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    monkeypatch.setattr(workflows, "recent", lambda: [])
+    monkeypatch.setattr(reconciler, "_healthy_adapter_available", lambda cfg: True)
+    cfg = config.load_config().model_copy(update={"workers": 2})
+    monkeypatch.setattr(config, "load_config", lambda: cfg)
+
+    _job(company="LowFitCo", role="Backend Engineer", fit=3, status="discovered")
+    enqueued = []
+    for _ in range(4):
+        reconciler.reconcile_once(enqueue_fn=lambda jid: enqueued.append(jid))
+    assert enqueued == []
+
+
+def test_reconciler_skips_dossiers_with_terminal_packet_runs(monkeypatch, tmp_path):
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    monkeypatch.setattr(workflows, "recent", lambda: [])
+    monkeypatch.setattr(reconciler, "_healthy_adapter_available", lambda cfg: True)
+    cfg = config.load_config().model_copy(update={"workers": 4})
+    monkeypatch.setattr(config, "load_config", lambda: cfg)
+
+    from app.pipeline.pipelines import PACKET_PIPELINE
+
+    for terminal in ("retained_for_review", "ineligible", "closed_posting", "packet_ready", "cancelled"):
+        j = _job(company=f"Done_{terminal}", role="Backend Engineer", fit=8, status="discovered")
+        r = store.create_run(j.id, PACKET_PIPELINE.name, PACKET_PIPELINE.order)
+        store.finish_run(r.id, terminal, f"done: {terminal}")
+
+    fresh = _job(company="FreshCo", role="Backend Engineer", fit=8, status="discovered")
+    enqueued = []
+    reconciler.reconcile_once(enqueue_fn=lambda jid: enqueued.append(jid))
+    assert enqueued == [fresh.id]
