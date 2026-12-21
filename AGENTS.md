@@ -30,6 +30,7 @@ two files disagree, the owning file below wins.
 | Service internals, endpoints, persistence | `docs/ARCHITECTURE.md`, `resume-tailor-service/README.md` | yes, committed |
 | Agent orchestrator pipeline: enqueue, retry, schedules, workers | `docs/AGENT-PLAYBOOK.md` "Agent orchestrator pipeline" | yes, committed |
 | MCP server tools and Gmail mail sync | `docs/MCP-AND-MAIL-SYNC.md` | yes, committed |
+| VPS setup, network exposure (Tailscale only), Mac to VPS wiring | `docs/VPS-SETUP.md` | yes, committed |
 | Writing that must not read as AI: tells to avoid, plus a checker | `.agents/skills/avoiding-ai-writing-tells/SKILL.md` | yes, committed |
 
 **The resume bank is the only description of Harsh's experience.** This file deliberately
