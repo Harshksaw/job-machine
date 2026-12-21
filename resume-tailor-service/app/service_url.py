@@ -21,3 +21,11 @@ def apply_api_url(text: str) -> str:
     if target == DEFAULT_API:
         return text
     return text.replace(DEFAULT_API, target)
+
+
+def api_headers(extra: dict[str, str] | None = None) -> dict[str, str]:
+    headers = dict(extra or {})
+    token = os.environ.get("JOB_MACHINE_API_TOKEN", "").strip()
+    if token and "Authorization" not in headers and "authorization" not in headers:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers

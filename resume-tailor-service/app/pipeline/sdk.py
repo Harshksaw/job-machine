@@ -67,6 +67,15 @@ def build_model(spec: AdapterSpec):
 
     provider, _, name = spec.model.partition(":")
     provider = PROVIDER_ALIASES.get(provider, provider)
+    if provider == "groq":
+        from pydantic_ai.models.openai import OpenAIChatModel
+        from pydantic_ai.providers.openai import OpenAIProvider
+
+        api_key = os.environ.get(spec.key_env, "").strip() if spec.key_env else ""
+        return OpenAIChatModel(
+            name,
+            provider=OpenAIProvider(base_url="https://api.groq.com/openai/v1", api_key=api_key),
+        )
     kwargs: dict = {}
     if spec.key_env:
         kwargs["api_key"] = os.environ.get(spec.key_env, "").strip()
@@ -195,7 +204,34 @@ def dossier_read(job_id: str) -> str:
     return json.dumps(data, default=str)
 
 
-TOOLS = {"web_fetch": web_fetch, "dossier_read": dossier_read}
+def web_search(query: str) -> str:
+    """Search the public web for company context and people ($0 fallback chain).
+
+    Args:
+        query: Search query string.
+    """
+    from app.pipeline import web_tools
+
+    return json.dumps(web_tools.web_search(query))
+
+
+def github_org_people(org: str) -> str:
+    """List public members and recent repositories for a GitHub organization ($0).
+
+    Args:
+        org: GitHub organization login name.
+    """
+    from app.pipeline import web_tools
+
+    return json.dumps(web_tools.github_org_people(org))
+
+
+TOOLS = {
+    "web_fetch": web_fetch,
+    "dossier_read": dossier_read,
+    "web_search": web_search,
+    "github_org_people": github_org_people,
+}
 
 
 def _mcp_toolset(name: str, server: McpServer):

@@ -91,6 +91,38 @@ adapters:
     cost_tier: 2
     max_parallel: 2
     enabled: false
+  groq_llama:
+    # Free tier LPU inference (auto-skipped until GROQ_API_KEY is set).
+    type: sdk
+    model: "groq:llama-3.3-70b-versatile"
+    key_env: GROQ_API_KEY
+    family: groq
+    tools: [web_fetch, dossier_read, web_search, github_org_people]
+    capabilities: [cheap, reason]
+    cost_tier: 1
+    max_parallel: 2
+    enabled: true
+  openrouter_free:
+    # Free rotating OpenRouter tier (45 RPD cap in quotas.py, auto-skipped without key).
+    type: sdk
+    model: "openrouter:meta-llama/llama-3.3-70b-instruct:free"
+    key_env: OPENROUTER_API_KEY
+    family: openrouter_free
+    tools: [web_fetch, dossier_read]
+    capabilities: [cheap]
+    cost_tier: 1
+    max_parallel: 2
+    enabled: true
+  ollama_local:
+    # $0 unlimited local/VPS fallback (enable when Ollama is running).
+    type: sdk
+    model: "ollama:qwen2.5:7b"
+    family: ollama
+    tools: [web_fetch, dossier_read]
+    capabilities: [cheap]
+    cost_tier: 1
+    max_parallel: 1
+    enabled: false
 capability_caps:
   browser_read: 2
 steps: {}

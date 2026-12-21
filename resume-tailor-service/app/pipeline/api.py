@@ -26,7 +26,7 @@ from app.mail import send as mail_send
 from app.mail import store as mail_store
 from app.mail.gmail import GmailError, GmailNotConfigured
 from app.pipeline import adapters as adapters_module
-from app.pipeline import config, funnel, stats, store, tasks, worker
+from app.pipeline import config, funnel, quotas, reconciler, stats, store, tasks, worker
 from app.pipeline.pipelines import OUTREACH_PIPELINE, PACKET_PIPELINE
 from app.pipeline.adapters import build_adapter
 from app.pipeline.config import PipelineConfig
@@ -562,3 +562,33 @@ def get_funnel(since: str = "", until: str = "") -> dict:
         return funnel.build(since=since, until=until)
     except ValueError:
         raise HTTPException(status_code=422, detail="since and until must be ISO 8601 dates or times")
+
+
+@router.get("/quotas")
+def get_quotas() -> dict:
+    """Current free-tier RPM/RPD/monthly quota usage and cooldowns per provider."""
+    return quotas.snapshot()
+
+
+class ReconcileRequest(BaseModel):
+    dry_run: bool = False
+    auto_refill: bool = True
+
+
+@router.get("/reconciler")
+def get_reconciler() -> dict:
+    """Self-healing reconciler status, last cycle report, and quarantined dossiers."""
+    return reconciler.status()
+
+
+@router.post("/reconciler/run")
+def post_reconciler_run(data: ReconcileRequest | None = None, x_job_machine: str | None = Header(default=None)) -> dict:
+    _require_dashboard(x_job_machine)
+    opts = data or ReconcileRequest()
+    return reconciler.reconcile_once(dry_run=opts.dry_run, auto_refill=opts.auto_refill)
+
+
+@router.delete("/reconciler/quarantine/{job_id}")
+def delete_quarantine(job_id: str, x_job_machine: str | None = Header(default=None)) -> dict:
+    _require_dashboard(x_job_machine)
+    return {"cleared": reconciler.clear_quarantine(job_id), "job_id": job_id}

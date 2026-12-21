@@ -16,6 +16,10 @@ SESSION-HANDOFF-*.md
 # Secrets
 .env
 *.env
+.env.vps
+.env.*
+!.env.*.example
+!*.env.example
 
 # Python
 __pycache__/

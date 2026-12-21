@@ -149,6 +149,13 @@ interface DiscoveryRegion {
   posted: string;
 }
 
+export interface FormField {
+  label: string;
+  kind: string;
+  required: boolean;
+  options: string[];
+}
+
 export interface JobWorkspaceInput {
   discovery_region?: DiscoveryRegion | null;
   company: string;
@@ -172,6 +179,7 @@ export interface JobWorkspaceInput {
   fit_analysis: FitAnalysis | null;
   cover_letter: string;
   application_answers: ApplicationAnswer[];
+  form_fields?: FormField[];
   tailored_resume_id: string | null;
 }
 

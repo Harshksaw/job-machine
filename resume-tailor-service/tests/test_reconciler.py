@@ -1,0 +1,158 @@
+"""Tests for self-sustaining reconciler daemon and API routes."""
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app import job_store, workflows
+from app.models import JobWorkspaceInput
+from app.pipeline import api as pipeline_api
+from app.pipeline import config, reconciler, store
+
+
+def _job(company="Acme", role="Backend Engineer", fit=8, status="discovered", location="Remote, United States"):
+    return job_store.add_job(JobWorkspaceInput(
+        company=company, role=role, job_url=f"https://example.com/{company.lower()}-{role.lower().replace(' ', '-')}",
+        fit_score=fit, status=status, location=location, work_mode="remote",
+    ))
+
+
+def test_degenerate_log_detection():
+    loop = ["calling fetch_url 123 -> error 502"] * 12
+    assert reconciler.is_degenerate_log(loop) is True
+    actions = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu"]
+    varied = [f"step {i}: running {name}" for i, name in enumerate(actions)]
+    assert reconciler.is_degenerate_log(varied) is False
+
+
+def test_reconciler_restarts_stalled_workflow_then_quarantines(monkeypatch, tmp_path):
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    job = _job()
+    stopped, started = [], []
+
+    wf1 = {
+        "id": "a" * 32, "job_id": job.id, "goal": "research", "stage": "research-job",
+        "tool": "gemini", "status": "running", "log": "x.log", "unavailable": [],
+        "events": [{"stage": "research-job", "detail": "Worker started"}],
+    }
+    monkeypatch.setattr(workflows, "recent", lambda: [wf1])
+    report1 = reconciler.reconcile_once(
+        auto_refill=False,
+        stop_workflow_fn=lambda r: stopped.append(r["id"]),
+        start_workflow_fn=lambda jid, goal, retry=None, exclude=None: started.append((jid, goal, retry, exclude)),
+        tail_fn=lambda _: (["working"], 900),
+    )
+    assert any(a["kind"] == "restart_workflow" for a in report1["actions"])
+    assert stopped == [wf1["id"]]
+    assert started == [(job.id, "research", wf1["id"], ["gemini"])]
+
+    # Second stall hits max_retries=2 -> quarantine
+    wf2 = {**wf1, "events": [{"stage": "research-job", "detail": "Worker started"}, {"stage": "research-job", "detail": "Worker started"}]}
+    monkeypatch.setattr(workflows, "recent", lambda: [wf2])
+    report2 = reconciler.reconcile_once(
+        auto_refill=False,
+        stop_workflow_fn=lambda r: stopped.append(r["id"]),
+        tail_fn=lambda _: (["working"], 900),
+    )
+    assert any(a["kind"] == "quarantine_workflow" for a in report2["actions"])
+    assert reconciler.is_quarantined(job.id) is not None
+    assert reconciler.clear_quarantine(job.id) is True
+    assert reconciler.is_quarantined(job.id) is None
+
+
+def test_reconciler_auto_refills_top_ranked_dossiers(monkeypatch, tmp_path):
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    monkeypatch.setattr(workflows, "recent", lambda: [])
+    monkeypatch.setattr(reconciler, "_healthy_adapter_available", lambda cfg: True)
+    cfg = config.load_config().model_copy(update={"workers": 1})
+    monkeypatch.setattr(config, "load_config", lambda: cfg)
+
+    low = _job(company="Low", fit=6)
+    high = _job(company="High", fit=9)
+    enqueued = []
+    report = reconciler.reconcile_once(enqueue_fn=lambda jid: enqueued.append(jid))
+    assert enqueued == [high.id]
+    assert report["actions"][0]["kind"] == "enqueue_packet"
+
+    # Quarantining high causes next refill to pick low instead
+    reconciler.quarantine(high.id, "blocked captcha")
+    enqueued.clear()
+    reconciler.reconcile_once(enqueue_fn=lambda jid: enqueued.append(jid))
+    assert enqueued == [low.id]
+
+
+def test_reconciler_api_routes(monkeypatch, tmp_path):
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    monkeypatch.setattr(workflows, "recent", lambda: [])
+    app = FastAPI()
+    app.include_router(pipeline_api.router)
+    client = TestClient(app)
+    headers = {"X-Job-Machine": "dashboard"}
+
+    res = client.post("/api/pipeline/reconciler/run", headers=headers, json={"dry_run": True, "auto_refill": False})
+    assert res.status_code == 200 and res.json()["dry_run"] is True
+
+    reconciler.quarantine("job1", "test")
+    st = client.get("/api/pipeline/reconciler")
+    assert st.status_code == 200 and len(st.json()["quarantines"]) == 1
+
+    cleared = client.delete("/api/pipeline/reconciler/quarantine/job1", headers=headers)
+    assert cleared.status_code == 200 and cleared.json()["cleared"] is True
+    assert client.post("/api/pipeline/reconciler/run", json={}).status_code == 403
+
+
+def test_reconciler_auto_refill_skips_applied_or_interview_company(monkeypatch, tmp_path):
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    monkeypatch.setattr(workflows, "recent", lambda: [])
+    monkeypatch.setattr(reconciler, "_healthy_adapter_available", lambda cfg: True)
+    cfg = config.load_config().model_copy(update={"workers": 2})
+    monkeypatch.setattr(config, "load_config", lambda: cfg)
+
+    _job(company="Acme Corp", role="Role 1", fit=9, status="applied")
+    _job(company="acme corp", role="Role 2", fit=9, status="discovered")
+    _job(company="Beta", role="Role 1", fit=8, status="interview")
+    _job(company="Beta", role="Role 2", fit=8, status="discovered")
+    eligible = _job(company="Gamma", role="Backend Engineer", fit=7, status="discovered")
+
+    enqueued = []
+    reconciler.reconcile_once(enqueue_fn=lambda jid: enqueued.append(jid))
+    assert enqueued == [eligible.id]
+
+
+def test_reconciler_resets_downstream_and_quarantines_zero_attempt_failures(monkeypatch, tmp_path):
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    monkeypatch.setattr(workflows, "recent", lambda: [])
+    monkeypatch.setattr(reconciler, "_healthy_adapter_available", lambda cfg: True)
+    cfg = config.load_config().model_copy(update={"workers": 1})
+    monkeypatch.setattr(config, "load_config", lambda: cfg)
+
+    from app.pipeline.pipelines import PACKET_PIPELINE
+
+    job = _job(company="RetryCo", fit=8, status="discovered")
+    run = store.create_run(job.id, PACKET_PIPELINE.name, PACKET_PIPELINE.order)
+    failed_step = PACKET_PIPELINE.order[0]
+    downstream_step = PACKET_PIPELINE.order[1]
+    store.update_step(run.id, failed_step, status="failed", error="boom")
+    store.update_step(run.id, downstream_step, status="skipped", error="")
+    store.finish_run(run.id, "failed", f"{failed_step}: boom")
+
+    # Attempt 1: 0 ledger attempts, still resets failed + downstream skipped steps.
+    r1 = reconciler.reconcile_once(auto_refill=False, max_retries=2)
+    retry_actions = [a for a in r1["actions"] if a["kind"] == "retry_pipeline"]
+    assert len(retry_actions) == 1
+    assert failed_step in retry_actions[0]["reset"]
+    assert downstream_step in retry_actions[0]["reset"]
+    after_r1 = store.get_run(run.id)
+    assert after_r1.status == "queued"
+    assert after_r1.steps[failed_step].status == "pending"
+    assert after_r1.steps[downstream_step].status == "pending"
+
+    # Fail again with 0 ledger attempts: retry #2 succeeds, retry #3 quarantines.
+    store.update_step(run.id, failed_step, status="failed", error="boom2")
+    store.finish_run(run.id, "failed", f"{failed_step}: boom2")
+    r2 = reconciler.reconcile_once(auto_refill=False, max_retries=2)
+    assert any(a["kind"] == "retry_pipeline" for a in r2["actions"])
+
+    store.update_step(run.id, failed_step, status="failed", error="boom3")
+    store.finish_run(run.id, "failed", f"{failed_step}: boom3")
+    r3 = reconciler.reconcile_once(auto_refill=False, max_retries=2)
+    assert any(a["kind"] == "quarantine_pipeline" for a in r3["actions"])
+    assert reconciler.is_quarantined(job.id) is not None

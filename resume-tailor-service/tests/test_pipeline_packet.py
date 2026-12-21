@@ -224,3 +224,46 @@ def test_a_kit_that_never_validates_fails_the_run_and_keeps_completed_steps():
     assert result.steps["kit"].status == "failed"
     assert result.steps["answers"].status != "done"
     assert job_store.get_job(job.id).status == "discovered"
+
+
+def test_greenhouse_questions_and_pay_range_skip_browser_agent_and_resolve_salary():
+    import json
+
+    gh_payload = json.loads(_fixture("greenhouse_job.json"))
+    gh_payload["pay_input_ranges"] = [{"min_cents": 10000000, "max_cents": 15000000, "currency_type": "USD"}]
+    gh_payload["questions"] = [
+        {"label": "First name", "required": True, "fields": [{"name": "first_name", "type": "input_text"}]},
+        {"label": "Why Acme Cloud?", "required": True, "fields": [{"name": "why", "type": "textarea"}]},
+        {
+            "label": "Do you require visa sponsorship?",
+            "required": True,
+            "fields": [{"name": "spon", "type": "multi_value_single_select", "values": [{"label": "Yes"}, {"label": "No"}]}],
+        },
+        {"label": "What is your expected salary?", "required": True, "fields": [{"name": "sal", "type": "input_text"}]},
+    ]
+    http = FakeHttp({
+        ("HEAD", BOARD): (200, GH_POSTING, ""),
+        f"{GH_API}?questions=true": (200, f"{GH_API}?questions=true", json.dumps(gh_payload)),
+    })
+    pipeline = Pipeline("packet", pipelines.packet_steps(
+        http=http,
+        check=lambda url: ("live", "stub"),
+        complete_kit=Script(_valid_kit_payload()),
+        complete_answer=Script(GOOD_ANSWER),
+    ))
+    job = _job()
+    adapters = _adapters(8)
+    created = store.create_run(job.id, pipeline.name, pipeline.order)
+    result = runner.run(created.id, pipeline, owner="w1", resolve_chain=_chain(adapters))
+
+    assert result.status == "packet_ready", result.terminal_reason
+    assert adapters["browser_read"].calls == []
+    saved = job_store.get_job(job.id)
+    assert saved.compensation == "$100,000 - $150,000 USD"
+    assert [f.label for f in saved.form_fields] == [
+        "First name", "Why Acme Cloud?", "Do you require visa sponsorship?", "What is your expected salary?",
+    ]
+    answers = {a.question: a for a in saved.application_answers}
+    assert answers["Do you require visa sponsorship?"].answer == "No"
+    assert answers["What is your expected salary?"].answer == "120,000 USD, open to discuss"
+    assert not answers["What is your expected salary?"].needs_user_input

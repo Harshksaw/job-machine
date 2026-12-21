@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, CheckCircle2, Copy, ExternalLink, RefreshCw, Save, Sparkles } from "lucide-react";
-import { draftGap, listGaps, markGapApplied, saveGapAnswer, savePersonalAnswer } from "../api";
+import { AlertTriangle, Check, CheckCircle2, Copy, ExternalLink, RefreshCw, Save, Sparkles, Zap } from "lucide-react";
+import { draftGap, listGaps, markGapApplied, runQuickFill, saveGapAnswer, savePersonalAnswer } from "../api";
 import type { Gap, GapRow, GapsResponse } from "../api";
+
+type GapFilter = "all" | "needs_input" | "ready" | "has_space";
+
+const SOURCE_BADGE: Record<Exclude<Gap["source"], "">, { label: string; cls: string }> = {
+  standing: { label: "Standing rule", cls: "border-teal-700 bg-teal-950/60 text-teal-200" },
+  personal: { label: "Personal", cls: "border-purple-700 bg-purple-950/60 text-purple-200" },
+  answers: { label: "Saved answer", cls: "border-sky-700 bg-sky-950/60 text-sky-200" },
+};
+
+const QUICK_FILL_URL = /^https?:\/\/(?:www\.)?(?:jobs\.ashbyhq\.com|(?:job-)?boards\.greenhouse\.io|jobs\.lever\.co|wellfound\.com\/jobs\/\d+)/i;
 
 interface Props {
   onOpenDossier: (jobId: string) => void;
@@ -30,6 +40,7 @@ export default function Gaps({ onOpenDossier, onJobsChanged }: Props) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [onlyGaps, setOnlyGaps] = useState(false);
+  const [filter, setFilter] = useState<GapFilter>("all");
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [flash, setFlash] = useState<Record<string, string>>({});
   const [warnings, setWarnings] = useState<Record<string, string[]>>({});
@@ -53,10 +64,31 @@ export default function Gaps({ onOpenDossier, onJobsChanged }: Props) {
     void load();
   }, [load]);
 
-  const rows = useMemo(
-    () => (data?.rows ?? []).filter((r) => !done.has(r.job_id) && (!onlyGaps || r.gaps.length > 0)),
-    [data, done, onlyGaps]
-  );
+  const summary = useMemo(() => {
+    const allRows = (data?.rows ?? []).filter((r) => !done.has(r.job_id));
+    let readyCount = 0;
+    let standingCount = 0;
+    let needsInputCount = 0;
+    for (const r of allRows) {
+      if (r.gaps.length === 0) readyCount++;
+      for (const g of r.gaps) {
+        if (g.source === "standing") standingCount++;
+        if (!g.draft.trim()) needsInputCount++;
+      }
+    }
+    return { readyCount, standingCount, needsInputCount };
+  }, [data, done]);
+
+  const rows = useMemo(() => {
+    return (data?.rows ?? []).filter((r) => {
+      if (done.has(r.job_id)) return false;
+      if (onlyGaps && r.gaps.length === 0) return false;
+      if (filter === "needs_input") return r.gaps.some((g) => !g.draft.trim());
+      if (filter === "ready") return r.gaps.every((g) => g.draft.trim() !== "");
+      if (filter === "has_space") return Boolean(r.spaceId && !r.space_closed);
+      return true;
+    });
+  }, [data, done, onlyGaps, filter]);
 
   // j and k move between cards when no field has focus.
   useEffect(() => {
@@ -150,6 +182,23 @@ export default function Gaps({ onOpenDossier, onJobsChanged }: Props) {
     }
   };
 
+  const quickFillRow = async (row: GapRow) => {
+    setBusyKey(`qf:${row.job_id}`);
+    setError("");
+    try {
+      const res = await runQuickFill(row.job_id);
+      if (res.errors?.length) {
+        setError(`Quick fill (${row.company}): ${res.errors.join("; ")}`);
+      }
+      await load();
+      onJobsChanged();
+    } catch (err) {
+      setError(message(err, "Quick fill failed."));
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const copySpace = async (space: string) => {
     try {
       await navigator.clipboard.writeText(space);
@@ -165,13 +214,32 @@ export default function Gaps({ onOpenDossier, onJobsChanged }: Props) {
           <h1 className="text-base font-semibold text-white">Gaps</h1>
           {data && (
             <span className="text-sm text-zinc-400 tabular-nums">
-              {rows.length} forms · {rows.reduce((n, r) => n + r.gaps.length, 0)} gaps
-              {data.personal_blank > 0 && ` · ${data.personal_blank} personal blanks`}
+              {rows.length} forms · {summary.readyCount} ready to submit · {summary.standingCount} standing pre-filled · {summary.needsInputCount} need input
             </span>
           )}
-          <label className="ml-auto flex items-center gap-1.5 text-xs text-zinc-300">
+          <div role="group" aria-label="Filter gaps" className="ml-auto flex flex-wrap items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950/70 p-0.5">
+            {([
+              ["all", "All"],
+              ["needs_input", "Needs input"],
+              ["ready", "Ready to paste"],
+              ["has_space", "Has Ego space"],
+            ] as [GapFilter, string][]).map(([id, text]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={filter === id}
+                onClick={() => setFilter(id)}
+                className={`rounded-md px-2 py-1 text-xs font-medium transition ${
+                  filter === id ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-1.5 text-xs text-zinc-300">
             <input type="checkbox" checked={onlyGaps} onChange={(e) => setOnlyGaps(e.target.checked)} />
-            Only forms with gaps
+            Only with gaps
           </label>
           <button type="button" className="jm-btn-secondary" onClick={() => void load()} disabled={loading}>
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden /> Refresh
@@ -215,6 +283,16 @@ export default function Gaps({ onOpenDossier, onJobsChanged }: Props) {
                   >
                     {row.space_closed ? `Ego Lite space ${row.spaceId} was closed` : `Open in Ego Lite space ${row.spaceId}`}
                   </button>
+                ) : QUICK_FILL_URL.test(row.apply_url) ? (
+                  <button
+                    type="button"
+                    className="jm-btn-secondary h-7 px-2 text-xs"
+                    disabled={busyKey === `qf:${row.job_id}`}
+                    onClick={() => void quickFillRow(row)}
+                  >
+                    <Zap className="h-3.5 w-3.5 text-teal-300" aria-hidden />
+                    {busyKey === `qf:${row.job_id}` ? "Filling..." : "Quick fill"}
+                  </button>
                 ) : (
                   <span className="text-xs text-zinc-500">No space yet</span>
                 )}
@@ -254,6 +332,11 @@ export default function Gaps({ onOpenDossier, onJobsChanged }: Props) {
                   <li key={key} className="rounded-md border border-zinc-800 bg-zinc-950/40 p-2">
                     <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
                       <span className={`rounded border px-1.5 py-0.5 ${KIND_STYLE[gap.kind]}`}>{KIND_LABEL[gap.kind]}</span>
+                      {gap.source && SOURCE_BADGE[gap.source] && (
+                        <span className={`rounded border px-1.5 py-0.5 ${SOURCE_BADGE[gap.source].cls}`}>
+                          {SOURCE_BADGE[gap.source].label}
+                        </span>
+                      )}
                       {gap.required && <span className="text-rose-300">required</span>}
                       <span className="min-w-0 flex-1 text-sm text-zinc-100">{gap.label}</span>
                       {flash[key] && (

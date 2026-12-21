@@ -78,6 +78,8 @@ class StepSpec:
     # Steps whose authors (output meta.authors, the adapters that wrote them) must not
     # run this one, such as review checking the kit and answers (spec 6.4).
     independent_of: tuple[str, ...] = ()
+    # Optional zero-token code preflight for an agent step; returning a StepResult skips the agent.
+    preflight: Callable[[StepContext], StepResult | None] | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in STEP_KINDS:
@@ -258,7 +260,18 @@ def _execute(run_id: str, step: StepSpec, resolve_chain: Chain, stop: threading.
             return
         store.update_step(run_id, step.name, owner=owner, status="running", started_at=now_iso(), error="", adapter="")
         if step.kind == "agent":
-            result = _run_agent(step, ctx, resolve_chain, stop, owner)
+            result = None
+            if step.preflight is not None:
+                started, t0 = now_iso(), time.monotonic()
+                try:
+                    result = step.preflight(ctx)
+                except Exception:
+                    # Code preflight failure must never break the agent fallback.
+                    result = None
+                if result is not None:
+                    _record(ctx, step, "code", started, t0, AdapterResult(outcome="ok"))
+            if result is None:
+                result = _run_agent(step, ctx, resolve_chain, stop, owner)
         else:
             result = _run_local(step, ctx)
         _check_interrupt(run_id, stop, owner)

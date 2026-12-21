@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { Activity, BarChart3, Plug, RefreshCw, Wallet } from "lucide-react";
 import {
   checkConnection,
+  getApiToken,
   getSystemStats,
   getTelemetry,
   listConnections,
+  setApiToken,
   type ConnectionInfo,
   type ConnectionResult,
   type SystemStats,
@@ -59,6 +61,8 @@ export default function Settings() {
   const [checking, setChecking] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [tokenInput, setTokenInput] = useState(() => getApiToken());
+  const [tokenSaved, setTokenSaved] = useState("");
 
   const load = useCallback(async (refresh: boolean) => {
     setLoading(true);
@@ -451,6 +455,48 @@ export default function Settings() {
           </table>
         </section>
       )}
+
+      <section className="jm-panel p-4" aria-label="Remote API access">
+        <h2 className="jm-section-title">Remote / VPS API Access</h2>
+        <p className="text-xs text-zinc-400">
+          Optional bearer token stored only in this browser (localStorage). Leave blank for local loopback mode; only
+          needed when connecting to a VPS with JOB_MACHINE_API_TOKEN set.
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            type="password"
+            className="jm-input max-w-sm"
+            value={tokenInput}
+            placeholder="Bearer token (optional)"
+            aria-label="API bearer token"
+            onChange={(e) => setTokenInput(e.target.value)}
+          />
+          <button
+            type="button"
+            className="jm-btn-secondary h-9 px-3 text-xs"
+            onClick={() => {
+              setApiToken(tokenInput);
+              setTokenSaved(tokenInput.trim() ? "Token saved" : "Token cleared");
+              window.setTimeout(() => setTokenSaved(""), 2000);
+            }}
+          >
+            Save token
+          </button>
+          <button
+            type="button"
+            className="jm-btn-ghost h-9 px-3 text-xs"
+            onClick={() => {
+              setTokenInput("");
+              setApiToken("");
+              setTokenSaved("Token cleared");
+              window.setTimeout(() => setTokenSaved(""), 2000);
+            }}
+          >
+            Clear
+          </button>
+          {tokenSaved && <span className="text-xs text-teal-300">{tokenSaved}</span>}
+        </div>
+      </section>
     </div>
   );
 }

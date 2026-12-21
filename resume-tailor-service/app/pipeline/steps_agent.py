@@ -287,9 +287,33 @@ def _finish_form_fields(out: FormFieldsOutput, ctx: StepContext) -> StepResult:
     )
 
 
-def form_fields_step(deps: tuple[str, ...] = ()) -> StepSpec:
+def form_fields_step(deps: tuple[str, ...] = (), *, http: ats.Http | None = None) -> StepSpec:
+    from app.pipeline import ats as ats_module
+
+    def preflight(ctx: StepContext) -> StepResult | None:
+        if ctx.job is None:
+            return None
+        if ctx.job.form_fields:
+            url = (ctx.job.apply_url or ctx.job.job_url or "").strip()
+            return StepResult(output={"url": url, "count": len(ctx.job.form_fields), "source": "existing"})
+        get = ats_module.http if http is None else http
+        seen: list[str] = []
+        for raw in (ctx.job.apply_url, ctx.job.job_url):
+            url = (raw or "").strip()
+            if not url or url in seen:
+                continue
+            seen.append(url)
+            kind, fields = ats_module.fetch_form_fields(url, get)
+            if fields:
+                return StepResult(
+                    output={"url": url, "count": len(fields), "source": kind},
+                    writes={"form_fields": [field.model_dump() for field in fields]},
+                )
+        return None
+
     return StepSpec("form_fields", "agent", deps=deps, owns=("form_fields",),
-                    capability="browser_read", schema=FormFieldsOutput, finish=_finish_form_fields)
+                    capability="browser_read", schema=FormFieldsOutput,
+                    finish=_finish_form_fields, preflight=preflight)
 
 
 # people

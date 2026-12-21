@@ -9,8 +9,97 @@
 const SUBMIT_WORDS = /\b(submit|apply|send|finish|continue|next|review|done)\b/i;
 const DEMOGRAPHIC = /\b(gender|race|racial|ethnic|ethnicity|veteran|disabilit|hispanic|latin|sexual orientation|pronoun|transgender|age\b|your current age|communities|lgbt)/i;
 
+const HALLUCINATION_RE = /\bsawhney\b|\bexample\.com\b|latin america\s*\(remote\)|\b6\+\s*years\b/i;
+const DECLARATION_RE = /non.?compet|restriction|employment agreement|relative|family member|worked (for|at)|personally know|criminal|convict|conflict of interest|currently employed|background check|security clearance/i;
+const STOP_WORDS = new Set(["a", "an", "the", "and", "or", "of", "to", "in", "for", "your", "you", "are", "is", "be", "do", "with", "on", "at", "this", "what"]);
+
+function normLabel(s) {
+  return (s || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function tokenSimilarity(a, b) {
+  const na = normLabel(a);
+  const nb = normLabel(b);
+  if (!na || !nb) return 0;
+  if (na === nb) return 1;
+  const wa = new Set(na.split(" ").filter((w) => w && !STOP_WORDS.has(w)));
+  const wb = new Set(nb.split(" ").filter((w) => w && !STOP_WORDS.has(w)));
+  if (!wa.size || !wb.size) return 0;
+  let shared = 0;
+  for (const w of wa) if (wb.has(w)) shared++;
+  return shared / new Set([...wa, ...wb]).size;
+}
+
+function matchSavedAnswer(label, answers) {
+  if (!Array.isArray(answers) || !answers.length) return null;
+  let best = null;
+  let bestScore = 0;
+  for (const item of answers) {
+    if (!item || !item.question || !item.answer) continue;
+    const score = tokenSimilarity(label, item.question);
+    if (score > bestScore) {
+      bestScore = score;
+      best = item;
+    }
+  }
+  return bestScore >= 0.72 ? best : null;
+}
+
+function pickOptionText(options, patterns) {
+  const texts = (options || []).map((o) => (typeof o === "string" ? o : o.text || ""));
+  for (const pat of patterns) {
+    const hit = texts.find((t) => pat.test(t));
+    if (hit) return hit;
+  }
+  return "";
+}
+
+function matchStanding(label, kind, options, standing, required) {
+  if (!standing || typeof standing !== "object") return null;
+  const l = (label || "").toLowerCase().replace(/\s+/g, " ").trim();
+  if (/sponsor|require\b.{0,40}\b(work )?(authori[sz]ation|permit)\b/.test(l)) {
+    if (/(authori[sz]ed|eligible|legally|right to work|permitted to work)/.test(l)) {
+      const place = /canada/.test(l) ? standing.authorized_canada : /united states|\bu\.?s\.?\b|america/.test(l) ? standing.authorized_us : "";
+      if (place) return { field: "standing", value: place };
+    }
+    if (standing.sponsorship) return { field: "standing", value: standing.sponsorship };
+  }
+  if (/(authori[sz]ed|eligible|legally|right to work|permitted to work)/.test(l)) {
+    if (/united states|\bu\.?s\.?a?\b|america/.test(l) && standing.authorized_us) {
+      return { field: "standing", value: pickOptionText(options, [/^yes\b/i]) || standing.authorized_us };
+    }
+    if (/canada|canadian/.test(l) && standing.authorized_canada) {
+      return { field: "standing", value: pickOptionText(options, [/^yes\b/i]) || standing.authorized_canada };
+    }
+  }
+  if (/\b(how|where) did you (hear|find|learn|discover)\b|\bhear(d)? about (us|this|the|our)\b/.test(l)) {
+    if (!required && /\boptional\b/.test(l)) return { skip: "optional: left blank by standing rule" };
+    if (options && options.length) {
+      const chosen = pickOptionText(options, [/career/i, /company (web)?site|corporate|official/i, /linkedin/i, /^other/i]);
+      return chosen ? { field: "standing", value: chosen } : null;
+    }
+    if (standing.hear) return { field: "standing", value: standing.hear };
+  }
+  if (/\b(i )?(agree|consent|acknowledge)\b|\bprivacy (policy|notice)\b/.test(l) && !DECLARATION_RE.test(l)) {
+    if (!required) return { skip: "optional consent: left unticked by standing rule" };
+    if (kind === "checkbox") return { field: "standing", value: "Yes", check: true };
+    const chosen = pickOptionText(options, [/^(yes|i agree|agree|i consent)/i]);
+    return { field: "standing", value: chosen || standing.consent || "Yes" };
+  }
+  if (/\bsalary|\bcompensation\b|pay expectation|expected pay|desired pay/.test(l) && !/hourly|per hour|\/\s*hr|an hour/.test(l)) {
+    const val = (kind === "number" || /\b(digits?|numeric|number)\b/.test(l)) ? standing.salary_numeric : standing.salary;
+    if (val) return { field: "standing", value: val };
+  }
+  if (/start date|earliest start|date available|when can you start|available to start|how soon|desired start/.test(l) && !/notice period|time ?zone|overlap|interview|hours|schedule/.test(l)) {
+    if (/how soon|weeks/.test(l) && !/date/.test(l) && standing.start_weeks) return { field: "standing", value: standing.start_weeks };
+    const val = kind === "date" ? standing.start_date_iso : standing.start_date;
+    if (val) return { field: "standing", value: val };
+  }
+  return null;
+}
+
 // label + control kind -> { field, value, search? } | { skip: reason } | null (unknown)
-function classify(label, kind, fields) {
+function classify(label, kind, fields, options, required) {
   const l = (label || "").toLowerCase().replace(/\s+/g, " ").trim();
   if (!l) return null;
   if (DEMOGRAPHIC.test(l)) return { skip: "voluntary self ID, left blank" };
@@ -19,16 +108,33 @@ function classify(label, kind, fields) {
 
   // Sponsorship first: "require sponsorship to legally work in Canada" also reads as an
   // authorization question, and answering it with the authorization Yes is wrong.
-  if (/sponsor|visa/.test(l)) return pick("sponsorship");
+  if (/sponsor|visa/.test(l)) {
+    return { field: "sponsorship", value: fields.sponsorship || PAYLOAD.standing?.sponsorship || "" };
+  }
   if (/(authori[sz]ed|eligible|legally|right to work|permit(ted)? to work)/.test(l)) {
     if (/canada|canadian/.test(l) && !/united states|\bu\.?s\.?\b|america/.test(l)) {
-      return pick("authorized_canada");
+      return { field: "authorized_canada", value: fields.authorized_canada || PAYLOAD.standing?.authorized_canada || "" };
     }
-    return { skip: "work authorization for a country other than Canada" };
+    const st = matchStanding(label, kind, options, PAYLOAD.standing, required);
+    if (st) return st;
+    return { skip: "work authorization for a country other than Canada or US" };
   }
   if (kind === "select" && /country/.test(l)) return pick("country");
-  if (choice) return null;
-  if (kind === "textarea") return null;
+  if (kind === "textarea" && /cover letter/i.test(l) && PAYLOAD.cover_letter) {
+    return { field: "cover_letter", value: PAYLOAD.cover_letter };
+  }
+  if (choice || kind === "checkbox" || kind === "date" || kind === "number") {
+    const savedChoice = matchSavedAnswer(label, PAYLOAD.answers);
+    if (savedChoice) return { field: "saved_answer", value: savedChoice.answer };
+    const st = matchStanding(label, kind, options, PAYLOAD.standing, required);
+    if (st) return st;
+    return null;
+  }
+  if (kind === "textarea") {
+    const savedArea = matchSavedAnswer(label, PAYLOAD.answers);
+    if (savedArea) return { field: "saved_answer", value: savedArea.answer };
+    return null;
+  }
 
   if (/pronunc|company|employer|school|university|college|referr|reference|manager|emergency/.test(l)) return null;
   if (/first name|given name/.test(l)) return pick(/preferred/.test(l) ? "preferred_name" : "first_name");
@@ -45,7 +151,9 @@ function classify(label, kind, fields) {
     const city = (fields.location || "").split(",")[0].trim();
     return pick("location", { search: city });
   }
-  return null;
+  const savedText = matchSavedAnswer(label, PAYLOAD.answers);
+  if (savedText) return { field: "saved_answer", value: savedText.answer };
+  return matchStanding(label, kind, options, PAYLOAD.standing, required);
 }
 
 function newResult() {
@@ -214,7 +322,7 @@ function discoverInPage(cfg) {
       }
       const inputs = [...box.querySelectorAll(`input[type="${type}"]`)];
       if (inputs.length === 1 && type === "checkbox") {
-        out.push({ kind: "checkbox", label: labelOf(el) || label, required });
+        out.push({ css: tag(inputs[0]), kind: "checkbox", label: labelOf(el) || label, required });
         continue;
       }
       out.push({
@@ -228,7 +336,7 @@ function discoverInPage(cfg) {
     if (!visible(el) && el.tagName !== "SELECT") continue;
     const combo = el.getAttribute("role") === "combobox" || el.getAttribute("aria-autocomplete") === "list" ||
       /autocomplete|select__input/i.test(el.className || "");
-    const kind = el.tagName === "TEXTAREA" ? "textarea" : el.tagName === "SELECT" ? "select" : combo ? "combobox" : "text";
+    const kind = el.tagName === "TEXTAREA" ? "textarea" : el.tagName === "SELECT" ? "select" : combo ? "combobox" : type === "date" ? "date" : type === "number" ? "number" : "text";
     const item = { css: tag(el), kind, label: labelOf(el), required: requiredOf(el) };
     if (kind === "select") item.options = [...el.options].map((o) => o.text.trim()).filter(Boolean);
     if (el.value && kind !== "select") item.prefilled = true;
@@ -272,11 +380,12 @@ function overBudget(started) {
 
 async function fillControls(page, controls, result, started) {
   const fields = PAYLOAD.fields || {};
+  const filledRefs = [];
   for (const c of controls) {
     if (c.kind === "file") continue;
     if (overBudget(started)) { result.errors.push("time budget reached, rest left blank"); break; }
     const label = c.label || "(unlabelled)";
-    const hit = classify(c.label, c.kind, fields);
+    const hit = classify(c.label, c.kind, fields, c.options, !!c.required);
     try {
       if (hit && hit.skip) { result.blanks.push({ label, reason: hit.skip }); continue; }
       if (!hit) {
@@ -284,12 +393,15 @@ async function fillControls(page, controls, result, started) {
         else result.blanks.push({ label, reason: `unmatched ${c.kind}`, required: !!c.required });
         continue;
       }
-      if (!hit.value) { result.blanks.push({ label, reason: `no answer saved for ${hit.field}` }); continue; }
+      if (!hit.value && !hit.check) { result.blanks.push({ label, reason: `no answer saved for ${hit.field}` }); continue; }
       let ok = false;
       if (c.kind === "boolean") {
         const yes = /^y/i.test(hit.value);
         await safeClick(page, yes ? c.yes : c.no, yes ? "answer yes" : "answer no");
         ok = await page.evaluate((s) => document.querySelector(s)?.getAttribute("aria-pressed") === "true", yes ? c.yes : c.no);
+      } else if (c.kind === "checkbox" && hit.check && c.css) {
+        await safeClick(page, c.css, "tick consent");
+        ok = await page.evaluate((s) => !!document.querySelector(s)?.checked, c.css);
       } else if (c.kind === "radio") {
         const opt = c.options.find((o) => o.text.trim().toLowerCase() === hit.value.toLowerCase());
         if (opt) { await safeClick(page, opt.css, "choose option"); ok = true; }
@@ -298,15 +410,49 @@ async function fillControls(page, controls, result, started) {
         if (opt) { await page.selectOption(c.css, { label: opt }); ok = true; }
       } else if (c.kind === "combobox") {
         ok = await setCombobox(page, c.css, hit.search || hit.value, hit.value);
-      } else if (c.kind === "text") {
-        ok = (await setText(page, c.css, hit.value)).trim() !== "";
+      } else if (c.kind === "text" || c.kind === "textarea" || c.kind === "date" || c.kind === "number") {
+        ok = (await setText(page, c.css, String(hit.value))).trim() !== "";
       }
-      if (ok) result.filled.push({ label, field: hit.field });
-      else result.blanks.push({ label, reason: `could not set ${hit.field}`, required: !!c.required });
+      if (ok) {
+        result.filled.push({ label, field: hit.field });
+        if (c.css) filledRefs.push({ css: c.css, label, kind: c.kind });
+      } else {
+        result.blanks.push({ label, reason: `could not set ${hit.field}`, required: !!c.required });
+      }
     } catch (error) {
       result.blanks.push({ label, reason: `error: ${String(error.message || error).slice(0, 120)}` });
     }
   }
+  return filledRefs;
+}
+
+async function verifyFilled(page, filledRefs, result) {
+  if (!Array.isArray(filledRefs) || !filledRefs.length) {
+    result.verified_count = 0;
+    result.hallucination_flags = [];
+    return;
+  }
+  const check = await page.evaluate(({ refs, patSource }) => {
+    const pat = new RegExp(patSource, "i");
+    let verified = 0;
+    const flagged = [];
+    for (const ref of refs) {
+      const el = document.querySelector(ref.css);
+      if (!el) continue;
+      const val = ref.kind === "checkbox"
+        ? (el.checked ? "Yes" : "")
+        : ref.kind === "combobox"
+          ? (el.closest(".select__control")?.querySelector(".select__single-value")?.innerText || el.value || "")
+          : (el.value || "");
+      if (String(val).trim()) verified++;
+      if ((ref.kind === "text" || ref.kind === "textarea") && pat.test(String(val))) {
+        flagged.push(ref.label);
+      }
+    }
+    return { verified, flagged };
+  }, { refs: filledRefs, patSource: HALLUCINATION_RE.source });
+  result.verified_count = check.verified;
+  result.hallucination_flags = check.flagged;
 }
 
 // cfg: { ready | readyAny: css that proves the page loaded, entry, title, skip, resume?,
@@ -335,8 +481,9 @@ async function runQuickFill(cfg) {
     result.captcha = found.captcha;
     // Resume first: on Ashby an upload after typing can fail and parse over typed values.
     await fillResume(page, cfg, found.controls, result, found.attachedResume);
-    await fillControls(page, found.controls, result, started);
+    const filledRefs = await fillControls(page, found.controls, result, started);
     if (cfg.after) await cfg.after(page, task, result);
+    await verifyFilled(page, filledRefs, result);
     if (PAYLOAD.screenshot) await page.screenshot({ path: PAYLOAD.screenshot }).catch(() => {});
   } catch (error) {
     result.errors.push(String(error.message || error).slice(0, 300));

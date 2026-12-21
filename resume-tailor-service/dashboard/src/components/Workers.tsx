@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Cpu, ScrollText } from "lucide-react";
-import { getWorkerLog, getWorkers, startWorkflow, stopWorker, type WorkerRow, type WorkersSnapshot, type WorkerState } from "../api";
+import {
+  getPipelineWorker,
+  getWorkerLog,
+  getWorkers,
+  startWorkflow,
+  stopWorker,
+  triggerReconciler,
+  type WorkerRow,
+  type WorkersSnapshot,
+  type WorkerState,
+} from "../api";
+import type { PipelineWorkerStatus } from "../types";
 import { ago } from "../lib/activity";
 
 const POLL_MS = 3_000;
@@ -107,13 +118,16 @@ function LogPane({ worker }: { worker: WorkerRow | null }) {
 
 export default function Workers({ onOpenDossier }: { onOpenDossier: (id: string) => void }) {
   const [snap, setSnap] = useState<WorkersSnapshot | null>(null);
+  const [poolStatus, setPoolStatus] = useState<PipelineWorkerStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<string>("");
 
   const load = useCallback(async () => {
     try {
-      setSnap(await getWorkers());
+      const [w, p] = await Promise.all([getWorkers(), getPipelineWorker().catch(() => null)]);
+      setSnap(w);
+      setPoolStatus(p);
       setFailed(false);
     } catch {
       setFailed(true);
@@ -142,10 +156,11 @@ export default function Workers({ onOpenDossier }: { onOpenDossier: (id: string)
     }
   }
 
-  async function stop(w: WorkerRow) {
-    if (!window.confirm(`Stop ${w.name}? You can retry the stage afterwards.`)) return;
+  async function stop(w: WorkerRow, reconcile = false) {
+    if (!window.confirm(`${reconcile ? "Stop and reconcile" : "Stop"} ${w.name}? You can retry the stage afterwards.`)) return;
     try {
       await stopWorker(w.id);
+      if (reconcile) await triggerReconciler(false, true);
     } finally {
       void load();
     }
@@ -214,6 +229,11 @@ export default function Workers({ onOpenDossier }: { onOpenDossier: (id: string)
               {count(s)} {s}
             </span>
           ))}
+          {poolStatus && (
+            <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-xs text-zinc-300 tabular-nums">
+              Pipeline pool: {poolStatus.running ? `${poolStatus.workers}/${poolStatus.max_workers}` : "off"}
+            </span>
+          )}
           {failed && <span className="ml-auto text-xs text-amber-300">Could not refresh, showing the last snapshot</span>}
         </div>
 
@@ -224,10 +244,19 @@ export default function Workers({ onOpenDossier }: { onOpenDossier: (id: string)
             {snap?.workflows.map((w) => (
               <li key={w.id}>
                 {pick(w)}
-                <div className="mt-1 flex justify-end">
+                <div className="mt-1 flex justify-end gap-1.5">
+                  {w.state === "stalled" && (
+                    <button
+                      type="button"
+                      className="jm-btn-primary h-6 px-2 text-xs"
+                      onClick={() => void stop(w, true)}
+                    >
+                      Stop &amp; Reconcile
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className={`h-6 px-2 text-xs ${w.state === "stalled" ? "jm-btn-primary" : "jm-btn-ghost"}`}
+                    className="jm-btn-ghost h-6 px-2 text-xs"
                     onClick={() => void stop(w)}
                   >
                     Stop

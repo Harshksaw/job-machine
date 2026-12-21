@@ -8,12 +8,12 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
 from app import (
-    dashboard, gaps, job_store, jobs, people, render, search, sessions, system, tailor, telemetry, workers,
+    auth, dashboard, gaps, job_store, jobs, people, render, search, sessions, system, tailor, telemetry, workers,
 )
 from app.bank import load_bank
 from app.fillers import learn as quick_fill_learn
 from app.pipeline import api as pipeline_api
-from app.pipeline import profile_runner, profiles_api
+from app.pipeline import profile_runner, profiles_api, reconciler
 from app.pipeline import worker as pipeline_worker
 from app.models import TailorRequest, TailorResponse, TailoredResumeMeta
 from app.slug import safe_slug
@@ -36,15 +36,19 @@ async def lifespan(_app: FastAPI):
     ticker = profile_runner.ScheduleTicker().start()
     # Reads quick fill spaces Harsh handed back (QUICK_FILL_LEARN_MINUTES, 0 = off).
     learner = quick_fill_learn.LearnTicker().start()
+    # Self-healing supervisor loop (RECONCILER_SECONDS, 0 = off).
+    healer = reconciler.ReconcilerTicker().start()
     try:
         yield
     finally:
+        healer.stop()
         learner.stop()
         ticker.stop()
         pipeline_worker.stop_pool(pool)
 
 
 app = FastAPI(title="resume-tailor-service", lifespan=lifespan)
+app.middleware("http")(auth.bearer_auth_middleware)
 
 
 @app.get("/health")

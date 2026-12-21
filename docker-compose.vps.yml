@@ -1,0 +1,62 @@
+# Hybrid Linux VPS stack for Job Machine (24/7 brain + $0 unlimited sidecars).
+# Browser form fills and docs/PERSONAL-ANSWERS.md stay on your Mac via
+# `resume-tailor-service/scripts/mac_fill_worker.py` over private Tailscale.
+#
+# Usage:
+#   cp resume-tailor-service/.env.vps.example resume-tailor-service/.env.vps
+#   docker compose -f docker-compose.vps.yml up -d --build
+#
+# Bind JOB_MACHINE_BIND to your Tailscale IP (e.g. 100.x.y.z), never 0.0.0.0.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: jobmachine
+      POSTGRES_USER: jobmachine
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobmachine -d jobmachine"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  crawl4ai:
+    image: unclecode/crawl4ai:latest
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: "1.0"
+
+  searxng:
+    image: searxng/searxng:latest
+    restart: unless-stopped
+    mem_limit: 512m
+
+  job-machine:
+    build: ./resume-tailor-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - ./resume-tailor-service/.env.vps
+    environment:
+      DATABASE_URL: postgresql://jobmachine:${POSTGRES_PASSWORD:-change-me-local}@postgres:5432/jobmachine
+      PIPELINE_WORKERS: ${PIPELINE_WORKERS:-4}
+      RECONCILER_SECONDS: ${RECONCILER_SECONDS:-120}
+      QUICK_FILL_LEARN_MINUTES: "0"
+      CRAWL4AI_URL: http://crawl4ai:11235
+      SEARXNG_URL: http://searxng:8080
+    ports:
+      - "${JOB_MACHINE_BIND:-127.0.0.1}:8420:8420"
+    volumes:
+      - jmdata:/srv/app/data
+      - jmoutput:/srv/app/output
+
+volumes:
+  pgdata:
+  jmdata:
+  jmoutput:

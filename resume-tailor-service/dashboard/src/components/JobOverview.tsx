@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ExternalLink, Search, Target } from "lucide-react";
-import { enqueuePipelineRuns, getPipelineConfig, startAgent, startWorkflow } from "../api";
+import { ExternalLink, Search, Target, Zap } from "lucide-react";
+import { enqueuePipelineRuns, getPipelineConfig, runQuickFill, startAgent, startWorkflow } from "../api";
 import { researchQueuedMessage } from "../lib/pipeline";
 import type { JobWorkspaceInput } from "../types";
 import JobPeople from "./JobPeople";
@@ -26,6 +26,25 @@ export default function JobOverview({ jobId, draft, onChange, onPeopleChanged, d
   const [fillTool, setFillTool] = useState("workflow");
   const [fillMessage, setFillMessage] = useState("");
   const [startingFill, setStartingFill] = useState(false);
+  const [quickFilling, setQuickFilling] = useState(false);
+
+  const quickFill = async () => {
+    setQuickFilling(true);
+    setFillMessage("");
+    try {
+      const res = await runQuickFill(jobId);
+      const filled = res.filled?.length ?? 0;
+      const verified = res.verified_count != null ? `, ${res.verified_count} verified` : "";
+      const left = (res.questions?.length ?? 0) + (res.blanks?.length ?? 0);
+      const space = res.spaceId != null ? ` in Ego Lite space ${res.spaceId}` : "";
+      const errs = res.errors?.length ? ` Errors: ${res.errors.join("; ")}` : "";
+      setFillMessage(`Quick fill ${res.status}${space}: ${filled} filled${verified}, ${left} left.${errs}`);
+    } catch (error) {
+      setFillMessage(error instanceof Error ? error.message : "Quick fill failed.");
+    } finally {
+      setQuickFilling(false);
+    }
+  };
 
   const fillApplication = async () => {
     setStartingFill(true);
@@ -87,13 +106,57 @@ export default function JobOverview({ jobId, draft, onChange, onPeopleChanged, d
               <option value="antigravity">Antigravity</option>
             </select>
           </label>
-          <button type="button" className="jm-btn-primary" disabled={startingFill || dirty} onClick={() => void fillApplication()}>
-            {startingFill ? "Starting..." : "Start filling"}
+          <button type="button" className="jm-btn-primary" disabled={quickFilling || dirty} onClick={() => void quickFill()}>
+            <Zap className="h-4 w-4" aria-hidden />
+            {quickFilling ? "Filling..." : "Quick fill (0 tokens)"}
+          </button>
+          <button type="button" className="jm-btn-secondary" disabled={startingFill || dirty} onClick={() => void fillApplication()}>
+            {startingFill ? "Starting..." : "Start agent fill"}
           </button>
         </div>
         {dirty && <p className="text-xs text-amber-300">Save your dossier changes before starting.</p>}
         {fillMessage && <p role="status" className="text-xs text-zinc-400">{fillMessage}</p>}
       </section>
+      {((draft.form_fields?.length ?? 0) > 0 || draft.compensation) && (
+        <section className="space-y-2 px-4 py-4 lg:px-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-semibold text-zinc-100">Extracted ATS schema</h3>
+            {draft.compensation && (
+              <span className="rounded-full border border-teal-700 bg-teal-950/60 px-2.5 py-0.5 text-xs font-medium text-teal-200">
+                {draft.compensation}
+              </span>
+            )}
+            {(draft.form_fields?.length ?? 0) > 0 && (
+              <span className="text-xs text-zinc-400 tabular-nums">
+                {draft.form_fields?.length} fields · {draft.form_fields?.filter((f) => f.required).length} required (0 tokens)
+              </span>
+            )}
+          </div>
+          {(draft.form_fields?.length ?? 0) > 0 && (
+            <details className="rounded-lg border border-zinc-800 bg-zinc-950/40 px-3 py-2">
+              <summary className="cursor-pointer text-xs font-medium text-zinc-300 hover:text-white">
+                Show form fields
+              </summary>
+              <ul className="mt-2 divide-y divide-zinc-800/80 text-xs">
+                {draft.form_fields?.map((f, idx) => (
+                  <li key={`${f.label}-${idx}`} className="flex flex-wrap items-center gap-2 py-1.5">
+                    <span className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">
+                      {f.kind}
+                    </span>
+                    <span className="text-zinc-100">{f.label}</span>
+                    {f.required && <span className="text-rose-300">required</span>}
+                    {f.options.length > 0 && (
+                      <span className="truncate text-zinc-500">
+                        [{f.options.slice(0, 5).join(", ")}{f.options.length > 5 ? `, +${f.options.length - 5}` : ""}]
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
       <section className="space-y-3 px-4 py-5 lg:px-6">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold text-zinc-100">Research brief</h3>

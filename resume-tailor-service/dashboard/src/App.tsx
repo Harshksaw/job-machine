@@ -19,7 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { JobSummary, Person } from "./types";
-import { listJobs, listPeople } from "./api";
+import { getWorkers, listGaps, listJobs, listPeople, type WorkersSnapshot } from "./api";
 import { inInboxQueue } from "./lib/jobs";
 import Board from "./components/Board";
 import People from "./components/People";
@@ -66,6 +66,8 @@ export default function App() {
   const [view, setView] = useState<View>(viewFromHash);
   const [jobs, setJobs] = useState<JobSummary[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
+  const [gapCount, setGapCount] = useState(0);
+  const [workersSnap, setWorkersSnap] = useState<WorkersSnapshot | null>(null);
   const [workspaceFocusId, setWorkspaceFocusId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [hideSecondary, setHideSecondary] = useState<boolean>(() => {
@@ -103,11 +105,21 @@ export default function App() {
     }
   }, []);
 
+  const loadStatus = useCallback(async () => {
+    try {
+      const [g, w] = await Promise.all([listGaps(), getWorkers()]);
+      setGapCount(g.gaps);
+      setWorkersSnap(w);
+    } catch {
+      /* individual views show errors */
+    }
+  }, []);
+
   const refreshAll = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([loadJobs(), loadPeople()]);
+    await Promise.all([loadJobs(), loadPeople(), loadStatus()]);
     setRefreshing(false);
-  }, [loadJobs, loadPeople]);
+  }, [loadJobs, loadPeople, loadStatus]);
 
   useEffect(() => {
     const onHash = () => setView(viewFromHash());
@@ -118,10 +130,13 @@ export default function App() {
   useEffect(() => {
     void refreshAll();
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadJobs();
+      if (document.visibilityState === "visible") {
+        void loadJobs();
+        void loadStatus();
+      }
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [refreshAll, loadJobs]);
+  }, [refreshAll, loadJobs, loadStatus]);
 
   const go = useCallback((next: View) => {
     setView(next);
@@ -156,6 +171,9 @@ export default function App() {
 
   const activeGroup = groupForView(view);
 
+  const activeWorkers = workersSnap?.workflows.filter((w) => w.status === "running").length ?? 0;
+  const stalledWorkers = workersSnap?.workflows.filter((w) => w.state === "stalled").length ?? 0;
+
   const navItems: {
     group: NavGroup;
     target: View;
@@ -164,12 +182,12 @@ export default function App() {
     count: number;
   }[] = [
     { group: "inbox", target: "inbox", label: "Inbox", icon: InboxIcon, count: counts.inbox },
-    { group: "gaps", target: "gaps", label: "Gaps", icon: ListChecks, count: 0 },
+    { group: "gaps", target: "gaps", label: "Gaps", icon: ListChecks, count: gapCount },
     { group: "jobs", target: "workspace", label: "Jobs", icon: BriefcaseBusiness, count: counts.jobs },
     { group: "people", target: "people", label: "People", icon: Users, count: counts.people },
     { group: "search", target: "search", label: "Discover", icon: SearchIcon, count: 0 },
     { group: "automation", target: "pipeline", label: "Automation", icon: Workflow, count: 0 },
-    { group: "activity", target: "activity", label: "Activity", icon: Radio, count: 0 },
+    { group: "activity", target: "activity", label: "Activity", icon: Radio, count: activeWorkers },
   ];
 
   return (
@@ -215,9 +233,11 @@ export default function App() {
                 {item.count > 0 && (
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-semibold leading-none tabular-nums border ${
-                      item.group === "inbox" || item.group === "people"
-                        ? "bg-teal-950 text-teal-200 border-teal-600 shadow-sm"
-                        : "jm-secondary bg-zinc-800 text-zinc-200 border-zinc-600"
+                      item.group === "gaps"
+                        ? "bg-amber-950 text-amber-200 border-amber-600 shadow-sm"
+                        : item.group === "inbox" || item.group === "people"
+                          ? "bg-teal-950 text-teal-200 border-teal-600 shadow-sm"
+                          : "jm-secondary bg-zinc-800 text-zinc-200 border-zinc-600"
                     }`}
                   >
                     {item.count}
@@ -280,6 +300,15 @@ export default function App() {
                 <GitFork className="h-3.5 w-3.5" aria-hidden />
                 Flow
               </button>
+            </div>
+          )}
+
+          {activeGroup === "activity" && (
+            <div
+              role="group"
+              aria-label="Activity view mode"
+              className="hidden items-center rounded-lg border border-zinc-700 bg-zinc-950/70 p-1 divide-x divide-zinc-700 sm:flex shadow-sm"
+            >
               <button
                 type="button"
                 onClick={() => go("activity")}
@@ -287,7 +316,7 @@ export default function App() {
                 className="jm-tab h-8 px-2.5 text-xs"
               >
                 <ActivityIcon className="h-3.5 w-3.5" aria-hidden />
-                Activity
+                Feed
               </button>
               <button
                 type="button"
@@ -299,6 +328,25 @@ export default function App() {
                 Workers
               </button>
             </div>
+          )}
+
+          {workersSnap && (activeWorkers > 0 || stalledWorkers > 0) && (
+            <button
+              type="button"
+              onClick={() => go("workers")}
+              className={`hidden h-8.5 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium lg:inline-flex ${
+                stalledWorkers > 0
+                  ? "border-rose-600 bg-rose-950/60 text-rose-200"
+                  : "border-emerald-700/70 bg-emerald-950/40 text-emerald-200"
+              }`}
+              title="Open Workers monitor"
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${stalledWorkers > 0 ? "bg-rose-400" : "bg-emerald-400 animate-pulse"}`}
+                aria-hidden
+              />
+              {stalledWorkers > 0 ? `${stalledWorkers} stalled` : `${activeWorkers} running`}
+            </button>
           )}
 
           <button

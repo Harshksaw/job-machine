@@ -590,3 +590,37 @@ def test_read_page_in_ego_parses_the_html_line_and_closes():
     script = runner.calls[0][1]["input"]
     assert "finish({ keep: [] })" in script and ".click(" not in script
     assert fillers.read_page_in_ego(HIM, runner=FakeRunner(raises=FileNotFoundError())) == ""
+
+
+def test_build_payload_carries_answers_cover_letter_standing_and_blocks_hallucinations(store, answers, resume):
+    from app.models import ApplicationAnswer
+
+    job = _job(
+        location="Remote, United States",
+        cover_letter="Short clean cover letter for Acme.",
+        application_answers=[
+            ApplicationAnswer(id="a1", question="Why Acme?", answer="I built FastAPI services.", created_at="t", updated_at="t"),
+            ApplicationAnswer(id="a2", question="Bad draft", answer="I am Harsh Sawhney at harsh@example.com.", created_at="t", updated_at="t"),
+            ApplicationAnswer(id="a3", question="Needs input", answer="Ignored.", needs_user_input=True, created_at="t", updated_at="t"),
+        ],
+    )
+    payload = fillers.build_payload(job, answers_path=answers, resume_path=resume)
+    assert payload["cover_letter"] == "Short clean cover letter for Acme."
+    assert payload["answers"] == [{"question": "Why Acme?", "answer": "I built FastAPI services."}]
+    assert payload["standing"]["sponsorship"] == "No"
+    assert payload["standing"]["authorized_us"] == "Yes"
+    assert any("Bad draft" in w for w in payload["warnings"])
+
+
+def test_quick_fill_reports_verified_count_and_flags_hallucinations(store, answers, resume):
+    job = _job()
+    ok_runner = FakeRunner(_result(verified_count=2, hallucination_flags=[]))
+    res = fillers.quick_fill(job.id, runner=ok_runner, answers_path=answers, resume_path=resume)
+    assert res["status"] == "filled" and res["verified_count"] == 2
+
+    job2 = _job(company="Acme2", job_url=ASHBY.replace("acme", "acme2"))
+    bad_runner = FakeRunner(_result(verified_count=2, hallucination_flags=["Full Name"]))
+    res2 = fillers.quick_fill(job2.id, runner=bad_runner, answers_path=answers, resume_path=resume)
+    assert res2["status"] == "error" and res2["ok"] is False
+    assert res2["hallucinations"] == ["Full Name"]
+    assert any("hallucination" in e.lower() for e in res2["errors"])

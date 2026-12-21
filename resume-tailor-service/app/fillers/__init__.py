@@ -21,9 +21,22 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from app import job_store
+from app import job_store, standing_answers
 from app.fillers import resolve as resolver
 from app.models import JobActivityInput, JobWorkspace
+
+HALLUCINATION_PATTERNS = (
+    ("sawhney", re.compile(r"\bsawhney\b", re.I)),
+    ("example.com", re.compile(r"\bexample\.com\b", re.I)),
+    ("latin america (remote)", re.compile(r"latin america\s*\(remote\)", re.I)),
+    ("6+ years", re.compile(r"\b6\+\s*years\b", re.I)),
+)
+
+
+def scan_hallucinations(texts: list[str] | tuple[str, ...]) -> list[str]:
+    """Return names of known LLM fabrications found in the supplied texts."""
+    blob = "\n".join(str(t or "") for t in texts)
+    return [name for name, pat in HALLUCINATION_PATTERNS if pat.search(blob)]
 
 REPO = Path(__file__).resolve().parents[3]
 ANSWERS_PATH = REPO / "docs" / "PERSONAL-ANSWERS.md"
@@ -121,6 +134,26 @@ def read_answers(path: Path | None = None) -> dict[str, str]:
     return found
 
 
+def _standing_payload(job: JobWorkspace, answers_path: Path | None) -> dict[str, str]:
+    path = answers_path or ANSWERS_PATH
+    def val(q: str, *, kind: str = "text", required: bool | None = True) -> str:
+        found = standing_answers.resolve(job, q, kind=kind, required=required, answers_path=path)
+        return found.answer if (found is not None and not found.blank) else ""
+
+    return {
+        "sponsorship": val("Do you require visa sponsorship?"),
+        "authorized_canada": val("Are you legally authorized to work in Canada?"),
+        "authorized_us": val("Are you legally authorized to work in the United States?"),
+        "hear": val("How did you hear about us?"),
+        "consent": val("I agree to the privacy policy"),
+        "salary": val("What are your salary expectations?"),
+        "salary_numeric": val("What are your salary expectations?", kind="number"),
+        "start_date": val("When can you start?"),
+        "start_date_iso": val("Date available", kind="date"),
+        "start_weeks": val("How soon can you start?"),
+    }
+
+
 def build_payload(
     job: JobWorkspace,
     *,
@@ -134,12 +167,36 @@ def build_payload(
     answers = read_answers(answers_path)
     resume = resume_path or RESUME_PATH
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H%M%S")
+    warnings: list[str] = []
+    cover_letter = (job.cover_letter or "").strip()
+    if cover_letter:
+        bad = scan_hallucinations([cover_letter])
+        if bad:
+            warnings.append(f"cover_letter withheld due to flagged text: {', '.join(bad)}")
+            cover_letter = ""
+    saved_answers: list[dict[str, str]] = []
+    for item in getattr(job, "application_answers", None) or []:
+        if getattr(item, "needs_user_input", False):
+            continue
+        ans_text = (getattr(item, "answer", "") or "").strip()
+        q_text = (getattr(item, "question", "") or "").strip()
+        if not q_text or not ans_text:
+            continue
+        bad = scan_hallucinations([ans_text])
+        if bad:
+            warnings.append(f"answer withheld for {q_text[:60]}: {', '.join(bad)}")
+            continue
+        saved_answers.append({"question": q_text, "answer": ans_text})
     return {
         "ats": ats,
         "url": form_url(ats, url) if ats != "unsupported" else url,
         "company": job.company,
         "role": job.role,
         "fields": {key: answers.get(key, "") for key in FIELD_KEYS},
+        "cover_letter": cover_letter,
+        "answers": saved_answers,
+        "standing": _standing_payload(job, answers_path),
+        "warnings": warnings,
         "resume": str(resume) if resume.is_file() else "",
         "finish": finish,
         "space_name": space_name or f"quick fill {job.company} {stamp}",
@@ -185,7 +242,8 @@ def parse_result(stdout: str) -> dict:
         "questions": list(result.get("questions") or []),
         "errors": list(result.get("errors") or []),
     }
-    for key in ("captcha", "finish", "elapsed_ms", "notes", "sent_check", "panel"):
+    for key in ("captcha", "finish", "elapsed_ms", "notes", "sent_check", "panel",
+                "verified_count", "hallucination_flags"):
         if key in result:
             out[key] = result[key]
     return out
@@ -257,6 +315,10 @@ def _handoff_detail(result: dict) -> str:
         lines.append("Notes: " + "; ".join(result["notes"]))
     if result.get("sent_check"):
         lines.append(f"Send check: {result['sent_check']}")
+    if result.get("verified_count") is not None:
+        lines.append(f"DOM verified fields: {result['verified_count']}")
+    if result.get("hallucination_flags"):
+        lines.append("Hallucination check FAILED on fields: " + ", ".join(result["hallucination_flags"]))
     if result.get("captcha"):
         lines.append("Captcha on the page: Harsh submits by hand.")
     if result["errors"]:
@@ -396,6 +458,13 @@ def quick_fill(
     result = run_filler(ats, payload, runner=runner)
     if not payload["resume"]:
         result["errors"].append("resume.pdf not found")
+    hallucinations = list(result.get("hallucination_flags") or [])
+    if hallucinations:
+        result["hallucinations"] = hallucinations
+        result["ok"] = False
+        result["errors"].append(f"DOM verification flagged possible hallucination on: {', '.join(hallucinations)}")
+    if payload.get("warnings"):
+        result.setdefault("notes", []).extend(payload["warnings"])
     result.update(status="filled" if not result["errors"] else "error", ats=ats, session=session)
     if missing:
         result["missing_answers"] = missing

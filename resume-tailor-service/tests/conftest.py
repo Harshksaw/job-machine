@@ -51,9 +51,12 @@ def pipeline_store_in_tmp(monkeypatch, tmp_path):
     so every test gets a temp folder unless it sets its own."""
     from app.pipeline import store
 
-    from app.pipeline import funnel
+    from app.pipeline import funnel, quotas, reconciler
 
     monkeypatch.setattr(store, "DATA_DIR", tmp_path / "pipeline-store")
     monkeypatch.setattr(store, "_JSON_BACKENDS", {})
     # The remote_boards task writes its harvest where the Flow tab reads it.
     monkeypatch.setattr(funnel, "HARVEST_DIR", tmp_path / "harvest-store")
+    monkeypatch.setattr(quotas, "DATA_DIR", tmp_path / "quota-store")
+    monkeypatch.setattr(reconciler, "DATA_DIR", tmp_path / "reconciler-store")
+    monkeypatch.setattr(reconciler, "_LAST_SUMMARY", None)

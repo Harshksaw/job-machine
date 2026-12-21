@@ -1,16 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, Ban, Play, RefreshCw, RotateCcw, Workflow } from "lucide-react";
+import { Activity, Ban, Gauge, Play, RefreshCw, RotateCcw, ShieldAlert, Workflow } from "lucide-react";
 import {
   ApiError,
   PipelineError,
   cancelPipelineRun,
+  clearQuarantine,
   enqueuePipelineRuns,
+  getPipelineQuotas,
   getPipelineRun,
   getPipelineStats,
   getPipelineWorker,
+  getReconcilerStatus,
   listPipelineAdapters,
   listPipelineRuns,
   retryPipelineRun,
+  triggerReconciler,
+  type QuotaRow,
+  type ReconcilerStatus,
 } from "../api";
 import {
   SCHEDULABLE_TASKS,
@@ -162,6 +168,8 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
   const [stats, setStats] = useState<PipelineStats | null>(null);
   const [adapters, setAdapters] = useState<AdapterStatus[]>([]);
   const [workerStatus, setWorkerStatus] = useState<PipelineWorkerStatus | null>(null);
+  const [quotas, setQuotas] = useState<Record<string, QuotaRow>>({});
+  const [reconciler, setReconciler] = useState<ReconcilerStatus | null>(null);
   const [filter, setFilter] = useState<RunFilter>({ status: "", pipeline: "", query: "" });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -169,16 +177,20 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
 
   const load = useCallback(async () => {
     try {
-      const [runRows, statRows, adapterRows, status] = await Promise.all([
+      const [runRows, statRows, adapterRows, status, quotaRows, recStatus] = await Promise.all([
         listPipelineRuns({ limit: 200 }),
         getPipelineStats(),
         listPipelineAdapters(),
         getPipelineWorker(),
+        getPipelineQuotas().catch(() => ({})),
+        getReconcilerStatus().catch(() => null),
       ]);
       setRuns(runRows);
       setStats(statRows);
       setAdapters(adapterRows);
       setWorkerStatus(status);
+      setQuotas(quotaRows);
+      setReconciler(recStatus);
       setError("");
     } catch (err) {
       setError(errorText(err, "Failed to load the pipeline."));
@@ -226,6 +238,11 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
 
   const shown = useMemo(() => filterRuns(runs, filter), [runs, filter]);
   const pipelines = useMemo(() => Array.from(new Set(runs.map((run) => run.pipeline))).sort(), [runs]);
+  const codeAttempts = useMemo(
+    () => (stats?.steps ?? []).filter((r) => r.adapter === "code").reduce((n, r) => n + r.attempts, 0),
+    [stats]
+  );
+  const quotaList = useMemo(() => Object.values(quotas), [quotas]);
 
   return (
     <div className="h-full space-y-4 overflow-y-auto pb-6">
@@ -264,6 +281,117 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
             {error}
           </p>
         )}
+      </section>
+
+      <section className="grid gap-4 xl:grid-cols-2">
+        <div className="jm-panel p-4" aria-label="Free-tier quotas">
+          <h3 className={HEADING}>
+            <Gauge className="h-4 w-4 text-teal-300" aria-hidden /> Free-tier quotas
+            <span className="ml-auto text-xs font-normal text-teal-300 tabular-nums">
+              {codeAttempts} zero-token code runs
+            </span>
+          </h3>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {quotaList.map((row) => {
+              const dayPct = row.day_limit ? Math.min(100, Math.round((row.day_used / row.day_limit) * 100)) : 0;
+              const monthPct = row.month_limit ? Math.min(100, Math.round((row.month_used / row.month_limit) * 100)) : 0;
+              const peakPct = Math.max(dayPct, monthPct);
+              const barColor = !row.allowed ? "bg-rose-400" : peakPct >= 80 ? "bg-amber-400" : "bg-teal-400";
+              return (
+                <div key={row.provider} className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2.5 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-zinc-100">{row.provider}</span>
+                    {row.unlimited ? (
+                      <span className="ml-auto rounded border border-teal-700/70 bg-teal-950/50 px-1.5 py-0.5 text-[10px] text-teal-200">
+                        unlimited ($0)
+                      </span>
+                    ) : !row.allowed ? (
+                      <span className="ml-auto rounded border border-rose-700/70 bg-rose-950/50 px-1.5 py-0.5 text-[10px] text-rose-200">
+                        {row.cooldown_seconds > 0 ? `cool ${row.cooldown_seconds}s` : "capped"}
+                      </span>
+                    ) : (
+                      <span className="ml-auto text-[11px] text-zinc-400 tabular-nums">
+                        {row.rpm_limit ? `${row.rpm_used}/${row.rpm_limit} rpm` : "ok"}
+                      </span>
+                    )}
+                  </div>
+                  {!row.unlimited && (
+                    <div className="mt-1.5 space-y-1 text-[11px] text-zinc-400 tabular-nums">
+                      {row.day_limit != null && <div>Day: {row.day_used}/{row.day_limit}</div>}
+                      {row.month_limit != null && <div>Month: {row.month_used}/{row.month_limit}</div>}
+                      <div className="h-1 w-full rounded bg-zinc-800" aria-hidden>
+                        <div className={`h-1 rounded ${barColor}`} style={{ width: `${peakPct}%` }} />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {quotaList.length === 0 && <p className="text-xs text-zinc-500">No quota data yet.</p>}
+          </div>
+        </div>
+
+        <div className="jm-panel p-4" aria-label="Self-healing reconciler">
+          <h3 className={HEADING}>
+            <ShieldAlert className="h-4 w-4 text-teal-300" aria-hidden /> Self-healing reconciler
+            <span className="ml-auto flex gap-1.5">
+              <button
+                type="button"
+                className="jm-btn-ghost h-7 px-2 text-xs"
+                disabled={busy}
+                onClick={() => void act(() => triggerReconciler(true, true), "Reconciler dry run finished.")}
+              >
+                Dry run
+              </button>
+              <button
+                type="button"
+                className="jm-btn-secondary h-7 px-2 text-xs"
+                disabled={busy}
+                onClick={() => void act(() => triggerReconciler(false, true), "Reconciler cycle completed.")}
+              >
+                Reconcile now
+              </button>
+            </span>
+          </h3>
+          <p className="mt-2 text-xs text-zinc-300">
+            {reconciler
+              ? reconciler.enabled
+                ? `Auto loop active every ${reconciler.interval_seconds}s.`
+                : "Auto loop off (set RECONCILER_SECONDS > 0 to run automatically)."
+              : "Loading reconciler..."}
+          </p>
+          {reconciler?.last && (
+            <p className="mt-1 text-xs text-zinc-400 tabular-nums">
+              Last cycle {when(reconciler.last.at)} ({reconciler.last.dry_run ? "dry run" : "live"}):{" "}
+              {reconciler.last.actions.length} actions · {reconciler.last.free_slots} free slots ·{" "}
+              {reconciler.last.quarantined_count} quarantined
+            </p>
+          )}
+          <div className="mt-3">
+            <h4 className="text-xs font-semibold text-zinc-300">Quarantined dossiers</h4>
+            {reconciler && reconciler.quarantines.length === 0 ? (
+              <p className="mt-1 text-xs text-zinc-500">None quarantined.</p>
+            ) : (
+              <ul className="mt-1 divide-y divide-zinc-800 text-xs">
+                {(reconciler?.quarantines ?? []).map((q) => (
+                  <li key={q.job_id} className="flex flex-wrap items-center gap-2 py-1.5">
+                    <span className="font-mono text-zinc-300">{q.job_id.slice(0, 8)}</span>
+                    <span className="min-w-0 flex-1 truncate text-zinc-400" title={q.reason}>{q.reason}</span>
+                    <span className="text-zinc-500 tabular-nums">{Math.ceil(q.seconds_left / 60)}m left</span>
+                    <button
+                      type="button"
+                      className="jm-btn-ghost h-6 px-2 text-xs"
+                      disabled={busy}
+                      onClick={() => void act(() => clearQuarantine(q.job_id), `Released ${q.job_id.slice(0, 8)}.`)}
+                    >
+                      Release
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       </section>
 
       <BatchPanel selected={batchIds} onClearSelected={onClearBatch} onQueued={() => void load()} />

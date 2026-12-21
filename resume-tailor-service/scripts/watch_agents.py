@@ -23,8 +23,23 @@ HUNG_AFTER = 15 * 60
 ACTIVE = {"running", "queued"}
 
 
+def post(path: str, body: dict):
+    headers = {"Content-Type": "application/json", "X-Job-Machine": "dashboard"}
+    token = os.environ.get("JOB_MACHINE_API_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode(), headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=30) as response:
+        return json.load(response)
+
+
 def get(path: str):
-    with urllib.request.urlopen(BASE + path, timeout=20) as response:
+    headers = {}
+    token = os.environ.get("JOB_MACHINE_API_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(BASE + path, headers=headers)
+    with urllib.request.urlopen(req, timeout=20) as response:
         return json.load(response)
 
 
@@ -83,11 +98,23 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--every", type=int, default=300, help="seconds between checks")
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--active", action="store_true", help="trigger the self-healing reconciler each cycle")
+    parser.add_argument("--dry-run", action="store_true", help="with --active, report actions without mutating")
     args = parser.parse_args()
     seen: dict[str, str] = {}
     while True:
         try:
             print("\n".join(cycle(seen)), flush=True)
+            if args.active:
+                report = post("/api/pipeline/reconciler/run", {"dry_run": args.dry_run, "auto_refill": True})
+                actions = report.get("actions") or []
+                print(
+                    f"{datetime.now():%H:%M} RECONCILE ({len(actions)} actions, "
+                    f"{report.get('quarantined_count', 0)} quarantined, free_slots={report.get('free_slots', 0)})",
+                    flush=True,
+                )
+                for action in actions:
+                    print(f"  -> {action}", flush=True)
         except Exception as error:  # the dashboard restarting is an event, not a reason to exit
             print(f"{datetime.now():%H:%M} WATCHER cannot read the dashboard: {error}", flush=True)
         if args.once:

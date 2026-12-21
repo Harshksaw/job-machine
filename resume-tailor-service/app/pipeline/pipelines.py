@@ -39,7 +39,7 @@ def packet_steps(
         steps_code.company_pages_step(deps=after_fit),
         steps_agent.company_context_step(deps=(*after_fit, "company_pages")),
         steps_service.kit_step(complete_kit, bank_path=bank_path, deps=after_fit),
-        steps_agent.form_fields_step(deps=after_fit),
+        steps_agent.form_fields_step(deps=after_fit, http=http),
         steps_agent.people_step(deps=after_fit),
         steps_service.answers_step(complete_answer, bank_path=bank_path, deps=_FAN_OUT),
         steps_agent.review_step(deps=("answers",)),

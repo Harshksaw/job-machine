@@ -32,7 +32,7 @@ from typing import Callable
 from app import agent_health, agent_runs, plan_limits
 from app.pipeline import adapters as adapters_module
 from app.pipeline import config as config_module
-from app.pipeline import store
+from app.pipeline import quotas, store
 from app.pipeline.config import AdapterSpec, PipelineConfig
 from app.pipeline.models import AdapterResult, Attempt
 
@@ -142,6 +142,9 @@ def meter_over_budget(family: str) -> bool:
             return plan_limits.over_limit(family) is not None
         except Exception:
             return False
+    allowed, _ = quotas.can_use(family)
+    if not allowed:
+        return True
     if not family or not METER_STATE.exists() or not METER_POLICY.exists():
         return False
     try:
@@ -224,8 +227,16 @@ class TrackedAdapter:
         return self._watch(self._adapter.call(*args, **kwargs))
 
     def _watch(self, result: AdapterResult) -> AdapterResult:
+        family = getattr(getattr(self._adapter, "spec", None), "family", "")
+        if family and family in quotas.DEFAULT_LIMITS:
+            quotas.record(family)
         if result.outcome == "unavailable":
             self._health.mark_unavailable(self.name, result.error)
+            low = (result.error or "").lower()
+            if family and family in quotas.DEFAULT_LIMITS and any(
+                tok in low for tok in ("429", "rate limit", "quota", "503")
+            ):
+                quotas.mark_rate_limited(family, seconds=900, reason=result.error[:80])
         return result
 
 

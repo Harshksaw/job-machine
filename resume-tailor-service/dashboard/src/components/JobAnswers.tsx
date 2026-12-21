@@ -100,8 +100,33 @@ function AnswerRow({
     window.setTimeout(() => setCopied(false), 1400);
   };
 
+  const wordCount = draft.answer.trim() ? draft.answer.trim().split(/\s+/).length : 0;
+  const isStanding = draft.constraints.trim().toLowerCase() === "standing rule";
+
   return (
     <article className="space-y-3 py-5">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {isStanding && (
+          <span className="rounded-full border border-teal-700 bg-teal-950/60 px-2 py-0.5 font-medium text-teal-200">
+            Standing rule
+          </span>
+        )}
+        {draft.needs_user_input && (
+          <span className="rounded-full border border-amber-700 bg-amber-950/60 px-2 py-0.5 font-medium text-amber-200">
+            Needs input
+          </span>
+        )}
+        <span className="text-zinc-500 tabular-nums">{wordCount} {wordCount === 1 ? "word" : "words"}</span>
+        <button
+          type="button"
+          onClick={() => void copy()}
+          disabled={!draft.answer}
+          className="ml-auto inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-200 hover:border-zinc-500 hover:text-white disabled:opacity-30"
+        >
+          {copied ? <Check className="h-3 w-3 text-teal-300" /> : <Copy className="h-3 w-3" />}
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
       {draft.needs_user_input && (
         <div className="flex gap-2 rounded-md border border-amber-700 bg-amber-950/40 p-3 text-sm text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

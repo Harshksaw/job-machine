@@ -39,8 +39,31 @@ export class ApiError extends Error {
   }
 }
 
+export const API_TOKEN_STORAGE_KEY = "jm:api-token";
+
+export function getApiToken(): string {
+  try {
+    return window.localStorage.getItem(API_TOKEN_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setApiToken(token: string): void {
+  try {
+    if (token.trim()) window.localStorage.setItem(API_TOKEN_STORAGE_KEY, token.trim());
+    else window.localStorage.removeItem(API_TOKEN_STORAGE_KEY);
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(path, init);
+  const token = getApiToken();
+  if (!token) return fetch(path, init);
+  const headers = new Headers(init.headers);
+  if (!headers.has("Authorization")) headers.set("Authorization", `Bearer ${token}`);
+  return fetch(path, { ...init, headers });
 }
 
 async function errorMessage(res: Response, fallback: string): Promise<string> {
@@ -1021,7 +1044,7 @@ export interface Gap {
   required: boolean;
   kind: GapKind;
   draft: string;
-  source: "" | "answers" | "personal";
+  source: "" | "answers" | "personal" | "standing";
   note: string;
   errors: string[];
 }
@@ -1081,5 +1104,104 @@ export function markGapApplied(jobId: string): Promise<{ ok: boolean; status: st
     `/api/gaps/${encodeURIComponent(jobId)}/applied`,
     { ...DASHBOARD_POST, body: JSON.stringify({ confirm: true }) },
     "Failed to mark applied."
+  );
+}
+
+export interface QuickFillResult {
+  status: string;
+  ats: string;
+  spaceId?: number | null;
+  url?: string;
+  filled?: { label: string; field: string }[];
+  blanks?: { label: string; reason: string; required?: boolean }[];
+  questions?: { label: string; required?: boolean }[];
+  errors?: string[];
+  verified_count?: number;
+  hallucinations?: string[];
+  captcha?: boolean;
+}
+
+export function runQuickFill(jobId: string, session = "Dashboard quick fill"): Promise<QuickFillResult> {
+  return jsonRequest(
+    `/api/jobs/${encodeURIComponent(jobId)}/quick-fill`,
+    { ...DASHBOARD_POST, body: JSON.stringify({ session }) },
+    "Quick fill failed."
+  );
+}
+
+export interface QuotaRow {
+  provider: string;
+  allowed: boolean;
+  reason: string;
+  rpm_used: number;
+  rpm_limit: number | null;
+  day_used: number;
+  day_limit: number | null;
+  month_used: number;
+  month_limit: number | null;
+  cooldown_seconds: number;
+  cooldown_reason: string;
+  unlimited: boolean;
+}
+
+export function getPipelineQuotas(): Promise<Record<string, QuotaRow>> {
+  return pipelineRequest("/api/pipeline/quotas", {}, "Failed to load provider quotas.");
+}
+
+export interface QuarantineRow {
+  job_id: string;
+  reason: string;
+  at: string;
+  until: number;
+  seconds_left: number;
+}
+
+export interface ReconcileAction {
+  kind: string;
+  job_id?: string;
+  run_id?: string;
+  company?: string;
+  role?: string;
+  step?: string;
+  reason?: string;
+  count?: number;
+  dry_run?: boolean;
+}
+
+export interface ReconcileReport {
+  at: string;
+  dry_run: boolean;
+  workers: number;
+  active_packet_runs: number;
+  free_slots: number;
+  healthy_adapter: boolean;
+  actions: ReconcileAction[];
+  quarantined_count: number;
+}
+
+export interface ReconcilerStatus {
+  enabled: boolean;
+  interval_seconds: number;
+  last: ReconcileReport | null;
+  quarantines: QuarantineRow[];
+}
+
+export function getReconcilerStatus(): Promise<ReconcilerStatus> {
+  return pipelineRequest("/api/pipeline/reconciler", {}, "Failed to load reconciler status.");
+}
+
+export function triggerReconciler(dryRun = false, autoRefill = true): Promise<ReconcileReport> {
+  return pipelineRequest(
+    "/api/pipeline/reconciler/run",
+    { method: "POST", headers: DASHBOARD_WRITE, body: JSON.stringify({ dry_run: dryRun, auto_refill: autoRefill }) },
+    "Failed to run reconciler."
+  );
+}
+
+export function clearQuarantine(jobId: string): Promise<{ cleared: boolean; job_id: string }> {
+  return pipelineRequest(
+    `/api/pipeline/reconciler/quarantine/${encodeURIComponent(jobId)}`,
+    { method: "DELETE", headers: DASHBOARD_WRITE },
+    "Failed to clear quarantine."
   );
 }

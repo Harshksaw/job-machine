@@ -88,10 +88,17 @@ def fetch_jd_step(http: ats.Http | None = None, deps: tuple[str, ...] = (),
         if len(existing) >= JD_MIN_CHARS:
             return StepResult(output={"source": "existing"})
         best_kind, best = "", ""
+        best_comp = ""
+        best_fields: list = []
+        get = ats.http if http is None else http
         for url in _urls(ctx):
-            kind, text = ats.fetch_description(url, ats.http if http is None else http)
-            if len(text) > len(best):
-                best_kind, best = kind, text
+            details = ats.fetch_details(url, get, include_form=False)
+            if len(details.description) > len(best):
+                best_kind, best = details.kind, details.description
+            if details.compensation and not best_comp:
+                best_comp = details.compensation
+            if details.form_fields and not best_fields:
+                best_fields = list(details.form_fields)
         tried: list[str] = []
         render_page = render if render is not None else (obscura.render if obscura.enabled() else None)
         if render_page is not None and len(best) < JD_MIN_CHARS:
@@ -100,9 +107,19 @@ def fetch_jd_step(http: ats.Http | None = None, deps: tuple[str, ...] = (),
                 tried.append(page.kind)
                 if page.kind == "ok" and len(page.text) > len(best):
                     best_kind, best = "obscura", page.text
-        writes = {"jd_text": best} if len(best) > len(existing) else {}
-        chars = len(best) if writes else len(existing)
-        output: dict = {"source": best_kind if writes else "existing", "chars": chars}
+        writes: dict = {}
+        if len(best) > len(existing):
+            writes["jd_text"] = best
+        if best_comp and not (ctx.job.compensation or "").strip():
+            writes["compensation"] = best_comp
+        if best_fields and not ctx.job.form_fields:
+            writes["form_fields"] = [field.model_dump() for field in best_fields]
+        chars = len(best) if "jd_text" in writes else len(existing)
+        output: dict = {"source": best_kind if "jd_text" in writes else "existing", "chars": chars}
+        if "compensation" in writes:
+            output["compensation"] = best_comp
+        if "form_fields" in writes:
+            output["form_fields"] = len(best_fields)
         if tried and best_kind != "obscura":
             output["render"] = "blocked" if "blocked" in tried else tried[-1]
         if chars < JD_MIN_CHARS:
@@ -110,7 +127,7 @@ def fetch_jd_step(http: ats.Http | None = None, deps: tuple[str, ...] = (),
             output["needs_agent"] = True
         return StepResult(output=output, writes=writes)
 
-    return StepSpec("fetch_jd", "code", deps=deps, owns=("jd_text",), run=fetch)
+    return StepSpec("fetch_jd", "code", deps=deps, owns=("jd_text", "compensation", "form_fields"), run=fetch)
 
 
 # --- company_pages: the employer's own public pages, fetched ahead of company_context ---
