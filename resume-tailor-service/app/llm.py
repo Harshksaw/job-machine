@@ -29,7 +29,7 @@ from app.errors import ClaudeCliError
 LLM_RUN_ID = "llm"
 # Callers that are not pipeline steps, with the capability they need, so the Settings
 # step preferences can name them too.
-DIRECT_STEPS = {"tailor": "reason"}
+DIRECT_STEPS = {"tailor": "reason", "tailor_variations": "cheap"}
 
 _RNG = random.Random()
 _clock = time.monotonic

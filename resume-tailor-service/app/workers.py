@@ -123,7 +123,7 @@ def _other_logs(limit: int = 6) -> list[dict]:
 
 @router.get("/api/workers")
 def list_workers() -> dict:
-    runs = workflows.recent()
+    runs = workflows.recent(limit=60)
     active = [_workflow_worker(r) for r in runs if r["status"] in workflows.ACTIVE]
     active.sort(key=lambda w: (w["status"] != "running", w["started"]))
     finished = [_workflow_worker(r) for r in runs if r["status"] in ("blocked", "completed")][:8]

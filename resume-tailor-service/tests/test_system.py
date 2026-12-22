@@ -109,6 +109,45 @@ def test_a_model_call_span_carries_usage_but_not_content_by_default(monkeypatch)
     assert current.attributes["langfuse.observation.output"] == "the reply"
 
 
+def test_new_runtime_connection_checks(monkeypatch, tmp_path):
+    from app import auth, dashboard, render
+
+    monkeypatch.setattr(dashboard, "OUTPUT_DIR", tmp_path / "output")
+    monkeypatch.setattr(
+        render,
+        "verify_compiled_pdf",
+        lambda path, bank, jd="": {
+            "pages": 1,
+            "one_page_ok": True,
+            "ats_ok": True,
+            "ats_checks": {"has_text": True, "no_bitmap_garble": True, "has_email": True, "has_phone": True, "has_name": True},
+        },
+    )
+    status_l, detail_l = system._check_latex_workspace()
+    assert status_l == "ok" and "Canonical 1p ATS-verified" in detail_l
+
+    for name in ("GEMINI_API_KEY", "GEMINI_API_KEYS", *(f"GEMINI_API_KEY_{n}" for n in range(2, 10))):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    status_q, _ = system._check_free_quotas()
+    assert status_q == "warn"
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test")
+    status_q2, detail_q2 = system._check_free_quotas()
+    assert status_q2 == "ok" and "GROQ" in detail_q2 and "gsk_test" not in detail_q2
+    monkeypatch.setenv("GEMINI_API_KEY", "AIza_one")
+    monkeypatch.setenv("GEMINI_API_KEY_2", "AIza_two")
+    status_q3, detail_q3 = system._check_free_quotas()
+    assert status_q3 == "ok" and "GEMINI (2 keys)" in detail_q3
+    assert "AIza_one" not in detail_q3 and "AIza_two" not in detail_q3
+
+    monkeypatch.delenv(auth.ENV_VAR, raising=False)
+    monkeypatch.delenv("CRAWL4AI_URL", raising=False)
+    monkeypatch.delenv("SEARXNG_URL", raising=False)
+    status_h, detail_h = system._check_hybrid_node()
+    assert status_h == "ok" and "Local loopback mode" in detail_h
+
+
 def test_today_summary_counts_the_local_day_and_lists_what_matters():
     from datetime import date, datetime, timezone
 

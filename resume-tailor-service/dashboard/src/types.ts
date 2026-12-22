@@ -18,17 +18,22 @@ export interface Manifest {
   achievement_ids: string[];
   skill_ids: string[];
   job_trim_priority: string[];
+  bullet_overrides?: Record<string, string>;
 }
 
 export interface TailoredResumeMeta {
   company: string;
   role: string;
   jd_text: string;
-  pdf_path: string; // server path — intentionally unused by the UI
+  pdf_path?: string; // server path — intentionally unused by the UI
   pages: number;
   created_at: string;
   job_url: string | null;
   manifest: Manifest;
+  approved?: boolean;
+  approved_at?: string | null;
+  approved_sha256?: string;
+  has_custom_tex?: boolean;
 }
 
 export interface TailorResponse {

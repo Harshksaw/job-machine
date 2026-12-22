@@ -31,6 +31,7 @@ class Manifest(BaseModel):
     achievement_ids: list[str]
     skill_ids: list[str] = Field(default_factory=list)
     job_trim_priority: list[str]
+    bullet_overrides: dict[str, str] = Field(default_factory=dict)
 
 
 class TailorResponse(BaseModel):
@@ -49,6 +50,10 @@ class TailoredResumeMeta(BaseModel):
     pages: int
     created_at: str
     job_url: str | None = None
+    approved: bool = False
+    approved_at: str | None = None
+    approved_sha256: str = ""
+    has_custom_tex: bool = False
 
 
 class Application(BaseModel):

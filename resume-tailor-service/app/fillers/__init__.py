@@ -14,6 +14,7 @@ does not cover is left blank and listed; free text questions are always left for
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -154,6 +155,32 @@ def _standing_payload(job: JobWorkspace, answers_path: Path | None) -> dict[str,
     }
 
 
+def _approved_tailored_pdf(job: JobWorkspace) -> Path | None:
+    """Return the tailored PDF only when explicitly approved, 1 page, and SHA-256 intact."""
+    resume_id = (job.tailored_resume_id or "").strip()
+    if not resume_id or ".." in resume_id or "/" in resume_id or "\\" in resume_id:
+        return None
+    from app import dashboard
+    from app.models import TailoredResumeMeta
+
+    base = dashboard.OUTPUT_DIR.resolve()
+    out_dir = (base / resume_id).resolve()
+    if out_dir.parent != base:
+        return None
+    meta_path = out_dir / "meta.json"
+    pdf_file = out_dir / "resume.pdf"
+    if not meta_path.is_file() or not pdf_file.is_file():
+        return None
+    try:
+        meta = TailoredResumeMeta.model_validate_json(meta_path.read_text(encoding="utf-8"))
+        if not meta.approved or meta.pages != 1 or not meta.approved_sha256:
+            return None
+        digest = hashlib.sha256(pdf_file.read_bytes()).hexdigest()
+        return pdf_file if digest == meta.approved_sha256 else None
+    except (OSError, ValueError):
+        return None
+
+
 def build_payload(
     job: JobWorkspace,
     *,
@@ -165,9 +192,18 @@ def build_payload(
     url = (job.apply_url or job.job_url or "").strip()
     ats = pick_filler(url)
     answers = read_answers(answers_path)
-    resume = resume_path or RESUME_PATH
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H%M%S")
     warnings: list[str] = []
+    if resume_path is not None:
+        resume = resume_path
+    else:
+        approved_pdf = _approved_tailored_pdf(job)
+        if approved_pdf is not None:
+            resume = approved_pdf
+        else:
+            resume = RESUME_PATH
+            if (job.tailored_resume_id or "").strip():
+                warnings.append("tailored resume not approved yet; using canonical resume.pdf")
     cover_letter = (job.cover_letter or "").strip()
     if cover_letter:
         bad = scan_hallucinations([cover_letter])

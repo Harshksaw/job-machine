@@ -32,7 +32,7 @@ import httpx
 from app import telemetry
 from app.agent_health import _BLOCKS, _TAIL, reset_text
 from app.claude_cli import _ISOLATION_FLAGS, _subprocess_env
-from app.pipeline.config import AdapterSpec, key_set
+from app.pipeline.config import AdapterSpec, cool_key, key_set, mark_key_ok, ordered_keys
 from app.pipeline.models import AdapterResult
 
 REPO = Path(__file__).resolve().parents[3]
@@ -372,7 +372,8 @@ class ApiAdapter(_Base):
     """A plain HTTP model call in JSON response mode. Gemini only in M2."""
 
     def call(self, prompt: str, *, run_id: str, step: str, schema: dict, timeout: int) -> AdapterResult:
-        if not self.spec.key_env or not key_set(self.spec):
+        keys = ordered_keys(self.spec.key_env)
+        if not self.spec.key_env or not keys:
             return self._result("unavailable", f"{self.spec.key_env or 'key_env'} is not set")
         output_path, log_path = _paths(run_id, step)
         ref = {"output_ref": str(output_path)}
@@ -380,21 +381,31 @@ class ApiAdapter(_Base):
             "contents": [{"role": "user", "parts": [{"text": prompt + _footer(schema, None)}]}],
             "generationConfig": {"responseMimeType": "application/json"},
         }
-        # The key goes in a header, never the URL, so it cannot land in a log line.
-        headers = {"x-goog-api-key": os.environ[self.spec.key_env].strip(), "content-type": "application/json"}
-        t0 = time.monotonic()
-        try:
-            status, payload, text = _post_json(GEMINI_URL.format(model=self.spec.model), headers, body, timeout)
-        except httpx.TimeoutException:
-            return self._result("timeout", f"no answer after {timeout}s")
-        except httpx.HTTPError as exc:
-            return self._result("unavailable", f"{type(exc).__name__}: {exc}")
-        log_path.write_text(f"status {status} in {time.monotonic() - t0:.1f}s\n{json.dumps(payload) if payload else text}\n",
-                            encoding="utf-8")
-        if status in (401, 403):
-            return self._result("unavailable", f"Bad key (HTTP {status})")
-        if status == 429:
-            return self._result("unavailable", "Usage limit hit (HTTP 429)")
+        status = 0
+        payload = None
+        text = ""
+        for idx, api_key in enumerate(keys):
+            # The key goes in a header, never the URL, so it cannot land in a log line.
+            headers = {"x-goog-api-key": api_key, "content-type": "application/json"}
+            t0 = time.monotonic()
+            try:
+                status, payload, text = _post_json(GEMINI_URL.format(model=self.spec.model), headers, body, timeout)
+            except httpx.TimeoutException:
+                return self._result("timeout", f"no answer after {timeout}s")
+            except httpx.HTTPError as exc:
+                return self._result("unavailable", f"{type(exc).__name__}: {exc}")
+            log_path.write_text(f"status {status} in {time.monotonic() - t0:.1f}s\n{json.dumps(payload) if payload else text}\n",
+                                encoding="utf-8")
+            if status in (401, 403, 429):
+                cool_key(api_key, 300.0 if status in (401, 403) else 120.0)
+                if idx + 1 < len(keys):
+                    continue
+                if status in (401, 403):
+                    return self._result("unavailable", f"Bad key (HTTP {status})")
+                return self._result("unavailable", "Usage limit hit (HTTP 429)")
+            if status == 200:
+                mark_key_ok(api_key)
+            break
         if status == 404 or status >= 500:
             return self._result("unavailable", f"HTTP {status}: {text}")
         if status != 200 or not isinstance(payload, dict):

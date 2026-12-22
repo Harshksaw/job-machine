@@ -353,3 +353,23 @@ def test_ollama_base_url_comes_from_the_adapter_env(monkeypatch):
     local = AdapterSpec.model_validate({"type": "sdk", "model": "ollama:llama3.2", "capabilities": ["cheap"],
                                         "env": {"OLLAMA_BASE_URL": "http://gpu-box:11434/v1"}})
     assert str(sdk.build_model(local).base_url).startswith("http://gpu-box:11434")
+
+
+def test_openai_base_url_and_multi_key_pool_in_build_model(monkeypatch):
+    monkeypatch.setattr(config, "_KEY_TURN", 0)
+    monkeypatch.setattr(config, "_KEY_COOLDOWNS", {})
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    monkeypatch.setenv("TEST_OR_KEY", "gsk-key-one")
+    monkeypatch.setenv("TEST_OR_KEY_2", "gsk-key-two")
+    spec = AdapterSpec.model_validate({
+        "type": "sdk",
+        "model": "openai:llama-3.3-70b-versatile",
+        "key_env": "TEST_OR_KEY",
+        "capabilities": ["cheap", "reason"],
+        "env": {"OPENAI_BASE_URL": "https://api.groq.com/openai/v1"},
+    })
+    first = sdk.build_model(spec)
+    second = sdk.build_model(spec)
+    assert str(first.base_url).startswith("https://api.groq.com/openai/v1")
+    assert first.client.api_key == "gsk-key-one"
+    assert second.client.api_key == "gsk-key-two"

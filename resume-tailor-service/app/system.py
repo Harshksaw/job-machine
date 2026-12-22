@@ -461,8 +461,98 @@ def _check_telemetry() -> tuple[str, str]:
     return "ok", f"Exporting to {target.hostname}:{port}"
 
 
+def _check_latex_workspace() -> tuple[str, str]:
+    from app import dashboard, render
+    from app.bank import load_bank
+    from app.models import TailoredResumeMeta
+
+    service_dir = Path(__file__).resolve().parent.parent
+    cls_file = service_dir / "templates" / "resume.cls"
+    tpl_file = service_dir / "templates" / "resume_template.tex.jinja"
+    if not cls_file.is_file() or not tpl_file.is_file():
+        return "fail", "Missing templates/resume.cls or resume_template.tex.jinja"
+    canonical = REPO / "resume.pdf"
+    if not canonical.is_file():
+        return "fail", "Canonical resume.pdf not found in repo root"
+    bank = load_bank(service_dir / "content" / "resume_bank.yaml")
+    ver = render.verify_compiled_pdf(canonical, bank)
+    if ver["pages"] != 1:
+        return "fail", f"Canonical resume.pdf is {ver['pages']} pages (must be 1)"
+    total, approved_n = 0, 0
+    if dashboard.OUTPUT_DIR.is_dir():
+        for child in dashboard.OUTPUT_DIR.iterdir():
+            meta_path = child / "meta.json"
+            if not child.is_dir() or not meta_path.is_file():
+                continue
+            try:
+                meta = TailoredResumeMeta.model_validate_json(meta_path.read_text(encoding="utf-8"))
+                total += 1
+                if meta.approved:
+                    approved_n += 1
+            except (OSError, ValueError):
+                continue
+    if not ver["ats_ok"]:
+        failed = [k for k, ok in ver["ats_checks"].items() if not ok]
+        return "warn", f"Canonical resume.pdf ATS check warning ({', '.join(failed)}); {total} tailored ({approved_n} approved)"
+    return "ok", f"Canonical 1p ATS-verified; {total} tailored ({approved_n} approved)"
+
+
+def _check_free_quotas() -> tuple[str, str]:
+    from app.pipeline import config, quotas
+
+    llm_keys = ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY")
+    optional_keys = (("JINA_API_KEY", "JINA"), ("GITHUB_TOKEN", "GITHUB"))
+    present: list[str] = []
+    has_llm = False
+    for key_env in llm_keys:
+        found = config.env_keys(key_env)
+        if found:
+            has_llm = True
+            label = key_env.replace("_API_KEY", "")
+            present.append(f"{label} ({len(found)} keys)" if len(found) > 1 else label)
+    for key_env, label in optional_keys:
+        if os.environ.get(key_env, "").strip():
+            present.append(label)
+    snap = quotas.snapshot()
+    capped = [name for name, row in snap.items() if not row.get("allowed")]
+    if not has_llm:
+        return "warn", "No free SDK LLM key set (GEMINI/GROQ/OPENROUTER)"
+    if capped:
+        return "warn", f"Keys set: {', '.join(present)}; capped/cooling: {', '.join(capped)}"
+    return "ok", f"Keys set: {', '.join(present)}; all {len(snap)} quota buckets healthy"
+
+
+def _check_hybrid_node() -> tuple[str, str]:
+    from app import auth
+
+    mode_label = "Bearer auth ON" if auth.configured_token() else "Local loopback mode"
+    targets = [
+        ("Crawl4AI", os.environ.get("CRAWL4AI_URL", "").strip()),
+        ("SearXNG", os.environ.get("SEARXNG_URL", "").strip()),
+    ]
+    configured = [(name, url) for name, url in targets if url]
+    if not configured:
+        return "ok", f"{mode_label}; sidecars unset (using httpx/Jina)"
+    down: list[str] = []
+    up: list[str] = []
+    for name, url in configured:
+        parts = urlsplit(url)
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+        try:
+            socket.create_connection((parts.hostname, port), timeout=3).close()
+            up.append(name)
+        except OSError:
+            down.append(f"{name} ({parts.hostname}:{port})")
+    if down:
+        return "fail", f"{mode_label}; unreachable: {', '.join(down)}"
+    return "ok", f"{mode_label}; sidecars reachable: {', '.join(up)}"
+
+
 CHECKS: dict[str, tuple[str, str, Callable[[], tuple[str, str]]]] = {
     "database": ("Dossier database", "Reads the dossier index from local Postgres.", _check_database),
+    "latex-workspace": ("LaTeX resume workspace", "Checks resume.cls, Jinja template, canonical resume.pdf (1p + ATS Unicode), and tailored artifacts.", _check_latex_workspace),
+    "free-quotas": ("$0 free-tier quotas", "Active free LLM/search keys and 90% quota guard state.", _check_free_quotas),
+    "hybrid-node": ("Hybrid node & sidecars", "Mac/VPS bearer auth state and Crawl4AI / SearXNG sidecar reachability.", _check_hybrid_node),
     "claude": ("Claude CLI", "Kit and resume generation run through it. Checks it is installed.",
                lambda: _cli_check(["claude", "--version"])),
     "cursor": ("Cursor CLI", "Runs the research and triage agents. Checks the login.",

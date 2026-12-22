@@ -42,6 +42,25 @@ def extract_facts(text: str) -> set[str]:
     return facts
 
 
+def untraceable_facts(text: str, bank: ResumeBank) -> list[str]:
+    """Return every fact token in `text` that cannot be traced to `bank`."""
+    blob = bank_text_blob(bank)
+    allowed = traceability.allowed_tokens(blob)
+    blob_lower = blob.lower()
+    bad: list[str] = []
+    for fact in extract_facts(text):
+        is_wordlike = any(c.isalpha() for c in fact) and not any(
+            c.isdigit() or c in "%" for c in fact
+        )
+        if is_wordlike:
+            if not traceability.fact_is_traceable(fact, allowed):
+                bad.append(fact)
+        else:
+            if not traceability.literal_fact_is_traceable(fact, blob_lower):
+                bad.append(fact)
+    return bad
+
+
 def validate_manifest(manifest: Manifest, bank: ResumeBank) -> list[str]:
     errors: list[str] = []
 
@@ -85,22 +104,28 @@ def validate_manifest(manifest: Manifest, bank: ResumeBank) -> list[str]:
             f"job_trim_priority must be exactly {sorted(job_ids)}, got {manifest.job_trim_priority}"
         )
 
-    blob = bank_text_blob(bank)
-    # Shared with the cover-letter/answer validator. This used to be a plain
-    # lowercase word set, which called "Node" untraceable even though the bank
-    # says "Node.js" -- rejecting honest resumes. Numeric facts still require a
-    # literal appearance in the bank, so an invented figure ("3+ years",
-    # "40K+ users") is still caught.
-    allowed = traceability.allowed_tokens(blob)
-    for fact in extract_facts(manifest.summary):
-        is_wordlike = any(c.isalpha() for c in fact) and not any(
-            c.isdigit() or c in "%" for c in fact
-        )
-        if is_wordlike:
-            if not traceability.fact_is_traceable(fact, allowed):
-                errors.append(f"untraceable fact in summary: {fact!r}")
-        else:
-            if not traceability.literal_fact_is_traceable(fact, blob.lower()):
-                errors.append(f"untraceable fact in summary: {fact!r}")
+    if "\u2014" in manifest.summary:
+        errors.append("em dash not allowed in summary")
+    for fact in untraceable_facts(manifest.summary, bank):
+        errors.append(f"untraceable fact in summary: {fact!r}")
+
+    all_known_bullet_ids: set[str] = set(achievement_ids)
+    for bids in job_bullet_ids.values():
+        all_known_bullet_ids.update(bids)
+    for bids in project_bullet_ids.values():
+        all_known_bullet_ids.update(bids)
+
+    for bid, text in (manifest.bullet_overrides or {}).items():
+        if bid not in all_known_bullet_ids:
+            errors.append(f"unknown override bullet_id: {bid!r}")
+            continue
+        if not (text or "").strip():
+            errors.append(f"blank override for bullet_id: {bid!r}")
+            continue
+        clean_text = text.replace("**", "")
+        if "\u2014" in clean_text:
+            errors.append(f"em dash not allowed in override {bid!r}")
+        for fact in untraceable_facts(clean_text, bank):
+            errors.append(f"untraceable fact in override {bid!r}: {fact!r}")
 
     return errors

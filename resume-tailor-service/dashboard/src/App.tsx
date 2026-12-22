@@ -69,6 +69,7 @@ export default function App() {
   const [gapCount, setGapCount] = useState(0);
   const [workersSnap, setWorkersSnap] = useState<WorkersSnapshot | null>(null);
   const [workspaceFocusId, setWorkspaceFocusId] = useState<string | null>(null);
+  const [workspaceFocusTab, setWorkspaceFocusTab] = useState<"overview" | "resume" | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [hideSecondary, setHideSecondary] = useState<boolean>(() => {
     try {
@@ -146,14 +147,18 @@ export default function App() {
   }, []);
 
   const openDossier = useCallback(
-    (jobId: string) => {
+    (jobId: string, initialTab?: "overview" | "resume") => {
       setWorkspaceFocusId(jobId);
+      setWorkspaceFocusTab(initialTab ?? null);
       go("workspace");
     },
     [go]
   );
 
-  const consumeWorkspaceFocus = useCallback(() => setWorkspaceFocusId(null), []);
+  const consumeWorkspaceFocus = useCallback(() => {
+    setWorkspaceFocusId(null);
+    setWorkspaceFocusTab(null);
+  }, []);
 
   const companies = useMemo(
     () => Array.from(new Set(jobs.map((job) => job.company).filter(Boolean))).sort(),
@@ -413,6 +418,7 @@ export default function App() {
         ) : view === "workspace" ? (
           <JobWorkspace
             focusJobId={workspaceFocusId}
+            focusTab={workspaceFocusTab}
             onFocusConsumed={consumeWorkspaceFocus}
             onPeopleChanged={() => void refreshAll()}
           />

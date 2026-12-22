@@ -7,9 +7,11 @@ import {
   formatCost,
   formatMs,
   researchQueuedMessage,
+  SCHEDULABLE_TASKS,
   scheduleMinutes,
   setSchedule,
   stepTimeline,
+  TASK_LABELS,
 } from "../src/lib/pipeline.ts";
 import type { PipelineConfig, PipelineRunDetail, PipelineRunSummary } from "../src/types.ts";
 
@@ -90,4 +92,11 @@ test("formatting and the research message", () => {
   assert.equal(formatCost(0.0123), "$0.0123");
   assert.match(researchQueuedMessage({ queued: [{ id: "abcdef123456" }], skipped: [] }), /abcdef12/);
   assert.match(researchQueuedMessage({ queued: [], skipped: ["j1"] }), /already queued/);
+});
+
+test("auto_capture is schedulable with a label", () => {
+  assert.equal(SCHEDULABLE_TASKS.includes("auto_capture"), true);
+  assert.equal(TASK_LABELS.auto_capture, "Auto capture");
+  const on = setSchedule(config, "auto_capture", 240);
+  assert.deepEqual(on.schedules, { auto_capture: { every_minutes: 240, enabled: true } });
 });

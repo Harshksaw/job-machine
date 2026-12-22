@@ -3,7 +3,7 @@
 import type { PipelineAttempt, PipelineConfig, PipelineRunDetail, PipelineRunSummary } from "../types";
 
 /** Task pipelines the worker may run on a timer (app/pipeline/config.py SCHEDULABLE_TASKS). */
-export const SCHEDULABLE_TASKS = ["mail_sync", "liveness_sweep", "remote_boards", "ats_watchlist"] as const;
+export const SCHEDULABLE_TASKS = ["mail_sync", "liveness_sweep", "remote_boards", "ats_watchlist", "auto_capture"] as const;
 export type SchedulableTask = (typeof SCHEDULABLE_TASKS)[number];
 
 export const TASK_LABELS: Record<SchedulableTask, string> = {
@@ -11,6 +11,7 @@ export const TASK_LABELS: Record<SchedulableTask, string> = {
   liveness_sweep: "Liveness sweep",
   remote_boards: "Remote boards",
   ats_watchlist: "ATS watchlist",
+  auto_capture: "Auto capture",
 };
 
 export const MIN_SCHEDULE_MINUTES = 5;

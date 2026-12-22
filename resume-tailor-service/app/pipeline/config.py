@@ -9,9 +9,11 @@ key, and callers only ever learn whether that variable is set.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import threading
+import time
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -239,9 +241,59 @@ def check_step_prefs(config: PipelineConfig, step_capabilities: dict[str, str]) 
     return errors
 
 
+_KEY_LOCK = threading.Lock()
+_KEY_TURN = 0
+_KEY_COOLDOWNS: dict[str, float] = {}
+
+
+def _key_digest(key: str) -> str:
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
+
+
+def env_keys(key_env: str) -> list[str]:
+    """Keys from `<KEY_ENV>S` (comma list), `<KEY_ENV>`, and `<KEY_ENV>_2..9`."""
+    if not key_env:
+        return []
+    names = [key_env, *(f"{key_env}_{n}" for n in range(2, 10))]
+    found = [*os.environ.get(f"{key_env}S", "").split(","), *(os.environ.get(n, "") for n in names)]
+    return list(dict.fromkeys(k.strip() for k in found if k.strip()))
+
+
+def ordered_keys(key_env: str) -> list[str]:
+    """Configured keys rotated round-robin, with non-resting keys ahead of resting ones."""
+    global _KEY_TURN
+    keys = env_keys(key_env)
+    if not keys:
+        return []
+    with _KEY_LOCK:
+        start = _KEY_TURN % len(keys)
+        _KEY_TURN += 1
+        now = time.monotonic()
+        rotated = keys[start:] + keys[:start]
+        ready = [k for k in rotated if _KEY_COOLDOWNS.get(_key_digest(k), 0.0) <= now]
+        resting = [k for k in rotated if _KEY_COOLDOWNS.get(_key_digest(k), 0.0) > now]
+    return ready + resting
+
+
+def cool_key(key: str, seconds: float = 120.0) -> None:
+    """Rest a key digest for `seconds` after a 401/403/429."""
+    if not key:
+        return
+    with _KEY_LOCK:
+        _KEY_COOLDOWNS[_key_digest(key)] = time.monotonic() + max(0.0, seconds)
+
+
+def mark_key_ok(key: str) -> None:
+    """Clear any rest window for a key digest after a successful response."""
+    if not key:
+        return
+    with _KEY_LOCK:
+        _KEY_COOLDOWNS.pop(_key_digest(key), None)
+
+
 def key_set(spec: AdapterSpec) -> bool:
     """Whether the adapter's key is present. Never returns or logs the value."""
-    return not spec.key_env or bool(os.environ.get(spec.key_env, "").strip())
+    return not spec.key_env or bool(env_keys(spec.key_env))
 
 
 def load_defaults() -> PipelineConfig:

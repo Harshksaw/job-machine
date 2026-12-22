@@ -14,6 +14,7 @@ import type {
   JobSummary,
   JobWorkspace,
   JobWorkspaceInput,
+  Manifest,
   Person,
   PersonInput,
   PipelineConfig,
@@ -1049,6 +1050,13 @@ export interface Gap {
   errors: string[];
 }
 
+export interface GapResumeStatus {
+  kind: "canonical" | "tailored_approved" | "tailored_unapproved";
+  resume_id: string | null;
+  pages: number;
+  approved: boolean;
+}
+
 export interface GapRow {
   job_id: string;
   company: string;
@@ -1061,6 +1069,7 @@ export interface GapRow {
   next_action: string;
   handoff: { kind: "quick_fill" | "agent"; title: string; created_at: string; summary: string; captcha: boolean } | null;
   duplicate_of: string | null;
+  resume_status?: GapResumeStatus;
   gaps: Gap[];
 }
 
@@ -1204,4 +1213,163 @@ export function clearQuarantine(jobId: string): Promise<{ cleared: boolean; job_
     { method: "DELETE", headers: DASHBOARD_WRITE },
     "Failed to clear quarantine."
   );
+}
+
+// ---------------------------------------------------------------------------
+// Overleaf-style tailored resume editor & verification API
+// ---------------------------------------------------------------------------
+
+export interface TailoredAtsChecks {
+  has_text: boolean;
+  no_bitmap_garble: boolean;
+  has_email: boolean;
+  has_phone: boolean;
+  has_name: boolean;
+}
+
+export interface TailoredVerification {
+  pages: number;
+  one_page_ok: boolean;
+  ats_ok: boolean;
+  ats_checks: TailoredAtsChecks;
+  extracted_text: string;
+  untraceable_warnings: string[];
+  jd_matched: string[];
+  jd_total: number;
+  pdf_sha256: string;
+}
+
+export interface TailoredDiffItem {
+  id: string;
+  original: string;
+  current: string;
+}
+
+export interface TailoredWorkspace {
+  resume_id: string;
+  meta: TailoredResumeMeta;
+  tex: string;
+  verification: TailoredVerification;
+  diffs: TailoredDiffItem[];
+}
+
+export interface LatexCompileError {
+  line: number | null;
+  message: string;
+}
+
+export interface BulletVariation {
+  text: string;
+  valid: boolean;
+  untraceable: string[];
+}
+
+export class TailoredCompileError extends Error {
+  errors: LatexCompileError[];
+  constructor(message: string, errors: LatexCompileError[]) {
+    super(message);
+    this.name = "TailoredCompileError";
+    this.errors = errors;
+  }
+}
+
+async function parseCompileErrors(res: Response, fallback: string): Promise<TailoredCompileError> {
+  try {
+    const body = (await res.json()) as { detail?: unknown };
+    const detail = body.detail;
+    if (detail && typeof detail === "object" && "errors" in detail && Array.isArray((detail as { errors: unknown[] }).errors)) {
+      const errs = (detail as { errors: unknown[] }).errors.map((e) =>
+        typeof e === "string"
+          ? { line: null, message: e }
+          : (e as LatexCompileError)
+      );
+      return new TailoredCompileError(errs.map((e) => e.message).join("; ") || fallback, errs);
+    }
+    if (typeof detail === "string") {
+      return new TailoredCompileError(detail, [{ line: null, message: detail }]);
+    }
+  } catch {
+    /* ignore parse error */
+  }
+  return new TailoredCompileError(fallback, [{ line: null, message: fallback }]);
+}
+
+export function getTailoredWorkspace(id: string): Promise<TailoredWorkspace> {
+  return jsonRequest<TailoredWorkspace>(
+    `/api/tailored/${encodeURIComponent(id)}/workspace`,
+    {},
+    "Failed to load resume editor workspace."
+  );
+}
+
+export async function saveTailoredManifest(
+  id: string,
+  manifest: Manifest,
+  autoFit = true
+): Promise<TailoredWorkspace> {
+  const res = await apiFetch(`/api/tailored/${encodeURIComponent(id)}/manifest`, {
+    method: "PUT",
+    headers: DASHBOARD_WRITE,
+    body: JSON.stringify({ manifest, auto_fit: autoFit }),
+  });
+  if (!res.ok) throw await parseCompileErrors(res, "Failed to compile manifest.");
+  return (await res.json()) as TailoredWorkspace;
+}
+
+export async function saveTailoredTex(id: string, tex: string): Promise<TailoredWorkspace> {
+  const res = await apiFetch(`/api/tailored/${encodeURIComponent(id)}/tex`, {
+    method: "PUT",
+    headers: DASHBOARD_WRITE,
+    body: JSON.stringify({ tex }),
+  });
+  if (!res.ok) throw await parseCompileErrors(res, "LaTeX compile failed.");
+  return (await res.json()) as TailoredWorkspace;
+}
+
+export function suggestTailoredVariations(
+  id: string,
+  targetId: string,
+  currentText: string,
+  instruction = ""
+): Promise<{ target_id: string; original: string; variations: BulletVariation[] }> {
+  return jsonRequest(
+    `/api/tailored/${encodeURIComponent(id)}/variations`,
+    {
+      method: "POST",
+      headers: DASHBOARD_WRITE,
+      body: JSON.stringify({ target_id: targetId, current_text: currentText, instruction }),
+    },
+    "Failed to generate variations."
+  );
+}
+
+export function approveTailoredResume(
+  id: string,
+  jobId?: string
+): Promise<TailoredWorkspace> {
+  return jsonRequest<TailoredWorkspace>(
+    `/api/tailored/${encodeURIComponent(id)}/approve`,
+    {
+      method: "POST",
+      headers: DASHBOARD_WRITE,
+      body: JSON.stringify({ job_id: jobId || null, session: "dashboard" }),
+    },
+    "Failed to approve tailored resume."
+  );
+}
+
+export async function downloadOverleafZip(id: string): Promise<void> {
+  const res = await apiFetch(`/api/tailored/${encodeURIComponent(id)}/overleaf.zip`);
+  if (!res.ok) {
+    throw new ApiError(await errorMessage(res, "Failed to download Overleaf zip."), res.status);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${id}-overleaf.zip`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

@@ -28,7 +28,7 @@ from pydantic import BaseModel
 from pydantic_ai import Agent, StructuredDict
 from pydantic_ai import exceptions as ai_errors
 
-from app.pipeline.config import AdapterSpec, McpServer
+from app.pipeline.config import AdapterSpec, McpServer, ordered_keys
 
 # The library prints a banner on first use; the service log has no use for it.
 pydantic_ai.BANNER_ENABLED = False
@@ -69,10 +69,15 @@ def build_model(spec: AdapterSpec):
     provider = PROVIDER_ALIASES.get(provider, provider)
     kwargs: dict = {}
     if spec.key_env:
-        kwargs["api_key"] = os.environ.get(spec.key_env, "").strip()
+        kwargs["api_key"] = (ordered_keys(spec.key_env) or [""])[0]
     if provider == "ollama":
         kwargs["base_url"] = (spec.env.get("OLLAMA_BASE_URL", "").strip()
                               or os.environ.get("OLLAMA_BASE_URL", "").strip() or OLLAMA_URL)
+    elif provider == "openai":
+        base_url = (spec.env.get("OPENAI_BASE_URL", "").strip()
+                    or os.environ.get("OPENAI_BASE_URL", "").strip())
+        if base_url:
+            kwargs["base_url"] = base_url
     return infer_model(f"{provider}:{name}", lambda name: infer_provider_class(name)(**kwargs))
 
 

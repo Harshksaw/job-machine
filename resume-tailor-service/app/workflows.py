@@ -82,8 +82,10 @@ def read(path):
     return run
 
 
-def recent():
+def recent(limit: int | None = 120):
     files = sorted(ROOT.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if limit is not None:
+        files = files[:max(1, limit)]
     return [read(path) for path in files]
 
 
@@ -95,7 +97,7 @@ def start(job_id, goal, retry=None, exclude=None):
         raise ValueError(f"Unknown worker to exclude: {', '.join(unknown)}. Choose from {', '.join(known)}")
     ROOT.mkdir(parents=True, exist_ok=True)
     with lock(ROOT / "enqueue.lock", wait=True):
-        existing = recent()
+        existing = recent(limit=None)
         for row in existing:
             if row["job_id"] == job_id and row["status"] in ACTIVE:
                 if row["goal"] != goal:

@@ -3,15 +3,19 @@ import { Activity, BarChart3, Plug, RefreshCw, Wallet } from "lucide-react";
 import {
   checkConnection,
   getApiToken,
+  getPipelineWorker,
+  getReconcilerStatus,
   getSystemStats,
   getTelemetry,
   listConnections,
   setApiToken,
   type ConnectionInfo,
   type ConnectionResult,
+  type ReconcilerStatus,
   type SystemStats,
   type TelemetrySummary,
 } from "../api";
+import type { PipelineWorkerStatus } from "../types";
 import AgentsSettings from "./AgentsSettings";
 import RunProfiles from "./RunProfiles";
 
@@ -63,14 +67,23 @@ export default function Settings() {
   const [message, setMessage] = useState<string | null>(null);
   const [tokenInput, setTokenInput] = useState(() => getApiToken());
   const [tokenSaved, setTokenSaved] = useState("");
+  const [poolStatus, setPoolStatus] = useState<PipelineWorkerStatus | null>(null);
+  const [reconcilerStatus, setReconcilerStatus] = useState<ReconcilerStatus | null>(null);
 
   const load = useCallback(async (refresh: boolean) => {
     setLoading(true);
     setMessage(null);
     try {
-      const [s, t] = await Promise.all([getSystemStats(refresh), getTelemetry()]);
+      const [s, t, p, r] = await Promise.all([
+        getSystemStats(refresh),
+        getTelemetry(),
+        getPipelineWorker().catch(() => null),
+        getReconcilerStatus().catch(() => null),
+      ]);
       setStats(s);
       setTelemetry(t);
+      setPoolStatus(p);
+      setReconcilerStatus(r);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Failed to load settings.");
     } finally {
@@ -135,6 +148,41 @@ export default function Settings() {
       </div>
 
       {message && <p className="text-sm text-amber-300">{message}</p>}
+
+      <section aria-label="Runtime and verification overview" className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <Tile
+          label="Node Mode"
+          value={getApiToken() ? "Bearer Auth" : "Local Mac"}
+          hint={getApiToken() ? "Token set in browser (VPS mode)" : "Loopback 127.0.0.1 (no token)"}
+        />
+        <Tile
+          label="Pipeline Pool"
+          value={poolStatus?.running ? `${poolStatus.workers}/${poolStatus.max_workers}` : "Off"}
+          hint={poolStatus?.running ? "Active workers / max" : "PIPELINE_WORKERS=0 or unset"}
+        />
+        <Tile
+          label="Reconciler"
+          value={reconcilerStatus?.enabled ? `${reconcilerStatus.interval_seconds}s` : "Manual"}
+          hint={
+            reconcilerStatus?.enabled
+              ? `${reconcilerStatus.quarantines.length} quarantined`
+              : "RECONCILER_SECONDS=0 (off)"
+          }
+        />
+        <Tile
+          label="LaTeX Engine"
+          value={
+            results["latex-workspace"]?.status === "ok"
+              ? "Verified"
+              : results["latex-workspace"]?.status === "warn"
+                ? "Check"
+                : results["latex-workspace"]?.status === "fail"
+                  ? "Error"
+                  : "..."
+          }
+          hint={results["latex-workspace"]?.detail ?? "Checking pdflatex & canonical PDF..."}
+        />
+      </section>
 
       {stats?.today && (
         <section aria-label="Today" className="space-y-3">

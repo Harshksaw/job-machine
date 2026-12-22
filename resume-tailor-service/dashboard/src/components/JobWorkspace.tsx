@@ -27,17 +27,20 @@ import JobForm from "./JobForm";
 
 interface Props {
   focusJobId?: string | null;
+  focusTab?: "overview" | "resume" | null;
   onFocusConsumed?: () => void;
   onPeopleChanged?: () => void;
 }
 
 export default function JobWorkspace({
   focusJobId = null,
+  focusTab = null,
   onFocusConsumed,
   onPeopleChanged,
 }: Props) {
   const [jobs, setJobs] = useState<JobSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(focusJobId);
+  const [selectedTab, setSelectedTab] = useState<"overview" | "resume" | null>(focusTab);
   const [selected, setSelected] = useState<JobWorkspaceType | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [detailLoading, setDetailLoading] = useState(false);
@@ -70,8 +73,9 @@ export default function JobWorkspace({
   useEffect(() => {
     if (!focusJobId || !jobs.some((job) => job.id === focusJobId)) return;
     setSelectedId(focusJobId);
+    setSelectedTab(focusTab ?? null);
     onFocusConsumed?.();
-  }, [focusJobId, jobs, onFocusConsumed]);
+  }, [focusJobId, focusTab, jobs, onFocusConsumed]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -303,6 +307,7 @@ export default function JobWorkspace({
             ) : selected ? (
               <JobDetail
                 job={selected}
+                initialTab={selectedTab}
                 onUpdated={updated}
                 onDeleted={(jobId) => void deleted(jobId)}
                 onDirtyChange={setDetailDirty}

@@ -251,6 +251,37 @@ def test_api_adapter_failures(monkeypatch):
     assert _call(_api()).outcome == "error"
 
 
+def test_api_adapter_fails_over_to_second_key_on_429(monkeypatch):
+    from app.pipeline import config
+
+    seen = []
+    responses = iter([
+        (429, None, "quota"),
+        (200, _gemini_body('{"answer": "ok2"}'), ""),
+        (200, _gemini_body('{"answer": "ok3"}'), ""),
+    ])
+
+    def post(url, headers, body, timeout):
+        seen.append(headers["x-goog-api-key"])
+        return next(responses)
+
+    monkeypatch.setattr(config, "_KEY_TURN", 0)
+    monkeypatch.setattr(config, "_KEY_COOLDOWNS", {})
+    monkeypatch.setenv("TEST_GEM_KEY", "key-1")
+    monkeypatch.setenv("TEST_GEM_KEY_2", "key-2")
+    monkeypatch.setattr(adapters, "_post_json", post)
+
+    first = _call(_api())
+    assert first.outcome == "ok"
+    assert first.output == {"answer": "ok2"}
+    assert seen == ["key-1", "key-2"]
+
+    second = _call(_api())
+    assert second.outcome == "ok"
+    assert second.output == {"answer": "ok3"}
+    assert seen == ["key-1", "key-2", "key-2"]
+
+
 def test_api_adapter_without_key_env_is_unavailable_not_a_crash(monkeypatch):
     spec = _api().spec.model_copy(update={"key_env": ""})
     monkeypatch.setattr(adapters, "_post_json", lambda *a: pytest.fail("no key, no call"))

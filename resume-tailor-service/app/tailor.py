@@ -1,11 +1,11 @@
 import json
 from typing import Callable
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from app.bank import ResumeBank
 from app import llm
 from app.errors import TailorValidationError
 from app.models import Manifest
-from app.validate import validate_manifest
+from app.validate import untraceable_facts, validate_manifest
 
 
 def _describe_bank(bank: ResumeBank) -> str:
@@ -116,3 +116,67 @@ def get_manifest(
             return manifest
         previous_errors = errors
     raise TailorValidationError(f"manifest invalid after {attempts} attempt(s): {previous_errors}")
+
+
+class VariationList(BaseModel):
+    variations: list[str] = Field(min_length=1, max_length=4)
+
+
+def suggest_variations(
+    target_id: str,
+    current_text: str,
+    original_bank_text: str,
+    jd_text: str,
+    company: str,
+    role: str,
+    bank: ResumeBank,
+    *,
+    instruction: str = "",
+    complete: Callable[[str], str] | None = None,
+) -> list[dict]:
+    """Generate 3 JD-aligned phrasing variations for a summary or bullet, fact-checked against the bank."""
+    is_summary = target_id == "summary"
+    style_rule = (
+        "1-2 concise sentences in plain text (no **bold** markers, no bullets)"
+        if is_summary
+        else "1 crisp resume bullet (max ~28 words), wrapping key tech/metrics in **bold** markers"
+    )
+    extra = f"\nUser guidance: {instruction.strip()}\n" if (instruction or "").strip() else ""
+    prompt = f"""Rewrite this resume {"summary" if is_summary else "bullet"} into 3 distinct, natural variations tailored to the role below.
+Company: {company}
+Role: {role}
+Job description (excerpt):
+{(jd_text or "")[:3000]}
+
+Canonical bank text (ONLY source of facts):
+{original_bank_text}
+
+Current text:
+{current_text}
+{extra}
+Strict rules:
+- Format each variation as {style_rule}.
+- Keep EVERY number, percentage, company, product, and tool name grounded in the canonical bank text / resume bank. Never invent, combine, round, or exaggerate any number or skill.
+- Vary the verb/framing/emphasis to align with the job description terminology where truthfully supported.
+- No em-dashes, no buzzword filler, no first-person pronouns.
+
+Respond with ONLY JSON matching:
+{{"variations": ["variation 1", "variation 2", "variation 3"]}}"""
+
+    fn = llm.fresh(complete or llm.completer("cheap", VariationList.model_json_schema(), step="tailor_variations"))
+    raw = fn(prompt)
+    parsed = parse_manifest_json(raw)
+    result = VariationList.model_validate(parsed)
+
+    items: list[dict] = []
+    for candidate in result.variations:
+        cleaned = " ".join((candidate or "").replace("\u2014", ", ").split()).strip()
+        if not cleaned:
+            continue
+        bad = untraceable_facts(cleaned.replace("**", ""), bank)
+        items.append({"text": cleaned, "valid": len(bad) == 0, "untraceable": bad})
+
+    valid_only = [item for item in items if item["valid"]]
+    if valid_only:
+        return valid_only
+    return items

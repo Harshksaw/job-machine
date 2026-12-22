@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app import agent_runs, fillers, job_store, research_store, workflows
@@ -163,8 +163,8 @@ def start_workflow(data: WorkflowRequest, x_job_machine: str | None = Header(def
 
 
 @router.get("/api/workflows")
-def list_workflows() -> list[dict]:
-    return workflows.recent()
+def list_workflows(limit: int = Query(default=100, ge=1, le=1000)) -> list[dict]:
+    return workflows.recent(limit=limit)
 
 
 class ResearchItem(BaseModel):

@@ -14,7 +14,7 @@ const SOURCE_BADGE: Record<Exclude<Gap["source"], "">, { label: string; cls: str
 const QUICK_FILL_URL = /^https?:\/\/(?:www\.)?(?:jobs\.ashbyhq\.com|(?:job-)?boards\.greenhouse\.io|jobs\.lever\.co|wellfound\.com\/jobs\/\d+)/i;
 
 interface Props {
-  onOpenDossier: (jobId: string) => void;
+  onOpenDossier: (jobId: string, tab?: "overview" | "resume") => void;
   onJobsChanged: () => void;
 }
 
@@ -273,6 +273,24 @@ export default function Gaps({ onOpenDossier, onJobsChanged }: Props) {
                 {row.company}
               </button>
               <span className="min-w-0 truncate text-sm text-zinc-300">{row.role}</span>
+              <button
+                type="button"
+                onClick={() => onOpenDossier(row.job_id, "resume")}
+                title="Open LaTeX resume workspace"
+                className={`rounded-full border px-2 py-0.5 text-[11px] font-medium transition hover:brightness-110 ${
+                  row.resume_status?.kind === "tailored_approved"
+                    ? "border-emerald-700 bg-emerald-950/60 text-emerald-200"
+                    : row.resume_status?.kind === "tailored_unapproved"
+                      ? "border-amber-700 bg-amber-950/60 text-amber-200"
+                      : "border-zinc-700 bg-zinc-900/70 text-zinc-300"
+                }`}
+              >
+                {row.resume_status?.kind === "tailored_approved"
+                  ? "LaTeX 1p Approved"
+                  : row.resume_status?.kind === "tailored_unapproved"
+                    ? `LaTeX draft (${row.resume_status.pages}p · click to approve)`
+                    : "Canonical 1p PDF"}
+              </button>
               <span className="ml-auto flex flex-wrap items-center gap-2">
                 {row.spaceId ? (
                   <button

@@ -310,3 +310,51 @@ def test_standing_rule_fills_gap_draft_when_missing_from_personal_table(store):
     earliest = {g["label"]: g for g in _row(job.id)["gaps"]}["Earliest start"]
     assert earliest["draft"] == "Sometime 2099"
     assert earliest["source"] == "personal"
+
+
+def test_gap_row_reports_canonical_and_approved_tailored_resume_status(store, monkeypatch, tmp_path):
+    import hashlib
+    import json
+    from app import dashboard
+    from app.models import JobSelection, Manifest, ProjectSelection, TailoredResumeMeta
+
+    monkeypatch.setattr(dashboard, "OUTPUT_DIR", tmp_path / "output")
+    rid = "acme-swe-123456"
+    out_dir = dashboard.OUTPUT_DIR / rid
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pdf = out_dir / "resume.pdf"
+    pdf.write_bytes(b"%PDF-1.4 sample")
+
+    def write_meta(approved: bool, pages: int = 1):
+        meta = TailoredResumeMeta(
+            company="Acme",
+            role="SWE",
+            jd_text="jd",
+            pdf_path=str(pdf),
+            manifest=Manifest(
+                summary="s",
+                job_selections=[JobSelection(job_id="acme", bullet_ids=["b1"])],
+                project_selections=[ProjectSelection(project_id="p1", bullet_ids=["pb1"])],
+                achievement_ids=[],
+                job_trim_priority=["acme"],
+            ),
+            pages=pages,
+            created_at="2026-12-21T00:00:00+00:00",
+            approved=approved,
+            approved_sha256=hashlib.sha256(pdf.read_bytes()).hexdigest() if approved else "",
+        )
+        (out_dir / "meta.json").write_text(json.dumps(meta.model_dump()), encoding="utf-8")
+
+    j_canon = _job(job_url="https://example.com/canon")
+    _handoff(j_canon.id, questions=[{"label": "Why?", "required": True}])
+    assert _row(j_canon.id)["resume_status"]["kind"] == "canonical"
+
+    write_meta(approved=False, pages=2)
+    j_draft = _job(job_url="https://example.com/draft", tailored_resume_id=rid)
+    _handoff(j_draft.id, questions=[{"label": "Why?", "required": True}])
+    rs_draft = _row(j_draft.id)["resume_status"]
+    assert rs_draft == {"kind": "tailored_unapproved", "resume_id": rid, "pages": 2, "approved": False}
+
+    write_meta(approved=True, pages=1)
+    rs_ok = _row(j_draft.id)["resume_status"]
+    assert rs_ok == {"kind": "tailored_approved", "resume_id": rid, "pages": 1, "approved": True}

@@ -16,6 +16,7 @@ import {
   deleteJob,
   generateJobKit,
   getJob,
+  getTailoredWorkspace,
   tailorJob,
   updateJob,
 } from "../api";
@@ -39,6 +40,7 @@ type Tab = "overview" | "resume" | "letter" | "answers" | "activity";
 
 interface Props {
   job: JobWorkspace;
+  initialTab?: "overview" | "resume" | null;
   onUpdated: (job: JobWorkspace) => void;
   onDeleted: (jobId: string) => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -55,17 +57,51 @@ const tabs: { id: Tab; label: string; icon: typeof FileText }[] = [
 
 export default function JobDetail({
   job,
+  initialTab = null,
   onUpdated,
   onDeleted,
   onDirtyChange,
   onPeopleChanged,
 }: Props) {
   const [draft, setDraft] = useState<JobWorkspaceInput>(() => toJobInput(job));
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>(initialTab ?? "overview");
+  const [resumeStatus, setResumeStatus] = useState<{
+    pages: number;
+    approved: boolean;
+    atsOk: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState<"save" | "kit" | "tailor" | "delete" | "tab" | null>(
     null
   );
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab, job.id]);
+
+  useEffect(() => {
+    const rid = job.tailored_resume_id;
+    if (!rid) {
+      setResumeStatus(null);
+      return;
+    }
+    let cancelled = false;
+    getTailoredWorkspace(rid)
+      .then((ws) => {
+        if (cancelled) return;
+        setResumeStatus({
+          pages: ws.verification.pages,
+          approved: Boolean(ws.meta.approved),
+          atsOk: ws.verification.ats_ok,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setResumeStatus(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [job.tailored_resume_id]);
 
   useEffect(() => {
     setDraft(toJobInput(job));
@@ -242,9 +278,22 @@ export default function JobDetail({
             )}
             <button
               type="button"
+              onClick={() => (job.tailored_resume_id ? void switchTab("resume") : void tailor())}
+              disabled={busy !== null || (!job.tailored_resume_id && draft.jd_text.trim().length < 80)}
+              className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-600 bg-zinc-900 px-3 text-xs font-medium text-zinc-100 hover:border-teal-600 hover:bg-zinc-800 disabled:opacity-40"
+            >
+              {busy === "tailor" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FileText className="h-3.5 w-3.5 text-teal-300" />
+              )}
+              {job.tailored_resume_id ? "Edit LaTeX" : "Tailor LaTeX"}
+            </button>
+            <button
+              type="button"
               onClick={() => void generate("overview")}
               disabled={busy !== null || draft.jd_text.trim().length < 80}
-              className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg bg-teal-600 px-3 text-xs font-medium text-white hover:bg-teal-500 disabled:opacity-40"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-teal-600 px-3 text-xs font-medium text-white hover:bg-teal-500 disabled:opacity-40"
             >
               {busy === "kit" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -308,6 +357,25 @@ export default function JobDetail({
             >
               <Icon className={`h-4 w-4 ${tab === item.id ? "text-teal-300" : "text-zinc-400"}`} />
               <span>{item.label}</span>
+              {item.id === "resume" && (
+                !job.tailored_resume_id ? (
+                  <span className="rounded-full border border-zinc-600 bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-300">
+                    Canonical
+                  </span>
+                ) : resumeStatus && (resumeStatus.pages !== 1 || !resumeStatus.atsOk) ? (
+                  <span className="rounded-full border border-rose-700 bg-rose-950/60 px-2 py-0.5 text-[10px] font-semibold text-rose-200 tabular-nums">
+                    {resumeStatus.pages}p check
+                  </span>
+                ) : resumeStatus?.approved ? (
+                  <span className="rounded-full border border-emerald-700 bg-emerald-950/60 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                    1p Approved
+                  </span>
+                ) : (
+                  <span className="rounded-full border border-amber-700 bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                    Draft
+                  </span>
+                )
+              )}
               {count != null && (
                 <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-200 border border-zinc-600">
                   {count}
@@ -340,6 +408,13 @@ export default function JobDetail({
             job={job}
             busy={busy === "tailor"}
             onTailor={tailor}
+            onWorkspaceChanged={(ws) =>
+              setResumeStatus({
+                pages: ws.verification.pages,
+                approved: Boolean(ws.meta.approved),
+                atsOk: ws.verification.ats_ok,
+              })
+            }
           />
         )}
         {tab === "letter" && (

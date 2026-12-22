@@ -375,6 +375,28 @@ def _applied_keys(jobs: list[JobWorkspace]) -> dict[str, str]:
     return keys
 
 
+def _resume_status(job: JobWorkspace) -> dict:
+    """Verification & approval summary for the PDF Quick Fill would use for this job."""
+    rid = (job.tailored_resume_id or "").strip()
+    if not rid:
+        return {"kind": "canonical", "resume_id": None, "pages": 1, "approved": False}
+    from app import dashboard, fillers
+    from app.models import TailoredResumeMeta
+
+    approved_pdf = fillers._approved_tailored_pdf(job)
+    pages = 1
+    meta_path = dashboard.OUTPUT_DIR / rid / "meta.json"
+    if meta_path.is_file():
+        try:
+            meta = TailoredResumeMeta.model_validate_json(meta_path.read_text(encoding="utf-8"))
+            pages = meta.pages
+        except (OSError, ValueError):
+            pass
+    if approved_pdf is not None:
+        return {"kind": "tailored_approved", "resume_id": rid, "pages": 1, "approved": True}
+    return {"kind": "tailored_unapproved", "resume_id": rid, "pages": pages, "approved": False}
+
+
 def gap_rows(jobs: list[JobWorkspace] | None = None, *, answers_path: Path | None = None) -> list[dict]:
     jobs = job_store.load_jobs() if jobs is None else jobs
     applied = _applied_keys(jobs)
@@ -404,6 +426,7 @@ def gap_rows(jobs: list[JobWorkspace] | None = None, *, answers_path: Path | Non
                 "summary": handoff["summary"], "captcha": handoff["captcha"],
             },
             "duplicate_of": duplicate if duplicate and duplicate != job.id else None,
+            "resume_status": _resume_status(job),
             "gaps": gaps,
         })
     rows.sort(key=lambda r: (-(r["fit"] or 0), r["company"].lower()))

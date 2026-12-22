@@ -37,6 +37,7 @@ def _escape_with_emphasis(text: str) -> str:
 
 
 def _build_context(manifest: Manifest, bank: ResumeBank) -> dict:
+    overrides = manifest.bullet_overrides or {}
     job_sel_by_id = {js.job_id: js for js in manifest.job_selections}
     jobs_ctx = []
     for job in bank.jobs:
@@ -52,7 +53,7 @@ def _build_context(manifest: Manifest, bank: ResumeBank) -> dict:
             # Raw, like contact.email and the profile urls: it goes inside
             # \href{} where escaping would corrupt the target.
             "url": job.url,
-            "bullets": [_escape_with_emphasis(bullet_text[bid]) for bid in sel.bullet_ids],
+            "bullets": [_escape_with_emphasis(overrides.get(bid) or bullet_text[bid]) for bid in sel.bullet_ids],
         })
 
     project_by_id = {p.id: p for p in bank.projects}
@@ -65,12 +66,12 @@ def _build_context(manifest: Manifest, bank: ResumeBank) -> dict:
             "tech": latex_escape(proj.tech),
             "demo_url": proj.demo_url,
             "repo_url": proj.repo_url,
-            "bullets": [_escape_with_emphasis(bullet_text[bid]) for bid in ps.bullet_ids],
+            "bullets": [_escape_with_emphasis(overrides.get(bid) or bullet_text[bid]) for bid in ps.bullet_ids],
         })
 
     achievement_text = {b.id: b.text for b in bank.achievements}
-    achievements_ctx = [_escape_with_emphasis(achievement_text[aid])
-                    for aid in manifest.achievement_ids]
+    achievements_ctx = [_escape_with_emphasis(overrides.get(aid) or achievement_text[aid])
+                        for aid in manifest.achievement_ids]
 
     contact = bank.contact
     contact_ctx = {
