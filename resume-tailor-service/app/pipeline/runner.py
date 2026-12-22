@@ -15,6 +15,7 @@ Design: docs/superpowers/specs/2026-11-26-agent-orchestrator-design.md
 """
 from __future__ import annotations
 
+import os
 import threading
 import time
 import uuid
@@ -355,14 +356,49 @@ def _run_local(step: StepSpec, ctx: StepContext) -> StepResult:
     return result
 
 
+ADAPTER_WAIT_ENV = "JM_ADAPTER_WAIT_SECONDS"
+ADAPTER_WAIT_POLL = 15
+
+
+class _NoAdapterNow(Exception):
+    """No adapter can take the step right now: none is healthy, or every one was unavailable."""
+
+
+def _adapter_wait_seconds() -> float:
+    """JM_ADAPTER_WAIT_SECONDS: how long a step waits for a benched model to come back
+    before it fails. 0 (the default) fails at once."""
+    try:
+        return max(0.0, float(os.environ.get(ADAPTER_WAIT_ENV, "0").strip() or 0))
+    except ValueError:
+        return 0.0
+
+
 def _run_agent(step: StepSpec, ctx: StepContext, resolve_chain: Chain,
                stop: threading.Event | None = None, owner: str | None = None) -> StepResult:
+    """Run an agent step. When no model can take it right now (all benched, or all
+    unavailable), wait up to JM_ADAPTER_WAIT_SECONDS for one to come back, so a short
+    provider outage slows a run down instead of failing it."""
+    stop = stop or threading.Event()
+    deadline = time.monotonic() + _adapter_wait_seconds()
+    while True:
+        try:
+            return _run_agent_once(step, ctx, resolve_chain, stop, owner)
+        except _NoAdapterNow as exc:
+            if time.monotonic() >= deadline:
+                raise StepFailed(str(exc)) from None
+            _check_interrupt(ctx.run.id, stop, owner)
+            stop.wait(min(ADAPTER_WAIT_POLL, max(0.0, deadline - time.monotonic())))
+            _check_interrupt(ctx.run.id, stop, owner)
+
+
+def _run_agent_once(step: StepSpec, ctx: StepContext, resolve_chain: Chain,
+                    stop: threading.Event, owner: str | None = None) -> StepResult:
     """Try each adapter in the chain. Invalid output gets one more try on the same
     adapter with the error list; unavailable, timeout and error move on at once; a
     policy violation fails the step, which fails the run."""
     chain = resolve_chain(step)
     if not chain:
-        raise StepFailed(f"no adapter offers capability {step.capability!r}")
+        raise _NoAdapterNow(f"no adapter offers capability {step.capability!r}")
     authors = authors_of(ctx, step.independent_of)
     if authors:
         chain = [adapter for adapter in chain if adapter.name not in authors]
@@ -370,6 +406,7 @@ def _run_agent(step: StepSpec, ctx: StepContext, resolve_chain: Chain,
             raise StepFailed(f"no adapter other than {', '.join(sorted(authors))} offers capability "
                              f"{step.capability!r}; enable another one so the work is not checked by its author")
     last = ""
+    all_unavailable = True
     for adapter in chain:
         errors: list[str] = []
         for _ in range(2):
@@ -404,10 +441,13 @@ def _run_agent(step: StepSpec, ctx: StepContext, resolve_chain: Chain,
                 except Exception as exc:
                     raise StepFailed(_short(exc)) from exc
             last = f"{adapter.name}: {result.outcome} {result.error}".strip()
+            all_unavailable = all_unavailable and result.outcome == "unavailable"
             if result.outcome == "policy_violation":
                 raise StepFailed(last, policy=True)
             if result.outcome != "invalid_output":
                 break
+    if all_unavailable:
+        raise _NoAdapterNow(f"every adapter failed; last: {last}")
     raise StepFailed(f"every adapter failed; last: {last}")
 
 

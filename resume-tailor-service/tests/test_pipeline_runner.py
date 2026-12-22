@@ -337,3 +337,34 @@ def test_running_step_names_the_adapter_trying_it():
 
     assert seen == [("down", "down"), ("up", "up")]
     assert store.get_run(run_id).steps["fit_score"].adapter == "up"
+
+
+def test_agent_step_waits_for_a_benched_model_instead_of_failing(monkeypatch):
+    import threading
+
+    from app.pipeline import runner
+
+    calls = {"n": 0}
+
+    def once(step, ctx, resolve_chain, stop, owner=None):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise runner._NoAdapterNow("no adapter offers capability 'web'")
+        return "done"
+
+    class Ctx:
+        class run:
+            id = "r1"
+
+    monkeypatch.setattr(runner, "_run_agent_once", once)
+    monkeypatch.setattr(runner, "_check_interrupt", lambda *a: None)
+    monkeypatch.setattr(runner, "ADAPTER_WAIT_POLL", 0.01)
+    monkeypatch.setenv("JM_ADAPTER_WAIT_SECONDS", "5")
+    assert runner._run_agent(None, Ctx, lambda s: [], threading.Event()) == "done"
+    assert calls["n"] == 3
+
+    calls["n"] = -100
+    monkeypatch.setenv("JM_ADAPTER_WAIT_SECONDS", "0")
+    with pytest.raises(runner.StepFailed, match="capability 'web'"):
+        runner._run_agent(None, Ctx, lambda s: [], threading.Event())
+    assert calls["n"] == -99
