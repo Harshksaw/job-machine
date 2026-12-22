@@ -72,7 +72,9 @@ def suggestions(rows: list[dict], terms: list[str]):
 
 
 def _latest_packet_runs(http: httpx.Client, since: datetime) -> dict[str, dict]:
-    data = http.get("/api/pipeline/runs").json()
+    resp = http.get("/api/pipeline/runs", params={"pipeline": "packet", "limit": 500})
+    resp.raise_for_status()
+    data = resp.json()
     runs = data.get("runs", data) if isinstance(data, dict) else data
     latest: dict[str, dict] = {}
     for run in runs:
@@ -94,12 +96,20 @@ def _latest_packet_runs(http: httpx.Client, since: datetime) -> dict[str, dict]:
 def collect(http: httpx.Client, since: datetime) -> list[dict]:
     rows = []
     for job_id, run in _latest_packet_runs(http, since).items():
-        detail = http.get(f"/api/pipeline/runs/{run['id']}").json()
+        run_resp = http.get(f"/api/pipeline/runs/{run['id']}")
+        if run_resp.status_code == 404:
+            continue
+        run_resp.raise_for_status()
+        detail = run_resp.json()
         steps = detail.get("steps") or {}
         fit = (steps.get("fit_score") or {}).get("output") or {}
         elig = (steps.get("eligibility") or {}).get("output") or {}
         failed = [n for n in detail.get("order") or [] if (steps.get(n) or {}).get("status") == "failed"]
-        job = JobWorkspace.model_validate(http.get(f"/api/jobs/{job_id}").json())
+        job_resp = http.get(f"/api/jobs/{job_id}")
+        if job_resp.status_code == 404:
+            continue
+        job_resp.raise_for_status()
+        job = JobWorkspace.model_validate(job_resp.json())
         rows.append({
             "company": job.company, "role": job.role, "run_status": detail.get("status", ""),
             "fit": fit.get("score", job.fit_score), "gaps": fit.get("gaps") or [],

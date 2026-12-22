@@ -76,11 +76,22 @@ adapters:
     model: "google:gemini-3.5-flash"
     key_env: GEMINI_API_KEY
     family: gemini
-    tools: [web_fetch, dossier_read]
+    tools: [web_fetch, dossier_read, web_search, github_org_people]
     capabilities: [cheap, reason, web]
     cost_tier: 2
     max_parallel: 2
     enabled: true
+  gemma_27b:
+    # Separate 14,400 RPD free Google AI Studio quota bucket on the same GEMINI_API_KEY.
+    type: api
+    provider: gemini
+    model: gemma-3-27b-it
+    key_env: GEMINI_API_KEY
+    family: gemini
+    capabilities: [cheap, reason]
+    cost_tier: 1
+    max_parallel: 2
+    enabled: false
 capability_caps:
   browser_read: 2
 steps: {}

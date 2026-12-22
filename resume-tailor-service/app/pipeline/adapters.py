@@ -377,10 +377,9 @@ class ApiAdapter(_Base):
             return self._result("unavailable", f"{self.spec.key_env or 'key_env'} is not set")
         output_path, log_path = _paths(run_id, step)
         ref = {"output_ref": str(output_path)}
-        body = {
-            "contents": [{"role": "user", "parts": [{"text": prompt + _footer(schema, None)}]}],
-            "generationConfig": {"responseMimeType": "application/json"},
-        }
+        body: dict = {"contents": [{"role": "user", "parts": [{"text": prompt + _footer(schema, None)}]}]}
+        if not self.spec.model.lower().startswith("gemma"):
+            body["generationConfig"] = {"responseMimeType": "application/json"}
         status = 0
         payload = None
         text = ""

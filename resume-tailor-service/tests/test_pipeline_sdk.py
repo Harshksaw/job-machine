@@ -373,3 +373,46 @@ def test_openai_base_url_and_multi_key_pool_in_build_model(monkeypatch):
     assert str(first.base_url).startswith("https://api.groq.com/openai/v1")
     assert first.client.api_key == "gsk-key-one"
     assert second.client.api_key == "gsk-key-two"
+
+
+def test_sdk_run_fails_over_to_second_key_on_429_and_scrubs_all_keys(monkeypatch):
+    monkeypatch.setattr(config, "_KEY_TURN", 0)
+    monkeypatch.setattr(config, "_KEY_COOLDOWNS", {})
+    key1 = "sk-key-first-secret"
+    key2 = "sk-key-second-secret"
+    monkeypatch.setenv("TEST_OR_KEY", key1)
+    monkeypatch.setenv("TEST_OR_KEY_2", key2)
+    spec = _spec(model="google:gemini-2.5-flash")
+
+    seen = []
+
+    def build_fail_then_ok(s):
+        active = getattr(sdk._ACTIVE_KEY, "value", None)
+        seen.append(active)
+
+        def respond(messages, info: AgentInfo):
+            if active == key1:
+                raise ModelHTTPError(status_code=429, model_name="gemini-2.5-flash", body="rate limit")
+            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {"answer": "ok"})])
+
+        return FunctionModel(respond)
+
+    monkeypatch.setattr(sdk, "build_model", build_fail_then_ok)
+    done = sdk.run(spec, "Score it", output=Out, timeout=10)
+    assert done.outcome == "ok" and done.output == {"answer": "ok"}
+    assert seen == [key1, key2]
+
+    def build_echo_secret(s):
+        active = getattr(sdk._ACTIVE_KEY, "value", None)
+
+        def respond(messages, info: AgentInfo):
+            raise ModelHTTPError(status_code=429, model_name="gemini-2.5-flash", body=f"bad key {active}")
+
+        return FunctionModel(respond)
+
+    monkeypatch.setattr(config, "_KEY_TURN", 0)
+    monkeypatch.setattr(config, "_KEY_COOLDOWNS", {})
+    monkeypatch.setattr(sdk, "build_model", build_echo_secret)
+    failed = sdk.run(spec, "Score it", output=Out, timeout=10)
+    assert failed.outcome == "unavailable"
+    assert key1 not in failed.error and key2 not in failed.error and "***" in failed.error

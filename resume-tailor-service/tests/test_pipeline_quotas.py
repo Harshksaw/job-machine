@@ -58,3 +58,14 @@ def test_quotas_api_endpoint():
     body = res.json()
     assert "gemini" in body and "groq" not in body and "crawl4ai" in body and "searxng" in body
     assert body["crawl4ai"]["unlimited"] is True
+
+
+def test_gemini_default_quota_scales_with_configured_key_pool(monkeypatch):
+    for name in ("JM_QUOTA_GEMINI_RPM", "JM_QUOTA_GEMINI_RPD", "GEMINI_API_KEYS",
+                 *(f"GEMINI_API_KEY_{n}" for n in range(2, 10))):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "k1")
+    monkeypatch.setenv("GEMINI_API_KEY_2", "k2")
+    snap = quotas.snapshot()
+    assert snap["gemini"]["rpm_limit"] == 20
+    assert snap["gemini"]["day_limit"] == 1600

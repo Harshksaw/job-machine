@@ -33,3 +33,30 @@ def test_fit_notes_that_are_not_skills_are_left_out():
         "Company preference is startups", "Nix is not in the ledger"]}]
     have, real = report.suggestions(rows, ["Go"])
     assert have == [] and real == [("Nix is not in the ledger", ["C (SWE)"])]
+
+
+def test_collect_requests_500_packet_runs_and_skips_deleted_dossiers():
+    from datetime import datetime, timedelta, timezone
+    import httpx
+
+    now = datetime.now(timezone.utc)
+    stamp = now.isoformat()
+    seen_params = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/pipeline/runs":
+            seen_params.append(dict(request.url.params))
+            return httpx.Response(200, json=[
+                {"id": "r1", "job_id": "missing-job", "pipeline": "packet", "updated_at": stamp},
+            ])
+        if request.url.path == "/api/pipeline/runs/r1":
+            return httpx.Response(200, json={"id": "r1", "status": "packet_ready", "order": [], "steps": {}})
+        if request.url.path == "/api/jobs/missing-job":
+            return httpx.Response(404, json={"detail": "not found"})
+        return httpx.Response(404)
+
+    with httpx.Client(base_url="http://jm.test", transport=httpx.MockTransport(handler)) as http:
+        rows = report.collect(http, now - timedelta(hours=2))
+
+    assert rows == []
+    assert seen_params == [{"pipeline": "packet", "limit": "500"}]

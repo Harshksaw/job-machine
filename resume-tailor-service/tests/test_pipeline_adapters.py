@@ -282,6 +282,21 @@ def test_api_adapter_fails_over_to_second_key_on_429(monkeypatch):
     assert seen == ["key-1", "key-2", "key-2"]
 
 
+def test_api_adapter_omits_json_mime_type_for_gemma_models(monkeypatch):
+    seen_bodies = []
+
+    def post(url, headers, body, timeout):
+        seen_bodies.append(body)
+        return 200, _gemini_body('{"answer": "gemma-ok"}'), ""
+
+    monkeypatch.setenv("TEST_GEM_KEY", "k-gemma")
+    monkeypatch.setattr(adapters, "_post_json", post)
+
+    result = _call(_api(model="gemma-3-27b-it"))
+    assert result.outcome == "ok" and result.output == {"answer": "gemma-ok"}
+    assert "generationConfig" not in seen_bodies[0]
+
+
 def test_api_adapter_without_key_env_is_unavailable_not_a_crash(monkeypatch):
     spec = _api().spec.model_copy(update={"key_env": ""})
     monkeypatch.setattr(adapters, "_post_json", lambda *a: pytest.fail("no key, no call"))

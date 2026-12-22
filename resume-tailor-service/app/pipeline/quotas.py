@@ -58,6 +58,13 @@ def _limit_for(provider: str) -> dict[str, int | None] | None:
     if base is None:
         return None
     out = dict(base)
+    if provider == "gemini":
+        from app.pipeline import config
+        mult = max(1, len(config.env_keys("GEMINI_API_KEY")))
+        if mult > 1:
+            for k in ("rpm", "rpd"):
+                if out.get(k) is not None:
+                    out[k] = int(out[k]) * mult
     for key in ("rpm", "rpd", "monthly"):
         env_key = f"JM_QUOTA_{provider.upper()}_{key.upper()}"
         raw = os.environ.get(env_key, "").strip()

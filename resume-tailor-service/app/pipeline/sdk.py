@@ -28,7 +28,7 @@ from pydantic import BaseModel
 from pydantic_ai import Agent, StructuredDict
 from pydantic_ai import exceptions as ai_errors
 
-from app.pipeline.config import AdapterSpec, McpServer, ordered_keys
+from app.pipeline.config import AdapterSpec, McpServer, cool_key, env_keys, mark_key_ok, ordered_keys
 
 # The library prints a banner on first use; the service log has no use for it.
 pydantic_ai.BANNER_ENABLED = False
@@ -60,6 +60,9 @@ DOSSIER_FIELDS = (
 # --- model ----------------------------------------------------------------------------
 
 
+_ACTIVE_KEY = threading.local()
+
+
 def build_model(spec: AdapterSpec):
     """A Pydantic AI model for the adapter, with the key from its key_env."""
     from pydantic_ai.models import infer_model
@@ -69,7 +72,8 @@ def build_model(spec: AdapterSpec):
     provider = PROVIDER_ALIASES.get(provider, provider)
     kwargs: dict = {}
     if spec.key_env:
-        kwargs["api_key"] = (ordered_keys(spec.key_env) or [""])[0]
+        override = getattr(_ACTIVE_KEY, "value", None)
+        kwargs["api_key"] = override if override is not None else (ordered_keys(spec.key_env) or [""])[0]
     if provider == "ollama":
         kwargs["base_url"] = (spec.env.get("OLLAMA_BASE_URL", "").strip()
                               or os.environ.get("OLLAMA_BASE_URL", "").strip() or OLLAMA_URL)
@@ -322,30 +326,62 @@ def _cost(result) -> float | None:
         return None
 
 
+def _is_key_retriable(exc: BaseException) -> tuple[bool, float]:
+    """(retriable_on_next_key, cooldown_seconds) for auth or quota failures."""
+    if isinstance(exc, ai_errors.ModelAuthenticationError):
+        return True, 300.0
+    if isinstance(exc, (ai_errors.ModelRateLimitError, ai_errors.ModelQuotaExceededError)):
+        return True, 120.0
+    if isinstance(exc, ai_errors.ModelHTTPError):
+        if exc.status_code in (401, 403):
+            return True, 300.0
+        if exc.status_code == 429:
+            return True, 120.0
+    return False, 0.0
+
+
 def run(spec: AdapterSpec, prompt: str, *, output: type[BaseModel] | dict, timeout: float,
         servers: dict[str, McpServer] | None = None) -> Outcome:
     """One agent run. `output` is the step schema class or a JSON schema dict."""
-    key = os.environ.get(spec.key_env, "").strip() if spec.key_env else ""
+    pool = ordered_keys(spec.key_env) if spec.key_env else []
+    all_secrets = env_keys(spec.key_env) if spec.key_env else []
 
     def clean(text: str) -> str:
-        return (text.replace(key, "***") if key else text)[:300]
+        for secret in all_secrets:
+            if secret:
+                text = text.replace(secret, "***")
+        return text[:300]
 
     output_type = output if isinstance(output, type) else StructuredDict(output, name="step_output")
-    try:
-        model = build_model(spec)
-        agent = Agent(
-            model,
-            output_type=output_type,
-            instructions=INSTRUCTIONS,
-            tools=[TOOLS[name] for name in spec.tools],
-            toolsets=toolsets(spec, servers or {}),
-            retries=OUTPUT_RETRIES,
-            model_settings=model_settings(spec),
-        )
-        result = _in_own_thread(lambda: agent.run_sync(prompt, timeout=timeout))
-    except Exception as exc:
-        outcome, detail = outcome_for(exc)
-        return Outcome(outcome, error=clean(detail), model=spec.model)
+    attempts = pool or [""]
+    result = None
+    for idx, active_key in enumerate(attempts):
+        try:
+            _ACTIVE_KEY.value = active_key if spec.key_env else None
+            model = build_model(spec)
+            agent = Agent(
+                model,
+                output_type=output_type,
+                instructions=INSTRUCTIONS,
+                tools=[TOOLS[name] for name in spec.tools],
+                toolsets=toolsets(spec, servers or {}),
+                retries=OUTPUT_RETRIES,
+                model_settings=model_settings(spec),
+            )
+            result = _in_own_thread(lambda: agent.run_sync(prompt, timeout=timeout))
+        except Exception as exc:
+            retriable, rest_s = _is_key_retriable(exc)
+            if retriable and spec.key_env and active_key:
+                cool_key(active_key, rest_s)
+                if idx + 1 < len(attempts):
+                    continue
+            outcome, detail = outcome_for(exc)
+            return Outcome(outcome, error=clean(detail), model=spec.model)
+        finally:
+            _ACTIVE_KEY.value = None
+        if spec.key_env and active_key:
+            mark_key_ok(active_key)
+        break
     value = result.output
     if isinstance(value, BaseModel):
         value = value.model_dump(mode="json", by_alias=True)
