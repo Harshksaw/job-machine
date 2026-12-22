@@ -123,6 +123,7 @@ def lever(board: dict, get_json: Callable[[str], object] = _get_json) -> list[di
             "url": job.get("hostedUrl", ""), "source": "Lever",
             "location": _join((job.get("categories") or {}).get("location")),
             "posted": _posted(job.get("createdAt")),
+            "remote": str(job.get("workplaceType") or "").lower() == "remote",
             "jd_text": _text(job.get("descriptionPlain") or job.get("description")),
         }
         for job in data
@@ -137,6 +138,9 @@ def ashby(board: dict, get_json: Callable[[str], object] = _get_json) -> list[di
             "url": job.get("jobUrl") or f"https://jobs.ashbyhq.com/{board['token']}/{job.get('id', '')}",
             "source": "Ashby", "location": _join(job.get("location")),
             "posted": job.get("publishedAt", "")[:10],
+            # Ashby can set isRemote on a Hybrid role; workplaceType decides when present.
+            "remote": (str(job["workplaceType"]).lower() == "remote") if job.get("workplaceType")
+                      else bool(job.get("isRemote")),
             "jd_text": _text(job.get("descriptionPlain") or job.get("descriptionHtml")),
         }
         for job in data.get("jobs", [])
@@ -149,6 +153,11 @@ HARVESTERS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby}
 def _key(company: str, role: str) -> tuple[str, str]:
     clean = lambda value: " ".join(re.findall(r"[a-z0-9]+", (value or "").lower()))
     return clean(company), clean(role)
+
+
+# Remote only (AGENTS.md): keep a role the board flags remote or whose location says so.
+# A bare city ("San Francisco") is usually on site, and big boards list hundreds of those.
+_SAYS_REMOTE = re.compile(r"remote|anywhere|worldwide|distributed|work from home", re.I)
 
 
 def filter_rows(rows: list[dict]) -> tuple[list[dict], dict[str, int]]:
@@ -170,6 +179,9 @@ def filter_rows(rows: list[dict]) -> tuple[list[dict], dict[str, int]]:
         )
         if reason:
             dropped[reason] = dropped.get(reason, 0) + 1
+            continue
+        if not row.get("remote") and not _SAYS_REMOTE.search(f"{row.get('location', '')} {role}"):
+            dropped["not_remote"] = dropped.get("not_remote", 0) + 1
             continue
         kept.append(row)
     return kept, dropped

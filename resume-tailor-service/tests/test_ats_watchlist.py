@@ -31,13 +31,13 @@ def test_poll_stages_only_new_roles_and_preserves_full_jd():
     def get_json(url):
         if "greenhouse" in url:
             return {"jobs": [
-                {"title": "Software Engineer", "absolute_url": "https://boards.greenhouse.io/acme/jobs/1", "location": {"name": "US, Canada"}, "content": "<p>Existing role</p>"},
+                {"title": "Software Engineer", "absolute_url": "https://boards.greenhouse.io/acme/jobs/1", "location": {"name": "Remote - US, Canada"}, "content": "<p>Existing role</p>"},
                 {"title": "Account Executive", "absolute_url": "https://boards.greenhouse.io/acme/jobs/2", "location": {"name": "Worldwide"}, "content": "<p>Sales role</p>"},
                 {"title": "Senior Backend Engineer", "absolute_url": "https://boards.greenhouse.io/acme/jobs/3", "location": {"name": "Worldwide"}, "content": "<p>Senior role</p>"},
             ]}
         if "lever" in url:
             return [
-                {"text": "Backend Engineer", "hostedUrl": "https://jobs.lever.co/beta/11111111-1111-1111-1111-111111111111", "categories": {"location": "US, Canada"}, "descriptionPlain": "Build APIs."},
+                {"text": "Backend Engineer", "hostedUrl": "https://jobs.lever.co/beta/11111111-1111-1111-1111-111111111111", "categories": {"location": "US, Canada"}, "workplaceType": "remote", "descriptionPlain": "Build APIs."},
                 {"text": "Software Engineer", "hostedUrl": "https://jobs.lever.co/beta/44444444-4444-4444-4444-444444444444", "categories": {"location": "India"}, "descriptionPlain": "India role."},
             ]
         return {"jobs": [
@@ -85,3 +85,24 @@ def test_empty_watchlist_does_not_contact_the_service():
     assert ats_watchlist.poll([], get_json=never_called, request_json=never_called) == {
         "fetched": 0, "new": 0, "duplicates": 0, "dropped": {}, "staged": 0, "failures": []
     }
+
+
+def test_filter_rows_drops_a_role_whose_location_is_only_a_city():
+    rows = [
+        {"company": "Acme", "role": "Software Engineer", "location": "San Francisco"},
+        {"company": "Acme", "role": "Backend Engineer", "location": "San Francisco", "remote": True},
+        {"company": "Acme", "role": "Full Stack Engineer", "location": "Remote, United States"},
+    ]
+    kept, dropped = ats_watchlist.filter_rows(rows)
+    assert [r["role"] for r in kept] == ["Backend Engineer", "Full Stack Engineer"]
+    assert dropped["not_remote"] == 1
+
+
+def test_ashby_hybrid_role_is_not_remote_even_when_is_remote_is_set():
+    data = {"jobs": [
+        {"id": "1", "title": "Software Engineer", "location": "New York, NY", "isRemote": True, "workplaceType": "Hybrid"},
+        {"id": "2", "title": "Backend Engineer", "location": "New York, NY", "isRemote": True, "workplaceType": "Remote"},
+        {"id": "3", "title": "AI Engineer", "location": "Toronto", "isRemote": True},
+    ]}
+    rows = ats_watchlist.ashby({"company": "Acme", "token": "acme"}, get_json=lambda url: data)
+    assert [r["remote"] for r in rows] == [False, True, True]

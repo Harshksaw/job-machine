@@ -30,3 +30,119 @@ boards:
   - {company: Stedi, provider: ashby, token: stedi}
   - {company: Confido, provider: ashby, token: confido}
   - {company: Relay, provider: ashby, token: relayfi}
+
+  # Added 2026-12-22 from dossiers scored fit 7 or higher whose posting links use a public
+  # Greenhouse, Lever or Ashby board. Each token answered its public posting API that day.
+  - {company: "Siftstack", provider: ashby, token: "siftstack"}
+  - {company: "Array Behavioral Care", provider: ashby, token: "array-behavioral-care"}
+  - {company: "Ashby", provider: ashby, token: "Ashby"}
+  - {company: "Faire", provider: greenhouse, token: "faire"}
+  - {company: "Melotech", provider: ashby, token: "melotech"}
+  - {company: "Quora", provider: ashby, token: "quora"}
+  - {company: "Wurl", provider: greenhouse, token: "wurljobs"}
+  - {company: "Abnormal AI", provider: ashby, token: "Abnormal.ai"}
+  - {company: "Affirm", provider: greenhouse, token: "affirm"}
+  - {company: "Cohere", provider: ashby, token: "cohere"}
+  - {company: "CoinTracker", provider: ashby, token: "cointracker"}
+  - {company: "Docebo", provider: ashby, token: "docebo"}
+  - {company: "Drivetrain", provider: lever, token: "drivetrain"}
+  - {company: "ElevenLabs", provider: ashby, token: "ElevenLabs"}
+  - {company: "EverAI", provider: ashby, token: "everai"}
+  - {company: "Flex", provider: lever, token: "Flex"}
+  - {company: "Geordie AI", provider: ashby, token: "geordieai"}
+  - {company: "GitLab", provider: greenhouse, token: "gitlab"}
+  - {company: "Harvey", provider: ashby, token: "harvey"}
+  - {company: "Hyperbound", provider: ashby, token: "Hyperbound"}
+  - {company: "Jobber", provider: ashby, token: "jobber"}
+  - {company: "Justworks", provider: greenhouse, token: "justworks"}
+  - {company: "Keycard", provider: ashby, token: "keycard-labs"}
+  - {company: "Linear", provider: ashby, token: "linear"}
+  - {company: "LiveKit", provider: ashby, token: "livekit"}
+  - {company: "Metabase", provider: lever, token: "metabase"}
+  - {company: "Nooks", provider: ashby, token: "nooks"}
+  - {company: "Notion", provider: ashby, token: "notion"}
+  - {company: "OpenAI", provider: ashby, token: "openai"}
+  - {company: "OpenSesame", provider: greenhouse, token: "opensesame"}
+  - {company: "Outmarket", provider: ashby, token: "outmarket"}
+  - {company: "Pasito", provider: ashby, token: "pasito"}
+  - {company: "Perplexity", provider: ashby, token: "perplexity"}
+  - {company: "PointClickCare", provider: lever, token: "pointclickcare"}
+  - {company: "PolicyMe", provider: lever, token: "policyme"}
+  - {company: "Procare Solutions", provider: greenhouse, token: "procaresolutions"}
+  - {company: "Promise Robotics", provider: lever, token: "promiserobotics"}
+  - {company: "Qonto", provider: ashby, token: "qonto"}
+  - {company: "Render", provider: ashby, token: "render"}
+  - {company: "Replit", provider: ashby, token: "replit"}
+  - {company: "Runpod", provider: ashby, token: "runpod"}
+  - {company: "Scale AI", provider: greenhouse, token: "scaleai"}
+  - {company: "ShyftLabs", provider: lever, token: "shyftlabs"}
+  - {company: "Sierra", provider: ashby, token: "sierra"}
+  - {company: "Socure", provider: ashby, token: "socure"}
+  - {company: "Spruce Systems", provider: ashby, token: "spruceid"}
+  - {company: "Supabase", provider: ashby, token: "supabase"}
+  - {company: "Superhuman", provider: ashby, token: "Superhuman%20Platform%20Inc"}
+  - {company: "Sydecar", provider: ashby, token: "sydecar"}
+  - {company: "Temporal Technologies", provider: ashby, token: "temporal"}
+  - {company: "Velora", provider: greenhouse, token: "velora"}
+  - {company: "Warp", provider: greenhouse, token: "warp"}
+  - {company: "Wave HQ", provider: lever, token: "waveapps"}
+  - {company: "XBOW", provider: ashby, token: "xbowcareers"}
+  - {company: "Xsolla", provider: lever, token: "xsolla"}
+  - {company: "Zip", provider: ashby, token: "zip"}
+  - {company: "1Password", provider: ashby, token: "1password"}
+  - {company: "Achievers", provider: lever, token: "achievers"}
+  - {company: "Applied Intuition", provider: ashby, token: "applied"}
+  - {company: "Baseten", provider: ashby, token: "baseten"}
+  - {company: "Braintrust", provider: ashby, token: "Braintrust"}
+  - {company: "Canonical", provider: greenhouse, token: "canonical"}
+  - {company: "Cardata", provider: greenhouse, token: "cardata"}
+  - {company: "Caylent", provider: greenhouse, token: "caylent"}
+  - {company: "Cerebras Systems", provider: ashby, token: "cerebras"}
+  - {company: "Certa", provider: ashby, token: "certa"}
+  - {company: "Chariot", provider: ashby, token: "chariot"}
+  - {company: "Concentrate AI", provider: ashby, token: "Concentrate%20AI"}
+  - {company: "Counsel Health", provider: ashby, token: "counsel"}
+  - {company: "Curri", provider: ashby, token: "curri"}
+  - {company: "Dutchie", provider: greenhouse, token: "thedutchie"}
+  - {company: "Gauntlet", provider: lever, token: "gauntlet"}
+  - {company: "Hims & Hers", provider: ashby, token: "hims-and-hers"}
+  - {company: "Infisical", provider: ashby, token: "infisical"}
+  - {company: "Instacart", provider: greenhouse, token: "instacart"}
+  - {company: "Kaizen Labs", provider: ashby, token: "kaizenlabs"}
+  - {company: "LangChain", provider: ashby, token: "langchain"}
+  - {company: "Lassie", provider: ashby, token: "lassie"}
+  - {company: "Lazarus AI", provider: greenhouse, token: "lazarusenterprises"}
+  - {company: "Masabi", provider: ashby, token: "masabi"}
+  - {company: "Mechanical Orchard", provider: lever, token: "mechanicalorchard"}
+  - {company: "Mitratech", provider: greenhouse, token: "mitratech"}
+  - {company: "MongoDB", provider: greenhouse, token: "mongodb"}
+  - {company: "Nash", provider: ashby, token: "Nash"}
+  - {company: "Netic", provider: ashby, token: "netic"}
+  - {company: "Nylas", provider: ashby, token: "nylas"}
+  - {company: "Oscilar", provider: ashby, token: "oscilar"}
+  - {company: "Palantir", provider: lever, token: "palantir"}
+  - {company: "Pantheon Platform", provider: greenhouse, token: "pantheon"}
+  - {company: "Pathward", provider: greenhouse, token: "pathward"}
+  - {company: "Pinecone", provider: ashby, token: "pinecone"}
+  - {company: "Planet", provider: greenhouse, token: "planetlabs"}
+  - {company: "Prelude", provider: ashby, token: "originhq"}
+  - {company: "Pylon", provider: ashby, token: "pylon-labs"}
+  - {company: "Ramp", provider: ashby, token: "ramp"}
+  - {company: "Resend", provider: ashby, token: "resend"}
+  - {company: "Retell AI", provider: ashby, token: "retell-ai"}
+  - {company: "Revin", provider: ashby, token: "revin"}
+  - {company: "Rivian and Volkswagen Group Technologies", provider: ashby, token: "rivianvw.tech"}
+  - {company: "Robinhood", provider: greenhouse, token: "robinhood"}
+  - {company: "Salient", provider: ashby, token: "salient"}
+  - {company: "Sauna", provider: ashby, token: "sauna.ai"}
+  - {company: "Stripe", provider: greenhouse, token: "stripe"}
+  - {company: "Talkiatry", provider: ashby, token: "talkiatry"}
+  - {company: "Thumbtack", provider: ashby, token: "thumbtack"}
+  - {company: "Town", provider: ashby, token: "town"}
+  - {company: "Vanta", provider: ashby, token: "vanta"}
+  - {company: "Verkada", provider: greenhouse, token: "verkada"}
+  - {company: "Vesta", provider: ashby, token: "vesta"}
+  - {company: "Waabi", provider: lever, token: "waabi"}
+  - {company: "Wealth.com", provider: ashby, token: "wealth-com"}
+  - {company: "Wealthbox", provider: ashby, token: "wealthbox"}
+  - {company: "Wonderschool", provider: greenhouse, token: "wonderschool"}

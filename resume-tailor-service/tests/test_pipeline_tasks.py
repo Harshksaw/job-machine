@@ -250,7 +250,7 @@ def test_liveness_sweep_treats_a_crashing_check_as_unknown(monkeypatch):
 
 
 def _board_row(company, role, url):
-    return {"company": company, "role": role, "job_url": url, "source": "Fake", "location": "US, Canada",
+    return {"company": company, "role": role, "job_url": url, "source": "Fake", "location": "Remote, US or Canada",
             "seniority": "", "posted": "", "jd_text": "x" * 400}
 
 
@@ -310,8 +310,8 @@ def test_ats_watchlist_stages_new_listings_through_the_research_route(tmp_path):
     def get_json(url):
         calls.append(url)
         return {"jobs": [
-            {"title": "Backend Engineer", "absolute_url": "https://example.com/1", "content": "x"},
-            {"title": "Platform Engineer", "absolute_url": "https://example.com/2", "content": "y"},
+            {"title": "Backend Engineer", "absolute_url": "https://example.com/1", "location": {"name": "Remote"}, "content": "x"},
+            {"title": "Platform Engineer", "absolute_url": "https://example.com/2", "location": {"name": "Remote"}, "content": "y"},
         ]}
 
     run = tasks.run_task("ats_watchlist", pipeline=tasks.ats_watchlist_pipeline(get_json, watchlist=watchlist))
