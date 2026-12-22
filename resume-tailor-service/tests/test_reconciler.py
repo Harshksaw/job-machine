@@ -237,3 +237,12 @@ def test_reconciler_skips_dossiers_a_workflow_already_researched(monkeypatch, tm
     enqueued = []
     reconciler.reconcile_once(enqueue_fn=lambda jid: enqueued.append(jid))
     assert sorted(enqueued) == sorted([stub.id, fresh.id])
+
+
+def test_max_retries_comes_from_the_environment(monkeypatch):
+    monkeypatch.delenv("RECONCILER_MAX_RETRIES", raising=False)
+    assert reconciler._max_retries_from_env() == reconciler.DEFAULT_MAX_RETRIES
+    monkeypatch.setenv("RECONCILER_MAX_RETRIES", "6")
+    assert reconciler._max_retries_from_env() == 6
+    monkeypatch.setenv("RECONCILER_MAX_RETRIES", "zero")
+    assert reconciler._max_retries_from_env() == reconciler.DEFAULT_MAX_RETRIES

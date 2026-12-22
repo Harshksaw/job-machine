@@ -244,3 +244,14 @@ def test_usage_limit_benches_until_the_reset_then_frees_the_adapter():
     assert health._until["claude_b"][0] == start + router.COOLDOWN_SECONDS
     health.mark_unavailable("claude_c", "Usage limit hit (resets 1:01 AM)")  # soon: floor applies
     assert health._until["claude_c"][0] == start + router.MIN_LIMIT_COOLDOWN
+
+
+def test_overload_benches_briefly_and_a_rate_limit_benches_long():
+    from app.pipeline import router
+
+    clock = {"t": 1000.0}
+    health = router.Health(clock=lambda: clock["t"], blocked_families=lambda: set())
+    health.mark_unavailable("gemini_flash", "unavailable ModelUnavailableError: status_code: 503, high demand")
+    assert health._until["gemini_flash"][0] == 1000 + router.OVERLOAD_COOLDOWN
+    health.mark_unavailable("gemini_lite", "Usage limit hit (HTTP 429)")
+    assert health._until["gemini_lite"][0] == 1000 + router.COOLDOWN_SECONDS

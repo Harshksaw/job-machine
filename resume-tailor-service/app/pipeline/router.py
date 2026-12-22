@@ -39,6 +39,13 @@ from app.pipeline.models import AdapterResult, Attempt
 
 COOLDOWN_SECONDS = 30 * 60
 MIN_LIMIT_COOLDOWN = 5 * 60
+# A model "overloaded" or "high demand" error (HTTP 503) clears in minutes, unlike a usage limit.
+OVERLOAD_COOLDOWN = 3 * 60
+
+
+def is_overload(reason: str) -> bool:
+    low = (reason or "").lower()
+    return any(tok in low for tok in ("503", "high demand", "overloaded", "modelunavailable"))
 MAX_LIMIT_COOLDOWN = 8 * 3600
 STATS_WINDOW = 30
 NO_HISTORY_PASS_RATE = 0.5
@@ -114,7 +121,7 @@ class Health:
         """Bench an adapter. A usage limit that names its reset time ("resets 3am") benches
         it until then, so a second login takes over and this one comes back when it lifts."""
         now = self._clock()
-        until = now + self._cooldown
+        until = now + (OVERLOAD_COOLDOWN if is_overload(reason) else self._cooldown)
         if "resets " in (reason or ""):
             reset_at = reset_epoch(reason, now)
             if reset_at is not None:
@@ -247,7 +254,8 @@ class TrackedAdapter:
             if family and family in quotas.DEFAULT_LIMITS and any(
                 tok in low for tok in ("429", "rate limit", "quota", "503")
             ):
-                quotas.mark_rate_limited(family, seconds=900, reason=result.error[:80])
+                quotas.mark_rate_limited(family, seconds=OVERLOAD_COOLDOWN if is_overload(result.error) else 900,
+                                         reason=result.error[:80])
         return result
 
 

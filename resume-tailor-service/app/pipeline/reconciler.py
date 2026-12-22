@@ -33,6 +33,15 @@ DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 ENV_SECONDS = "RECONCILER_SECONDS"
 DEFAULT_STALL_SECONDS = 600
 DEFAULT_MAX_RETRIES = 2
+ENV_MAX_RETRIES = "RECONCILER_MAX_RETRIES"
+
+
+def _max_retries_from_env() -> int:
+    """RECONCILER_MAX_RETRIES, for a host whose models fail often for a few minutes at a time."""
+    try:
+        return max(1, int(os.environ.get(ENV_MAX_RETRIES, "").strip()))
+    except ValueError:
+        return DEFAULT_MAX_RETRIES
 DEFAULT_QUARANTINE_HOURS = 6.0
 OPEN_FOR_REFILL = frozenset({"discovered", "researching"})
 ACTIVE_WORKFLOW = frozenset({"queued", "running"})
@@ -209,7 +218,7 @@ def reconcile_once(
     *,
     dry_run: bool = False,
     stall_seconds: int = DEFAULT_STALL_SECONDS,
-    max_retries: int = DEFAULT_MAX_RETRIES,
+    max_retries: int | None = None,
     auto_refill: bool = True,
     stop_workflow_fn: Callable[[dict], None] | None = None,
     start_workflow_fn: Callable[..., dict] | None = None,
@@ -218,6 +227,8 @@ def reconcile_once(
     now: float | None = None,
 ) -> dict:
     """Run one active self-healing & slot-packing cycle."""
+    if max_retries is None:
+        max_retries = _max_retries_from_env()
     ts = time.time() if now is None else now
     actions: list[dict] = []
     stop_wf = stop_workflow_fn or _default_stop_workflow
