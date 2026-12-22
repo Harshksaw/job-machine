@@ -1,0 +1,62 @@
+import json
+
+import pytest
+
+from app import job_store, research_store
+from app.models import JobWorkspaceInput
+from app.pipeline import funnel, store, tasks
+
+
+@pytest.fixture
+def stores(monkeypatch, tmp_path):
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    monkeypatch.setattr(research_store, "STORE_PATH", tmp_path / "research.json")
+    monkeypatch.setattr(store, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(store, "_JSON_BACKENDS", {})
+    monkeypatch.setattr(funnel, "HARVEST_DIR", tmp_path)
+    return tmp_path
+
+
+def _item(company, role="Software Engineer", tier="A2", location="Remote, United States", **kw):
+    return {"id": company.lower(), "company": company, "role": role, "tier": tier, "location": location,
+            "region": "us", "status": "new", "url": f"https://jobs.example.com/{company.lower()}", "source": "Board", **kw}
+
+
+def test_pick_keeps_clear_fits_and_skips_the_rest():
+    items = [
+        _item("Good"), _item("Senior", role="Senior Software Engineer"), _item("Europe", tier="E"),
+        _item("Onsite", location="Plovdiv, Bulgaria", region="europe"), _item("Tracked", tracked_dossier="d1"),
+        _item("Known"), _item("Good", role="Backend Engineer"),  # second role at the same company
+        _item("YCco", url="https://www.ycombinator.com/companies/ycco/jobs/1"),
+        _item("Scientist", role="Applied Scientist"), _item("Done", status="promoted"),
+        _item("TopTier", tier="A"),
+    ]
+    picked = tasks.auto_capture_pick(items, {"known"}, limit=5)
+    assert [p["company"] for p in picked] == ["TopTier", "Good"]
+
+
+def test_pick_respects_the_limit():
+    items = [_item(f"Co{i}") for i in range(10)]
+    assert len(tasks.auto_capture_pick(items, set(), limit=3)) == 3
+
+
+def test_auto_capture_stages_the_harvest_and_promotes_fits(stores):
+    job_store.add_job(JobWorkspaceInput(company="Already", role="SWE", job_url="https://jobs.example.com/already"))
+    (stores / "remote_candidates.json").write_text(json.dumps([
+        {"company": "Fresh", "role": "Software Engineer", "job_url": "https://jobs.example.com/fresh",
+         "source": "Remote OK", "location": "Remote, United States", "posted": "2026-12-20"},
+        {"company": "Already", "role": "Software Engineer II", "job_url": "https://jobs.example.com/already2",
+         "source": "Remote OK", "location": "Remote, United States"},
+        {"company": "Lead Co", "role": "Lead Engineer", "job_url": "https://jobs.example.com/lead",
+         "source": "Remote OK", "location": "Remote, United States"},
+    ]), encoding="utf-8")
+
+    run = tasks.run_task(tasks.AUTO_CAPTURE, pipeline=tasks.auto_capture_pipeline(), resolve_chain=lambda step: [])
+
+    out = run.steps["auto_capture"].output
+    assert out["staged"] == 3
+    assert [p["company"] for p in out["promoted"]] == ["Fresh"]
+    assert {j.company for j in job_store.load_jobs()} == {"Already", "Fresh"}
+    rerun = tasks.run_task(tasks.AUTO_CAPTURE, pipeline=tasks.auto_capture_pipeline(), resolve_chain=lambda step: [])
+    assert rerun.steps["auto_capture"].output["staged"] == 0
+    assert rerun.steps["auto_capture"].output["promoted"] == []

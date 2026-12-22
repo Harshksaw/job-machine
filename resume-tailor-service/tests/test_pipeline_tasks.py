@@ -324,7 +324,7 @@ def test_ats_watchlist_stages_new_listings_through_the_research_route(tmp_path):
 
 
 def test_registry_and_active_run():
-    assert set(tasks.TASK_BUILDERS) == {"mail_sync", "liveness_sweep", "remote_boards", "ats_watchlist"}
+    assert set(tasks.TASK_BUILDERS) == {"mail_sync", "liveness_sweep", "remote_boards", "ats_watchlist", "auto_capture"}
     with pytest.raises(KeyError):
         tasks.task_pipeline("nope")
     assert tasks.active_run("liveness_sweep") is None

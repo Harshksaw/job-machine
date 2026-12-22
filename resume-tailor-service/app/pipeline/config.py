@@ -38,7 +38,7 @@ SDK_KEYLESS = ("ollama",)
 SDK_TOOLS = ("web_fetch", "dossier_read", "web_search", "github_org_people")
 # Task pipelines (app/pipeline/tasks.py) the worker may enqueue on a timer. Kept here as
 # names so the config does not import the task code; a test keeps the two in step.
-SCHEDULABLE_TASKS = ("mail_sync", "liveness_sweep", "remote_boards", "ats_watchlist")
+SCHEDULABLE_TASKS = ("mail_sync", "liveness_sweep", "remote_boards", "ats_watchlist", "auto_capture")
 # Step timeouts per capability (spec 5.3), overridable per adapter.
 DEFAULT_TIMEOUTS: dict[str, int] = {"cheap": 180, "reason": 480, "web": 600, "browser_read": 600}
 

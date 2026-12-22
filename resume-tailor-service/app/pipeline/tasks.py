@@ -4,6 +4,8 @@
     liveness_sweep  liveness_sweep           (code, report only, never deletes)
     remote_boards   remote_boards_harvest    (code, scripts/remote_boards.harvest)
     ats_watchlist   ats_watchlist_poll       (code, scripts/ats_watchlist.poll)
+    auto_capture    auto_capture             (code: stage the last board harvest, promote a capped
+                                             handful of clear fits so the reconciler researches them)
 
 They run on the normal runner with `scope="task"` (see runner.py), so leases, resume,
 the attempt ledger and the adapter chain are shared with the packet pipeline. Only
@@ -20,6 +22,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 import threading
 from collections import Counter
@@ -45,6 +48,14 @@ MAIL_SYNC = "mail_sync"
 LIVENESS_SWEEP = "liveness_sweep"
 REMOTE_BOARDS = "remote_boards"
 ATS_WATCHLIST = "ats_watchlist"
+AUTO_CAPTURE = "auto_capture"
+# auto_capture rules. Plain filters only: the packet's eligibility and fit steps still judge.
+AUTO_CAPTURE_LIMIT = 6
+AUTO_CAPTURE_TIERS = ("A", "A2")
+_AC_ROLE = re.compile(r"software|backend|back-end|full.?stack|frontend|front-end|developer|engineer", re.I)
+_AC_SKIP_ROLE = re.compile(r"senior|\bsr\.?\b|staff|principal|\blead\b|head of|manager|director|\bvp\b|vice president|"
+                           r"intern\b|architect|scientist|researcher|splunk|oracle|\bsap\b|mainframe|wordpress", re.I)
+_AC_WHERE = re.compile(r"remote|anywhere|global|worldwide|north america|americas|canada|united states|\bus\b|\busa\b", re.I)
 
 FIRST_RUN_DAYS = 14
 OVERLAP_DAYS = 2  # prompts/mail-sync.md: two days before the last run's newest date
@@ -401,6 +412,65 @@ def ats_watchlist_pipeline(get_json: Callable[[str], object] | None = None, *,
                     done_status="completed", scope="task")
 
 
+def _company_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (name or "").lower().split("(")[0])
+
+
+def auto_capture_pick(items: list[dict], tracked_companies: set[str], *, limit: int = AUTO_CAPTURE_LIMIT) -> list[dict]:
+    """New research items worth a packet run: Tier A or A2, a junior or mid software title,
+    remote or Americas, not YC (set aside), and a company with no dossier yet. One per company."""
+    from app.ranking import is_yc_listing
+
+    picked: list[dict] = []
+    seen = set(tracked_companies)
+    for item in sorted(items, key=lambda x: AUTO_CAPTURE_TIERS.index(x["tier"]) if x.get("tier") in AUTO_CAPTURE_TIERS else 9):
+        role, where = item.get("role") or "", f"{item.get('location') or ''} {item.get('region') or ''}"
+        key = _company_key(item.get("company", ""))
+        if (item.get("status") != "new" or item.get("tracked_dossier") or item.get("tier") not in AUTO_CAPTURE_TIERS
+                or not key or key in seen or not _AC_ROLE.search(role) or _AC_SKIP_ROLE.search(role)
+                or not _AC_WHERE.search(where)
+                or is_yc_listing(item.get("source", ""), item.get("company", ""), item.get("url", ""))):
+            continue
+        seen.add(key)
+        picked.append(item)
+        if len(picked) >= limit:
+            break
+    return picked
+
+
+def auto_capture_pipeline(*, harvest_path: Path | None = None, limit: int = AUTO_CAPTURE_LIMIT) -> Pipeline:
+    def capture(ctx: StepContext) -> StepResult:
+        from app import research_store
+        from app.pipeline import funnel
+        from app.search import _DASHBOARD_HEADER, ResearchItem, add_research, promote
+
+        path = harvest_path or funnel.HARVEST_DIR / "remote_candidates.json"
+        staged = 0
+        try:
+            rows = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+        except (OSError, ValueError):
+            rows = []
+        for row in rows if isinstance(rows, list) else []:
+            if not (row.get("company") and row.get("role") and row.get("job_url")):
+                continue
+            result = add_research(ResearchItem(
+                company=row["company"], role=row["role"], url=row["job_url"],
+                source=f"Board harvest: {row.get('source', '')}", location=row.get("location", ""),
+                posted=row.get("posted", ""), notes="staged by auto_capture",
+            ), x_job_machine=_DASHBOARD_HEADER)
+            staged += int(bool(result.get("created")))
+        tracked = {_company_key(s.company) for s in job_store.list_summaries()}
+        promoted = []
+        for item in auto_capture_pick(research_store.list_items(status="new"), tracked, limit=limit):
+            out = promote(item["id"], x_job_machine=_DASHBOARD_HEADER)
+            promoted.append({"company": item["company"], "role": item["role"], "dossier_id": out["dossier_id"]})
+        return StepResult(output={"harvest_rows": len(rows) if isinstance(rows, list) else 0,
+                                  "staged": staged, "promoted": promoted})
+
+    return Pipeline(AUTO_CAPTURE, (StepSpec("auto_capture", "code", run=capture),),
+                    done_status="completed", scope="task")
+
+
 # --- registry --------------------------------------------------------------------------
 
 TASK_BUILDERS: dict[str, Callable[..., Pipeline]] = {
@@ -408,6 +478,7 @@ TASK_BUILDERS: dict[str, Callable[..., Pipeline]] = {
     LIVENESS_SWEEP: liveness_sweep_pipeline,
     REMOTE_BOARDS: remote_boards_pipeline,
     ATS_WATCHLIST: ats_watchlist_pipeline,
+    AUTO_CAPTURE: auto_capture_pipeline,
 }
 
 
