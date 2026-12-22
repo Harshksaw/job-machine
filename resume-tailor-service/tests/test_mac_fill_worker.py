@@ -223,3 +223,22 @@ def test_mac_fill_worker_backs_off_after_browser_error_and_vps_write_error(monke
     for _ in range(3):
         mac_fill_worker.run_cycle(client=c2, runner=ok_browser, answers_path=answers, resume_path=resume, state_path=state2, now=1000.0)
     assert len(runs_write_fail) == 1
+
+
+def test_mac_fill_worker_claim_body_passes_the_real_claim_endpoint():
+    """The worker's claim must satisfy the server's WorkflowClaim model; the mocked
+    endpoints above accept anything, which once hid a 422 on every claim."""
+    from datetime import datetime, timezone
+
+    import pydantic
+    import pytest
+
+    from app.search import WorkflowClaim
+
+    source = Path(mac_fill_worker.__file__).read_text(encoding="utf-8")
+    assert 'f"mac fill worker {datetime.now(timezone.utc):%Y-%m-%d}"' in source
+    session = f"mac fill worker {datetime.now(timezone.utc):%Y-%m-%d}"
+    assert WorkflowClaim.model_validate({"session": session, "filling": True}).session == session
+    assert WorkflowClaim.model_validate({"session": "Workflow " + "a" * 32, "filling": False})
+    with pytest.raises(pydantic.ValidationError):
+        WorkflowClaim.model_validate({"session": "anything else", "filling": True})

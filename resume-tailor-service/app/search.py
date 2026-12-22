@@ -56,7 +56,8 @@ def runs() -> list[dict]:
 
 
 class WorkflowClaim(BaseModel):
-    session: str = Field(pattern=r"^Workflow [0-9a-f]{32}$")
+    # A workflow run, or the Mac fill worker's dated session (scripts/mac_fill_worker.py).
+    session: str = Field(pattern=r"^(?:Workflow [0-9a-f]{32}|mac fill worker \d{4}-\d{2}-\d{2})$")
     filling: bool
 
 
