@@ -37,6 +37,7 @@ import json
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -175,6 +176,73 @@ def remote_ok() -> list[dict]:
     ]
 
 
+# LinkedIn's logged-out job search (the page anyone sees without an account). f_WT=2 is
+# remote, f_E=1,2,3 internship, entry level and associate, f_TPR=r604800 the past week.
+LINKEDIN_SEARCH = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
+LINKEDIN_QUERIES = ("software engineer", "full stack developer", "backend engineer", "AI engineer")
+# He targets remote roles outside Canada (AGENTS.md), so a Canada search finds only drops.
+LINKEDIN_PLACES = ("United States", "Worldwide")
+LINKEDIN_PAGES = 2
+LINKEDIN_PAUSE = 8.0
+LINKEDIN_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/124 Safari/537.36")
+_LI_CARD = re.compile(r'<li>(.*?)</li>', re.S)
+_LI_FIELD = {
+    "id": re.compile(r'urn:li:jobPosting:(\d+)'),
+    "role": re.compile(r'base-search-card__title">\s*(.*?)\s*</h3>', re.S),
+    "company": re.compile(r'base-search-card__subtitle">.*?>\s*(.*?)\s*</a>', re.S),
+    "location": re.compile(r'job-search-card__location">\s*(.*?)\s*</span>', re.S),
+    "posted": re.compile(r'datetime="(\d{4}-\d{2}-\d{2})"'),
+}
+
+
+def parse_linkedin_cards(page: str, place: str) -> list[dict]:
+    rows = []
+    for card in _LI_CARD.findall(page):
+        found = {k: (m.group(1) if (m := rx.search(card)) else "") for k, rx in _LI_FIELD.items()}
+        if not (found["id"] and found["role"] and found["company"]):
+            continue
+        where = html.unescape(found["location"]) or place
+        rows.append({
+            "source": "LinkedIn",
+            "company": html.unescape(found["company"]),
+            "role": html.unescape(found["role"]),
+            "job_url": f"https://www.linkedin.com/jobs/view/{found['id']}",
+            # The search asked for remote only, so say so: the card shows just the country.
+            "location": where if re.search(r"remote", where, re.I) else f"Remote, {where}",
+            "seniority": "", "salary": "", "posted": found["posted"], "jd_text": "",
+        })
+    return rows
+
+
+def linkedin(get=None, sleep=time.sleep) -> list[dict]:
+    """Slow on purpose: LinkedIn answers 429 to a fast client, more often from a cloud IP.
+    A 429 ends the crawl and keeps what came back; the next scheduled run tries again."""
+    def fetch(url: str) -> str:
+        request = urllib.request.Request(url, headers={"User-Agent": LINKEDIN_AGENT})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.read().decode("utf-8", "replace")
+
+    get = get or fetch
+    rows: list[dict] = []
+    for place in LINKEDIN_PLACES:
+        for query in LINKEDIN_QUERIES:
+            for page in range(LINKEDIN_PAGES):
+                params = urllib.parse.urlencode({"keywords": query, "location": place, "f_WT": 2,
+                                                 "f_E": "1,2,3", "f_TPR": "r604800", "start": 25 * page})
+                try:
+                    found = parse_linkedin_cards(get(f"{LINKEDIN_SEARCH}?{params}"), place)
+                except urllib.error.HTTPError as exc:
+                    if exc.code == 429:
+                        return rows
+                    break
+                rows.extend(found)
+                sleep(LINKEDIN_PAUSE)
+                if len(found) < 10:
+                    break
+    return rows
+
+
 def _places(restrictions) -> str:
     """Himalayas documents objects ({alpha2, name, slug}); the live feed has sent strings."""
     names = [p.get("name", "") if isinstance(p, dict) else str(p) for p in restrictions or []]
@@ -225,7 +293,7 @@ def keep(row: dict, since: str) -> str:
 
 
 SOURCES = (("Himalayas", himalayas), ("Remotive", remotive), ("Jobicy", jobicy),
-           ("Working Nomads", working_nomads), ("Remote OK", remote_ok))
+           ("Working Nomads", working_nomads), ("Remote OK", remote_ok), ("LinkedIn", linkedin))
 
 
 def harvest(sources=None, since: str | None = None, known_jobs=None, *, days: int = 21,
