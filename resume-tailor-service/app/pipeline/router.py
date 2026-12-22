@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Callable
 
 from app import agent_health, agent_runs, plan_limits
+from app.agent_health import reset_epoch
 from app.pipeline import adapters as adapters_module
 from app.pipeline import config as config_module
 from app.pipeline import quotas, store
@@ -37,6 +38,8 @@ from app.pipeline.config import AdapterSpec, PipelineConfig
 from app.pipeline.models import AdapterResult, Attempt
 
 COOLDOWN_SECONDS = 30 * 60
+MIN_LIMIT_COOLDOWN = 5 * 60
+MAX_LIMIT_COOLDOWN = 8 * 3600
 STATS_WINDOW = 30
 NO_HISTORY_PASS_RATE = 0.5
 AGENT_HEALTH_MAX_AGE = 6 * 3600
@@ -108,8 +111,16 @@ class Health:
         self._lock = threading.Lock()
 
     def mark_unavailable(self, name: str, reason: str = "") -> None:
+        """Bench an adapter. A usage limit that names its reset time ("resets 3am") benches
+        it until then, so a second login takes over and this one comes back when it lifts."""
+        now = self._clock()
+        until = now + self._cooldown
+        if "resets " in (reason or ""):
+            reset_at = reset_epoch(reason, now)
+            if reset_at is not None:
+                until = min(max(reset_at + 60, now + MIN_LIMIT_COOLDOWN), now + MAX_LIMIT_COOLDOWN)
         with self._lock:
-            self._until[name] = (self._clock() + self._cooldown, reason or "unavailable")
+            self._until[name] = (until, reason or "unavailable")
 
     def status(self, spec: AdapterSpec, blocked: set[str] | None = None) -> dict:
         with self._lock:

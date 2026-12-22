@@ -80,3 +80,23 @@ def test_empty_log_is_skipped_in_favor_of_the_previous_run(tmp_path):
 def test_missing_directory_is_all_idle(tmp_path):
     rows = agent_health.agent_health(tmp_path / "nope")
     assert {row["status"] for row in rows} == {"idle"}
+
+
+def test_claude_subscription_limit_messages_are_blocks():
+    for text in ("Claude AI usage limit reached|1797940000",
+                 "5-hour limit reached ∙ resets 3am",
+                 "Weekly limit reached ∙ resets Mon 9am",
+                 "You've hit your limit · resets 3:30pm (America/Vancouver)"):
+        assert agent_health._BLOCKS and any(n in text for n, label in agent_health._BLOCKS if label == "Usage limit hit"), text
+
+
+def test_reset_text_and_epoch():
+    assert agent_health.reset_text("5-hour limit reached ∙ resets 3am") == "3:00 AM"
+    assert agent_health.reset_text("hit your limit · resets 3:30pm") == "3:30 PM"
+    assert agent_health.reset_text("try again at 4:47 PM.") == "4:47 PM"
+    assert agent_health.reset_text("no time here") == ""
+    now = datetime(2026, 12, 22, 1, 0).astimezone().timestamp()
+    at = agent_health.reset_epoch("resets 3am", now)
+    assert at - now == 2 * 3600
+    earlier = agent_health.reset_epoch("resets 12am", now)  # already passed today: tomorrow
+    assert 22 * 3600 < earlier - now <= 23 * 3600

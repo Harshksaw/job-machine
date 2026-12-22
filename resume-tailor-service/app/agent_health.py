@@ -19,6 +19,12 @@ _BLOCKS = [
     ("prepaid balance is used up", "Out of credits"),
     ("Insufficient balance", "Out of credits"),
     ("hit your usage limit", "Usage limit hit"),
+    # Claude Code subscription limits: "Claude AI usage limit reached", "5-hour limit
+    # reached ∙ resets 3am", "Weekly limit reached", "You've hit your limit · resets 3am".
+    ("usage limit reached", "Usage limit hit"),
+    ("hour limit reached", "Usage limit hit"),
+    ("Weekly limit reached", "Usage limit hit"),
+    ("hit your limit", "Usage limit hit"),
     ("Not logged in", "Signed out"),
     ("Authentication required", "Signed out"),
     ("Invalid credential", "Bad key"),
@@ -33,6 +39,32 @@ _HINTS = {
 }
 _RESET = re.compile(r"try again at ([^.\n]{1,30})")
 _TIME_ONLY = re.compile(r"^(\d{1,2}):(\d{2})\s*(AM|PM)$", re.IGNORECASE)
+# "resets 3am", "resets 3:30pm", "try again at 4:47 PM": the clock time a limit lifts.
+_RESET_CLOCK = re.compile(r"(?:resets(?: at)?|try again at)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", re.IGNORECASE)
+
+
+def reset_text(text: str) -> str:
+    """The reset clock time a usage limit message names, normalized like '3:00 AM', or ''."""
+    match = _RESET_CLOCK.search(text or "")
+    if not match:
+        return ""
+    return f"{int(match.group(1))}:{match.group(2) or '00'} {match.group(3).upper()}"
+
+
+def reset_epoch(text: str, now: float) -> float | None:
+    """When the limit named in `text` lifts, as epoch seconds after `now` (local time), or None."""
+    shown = reset_text(text)
+    match = _TIME_ONLY.match(shown)
+    if not match:
+        return None
+    hour, minute = int(match.group(1)) % 12, int(match.group(2))
+    if match.group(3).upper() == "PM":
+        hour += 12
+    base = datetime.fromtimestamp(now).astimezone()
+    at = base.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if at <= base:
+        at += timedelta(days=1)
+    return at.timestamp()
 _STAMP_PREFIX = re.compile(r"^\d{8}T\d{6,}(?:Z)?-")
 _HEX_SUFFIX = re.compile(r"-[0-9a-f]{16,}$", re.IGNORECASE)
 _DATE_SUFFIX = re.compile(r"-\d{8}-\d{4,}$")

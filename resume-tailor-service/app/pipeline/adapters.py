@@ -30,7 +30,7 @@ from pathlib import Path
 import httpx
 
 from app import telemetry
-from app.agent_health import _BLOCKS, _TAIL
+from app.agent_health import _BLOCKS, _TAIL, reset_text
 from app.claude_cli import _ISOLATION_FLAGS, _subprocess_env
 from app.pipeline.config import AdapterSpec, key_set
 from app.pipeline.models import AdapterResult
@@ -329,7 +329,9 @@ class CliAdapter(_Base):
         # job description that happens to contain one.
         label = _blocked(stdout + "\n" + stderr)
         if label:
-            return self._result("unavailable", label, **ref)
+            # Keep the reset time, so the router can bench this login until then and use another.
+            resets = reset_text((stdout + "\n" + stderr)[-_TAIL:]) if label == "Usage limit hit" else ""
+            return self._result("unavailable", f"{label} (resets {resets})" if resets else label, **ref)
         if proc.returncode != 0:
             detail = (stderr.strip() or stdout.strip())[-200:]
             return self._result("invalid_output", f"exit {proc.returncode}: {detail}", **ref)

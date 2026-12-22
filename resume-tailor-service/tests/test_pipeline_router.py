@@ -227,3 +227,20 @@ def test_agent_health_blocks_expire_since_pipeline_runs_never_refresh_them(monke
     monkeypatch.setattr(router.agent_health, "agent_health", lambda log_dir: rows)
 
     assert router._agent_health_blocked() == {"codex"}
+
+
+def test_usage_limit_benches_until_the_reset_then_frees_the_adapter():
+    from datetime import datetime
+
+    from app.pipeline import router
+
+    start = datetime(2026, 12, 22, 1, 0).astimezone().timestamp()
+    clock = {"t": start}
+    health = router.Health(clock=lambda: clock["t"], blocked_families=lambda: set())
+    health.mark_unavailable("claude_a", "Usage limit hit (resets 3:00 AM)")
+    until, _ = health._until["claude_a"]
+    assert until == start + 2 * 3600 + 60
+    health.mark_unavailable("claude_b", "Usage limit hit")  # no reset named: default cooldown
+    assert health._until["claude_b"][0] == start + router.COOLDOWN_SECONDS
+    health.mark_unavailable("claude_c", "Usage limit hit (resets 1:01 AM)")  # soon: floor applies
+    assert health._until["claude_c"][0] == start + router.MIN_LIMIT_COOLDOWN

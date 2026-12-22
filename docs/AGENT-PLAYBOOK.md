@@ -719,6 +719,25 @@ no plist. Fix that worked: kill the listener on 8420, then run
 confirm the new pid's environment has no proxy entries. Run `install-launchd.sh --check` at
 session start.
 
+### Two Claude logins with failover (2026-12-22)
+
+Each Claude Code login lives in its own config folder (`CLAUDE_CONFIG_DIR`). The pipeline
+runs one cli adapter per login, `claude_a` and `claude_b`, the same command as
+`claude_haiku` with `env: {CLAUDE_CONFIG_DIR: <folder>}`, `family: claude_a` / `claude_b`
+(separate families, so one account's limit does not bench the other), and
+`claude_a` first in the step `prefer` lists.
+
+- Limit detection is in `app/agent_health.py` `_BLOCKS` ("usage limit reached",
+  "5-hour limit reached", "Weekly limit reached", "hit your limit"). A blocked run comes
+  back `unavailable` as `Usage limit hit (resets 3:00 AM)`.
+- `Health.mark_unavailable` in `app/pipeline/router.py` benches that adapter until the
+  named reset plus a minute (floor 5 minutes, cap 8 hours), otherwise 30 minutes. The chain
+  moves to the other login at once, and Gemini after both.
+- On the VPS the folders live in the app's data volume, `/srv/app/data/claude-a` and
+  `/srv/app/data/claude-b`, so logins survive rebuilds. Log in once per folder:
+  `docker compose ... exec -it job-machine env CLAUDE_CONFIG_DIR=/srv/app/data/claude-a claude`
+  then `/login`. Until a folder is logged in its adapter reports "Signed out" and is skipped.
+
 ## Headless opencode workers (2026-11-29)
 
 `opencode run` auto rejects any path outside the repo ("permission requested:

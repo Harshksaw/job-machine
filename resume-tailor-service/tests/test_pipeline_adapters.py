@@ -296,3 +296,15 @@ def test_kill_run_stops_the_running_process_group_of_that_run(bin_dir, tmp_path)
     assert not thread.is_alive() and time.monotonic() - t0 < 10
     assert results[0].outcome != "ok"
     assert adapters.kill_run("run1") == 0  # unregistered once it ended
+
+
+def test_claude_subscription_limit_is_unavailable_with_its_reset_time(bin_dir):
+    _tool(bin_dir, "faketool", """
+        print("5-hour limit reached \\u2219 resets 3am")
+        sys.exit(1)
+    """)
+
+    result = _call(_cli())
+
+    assert result.outcome == "unavailable"
+    assert result.error == "Usage limit hit (resets 3:00 AM)"
