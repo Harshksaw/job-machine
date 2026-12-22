@@ -54,8 +54,10 @@ AUTO_CAPTURE_LIMIT = 6
 AUTO_CAPTURE_TIERS = ("A", "A2")
 _AC_ROLE = re.compile(r"software|backend|back-end|full.?stack|frontend|front-end|developer|engineer", re.I)
 _AC_SKIP_ROLE = re.compile(r"senior|\bsr\.?\b|staff|principal|\blead\b|head of|manager|director|\bvp\b|vice president|"
-                           r"intern\b|architect|scientist|researcher|splunk|oracle|\bsap\b|mainframe|wordpress", re.I)
-_AC_WHERE = re.compile(r"remote|anywhere|global|worldwide|north america|americas|canada|united states|\bus\b|\busa\b", re.I)
+                           r"intern\b|architect|scientist|researcher|analyst|splunk|oracle|\bsap\b|mainframe|wordpress", re.I)
+# Remote only (AGENTS.md): the location must say so. A bare "United States" is often on site.
+_AC_WHERE = re.compile(r"remote|anywhere|global|worldwide|distributed", re.I)
+_AC_NOT_WHERE = re.compile(r"mexico|india|europe|\buk\b|united kingdom|apac|brazil|philippines|latam", re.I)
 
 FIRST_RUN_DAYS = 14
 OVERLAP_DAYS = 2  # prompts/mail-sync.md: two days before the last run's newest date
@@ -424,11 +426,11 @@ def auto_capture_pick(items: list[dict], tracked_companies: set[str], *, limit: 
     picked: list[dict] = []
     seen = set(tracked_companies)
     for item in sorted(items, key=lambda x: AUTO_CAPTURE_TIERS.index(x["tier"]) if x.get("tier") in AUTO_CAPTURE_TIERS else 9):
-        role, where = item.get("role") or "", f"{item.get('location') or ''} {item.get('region') or ''}"
+        role, where = item.get("role") or "", item.get("location") or ""
         key = _company_key(item.get("company", ""))
         if (item.get("status") != "new" or item.get("tracked_dossier") or item.get("tier") not in AUTO_CAPTURE_TIERS
                 or not key or key in seen or not _AC_ROLE.search(role) or _AC_SKIP_ROLE.search(role)
-                or not _AC_WHERE.search(where)
+                or not _AC_WHERE.search(where) or _AC_NOT_WHERE.search(f"{where} {role}")
                 or is_yc_listing(item.get("source", ""), item.get("company", ""), item.get("url", ""))):
             continue
         seen.add(key)

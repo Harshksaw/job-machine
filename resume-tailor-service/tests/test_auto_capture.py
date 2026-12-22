@@ -30,6 +30,8 @@ def test_pick_keeps_clear_fits_and_skips_the_rest():
         _item("YCco", url="https://www.ycombinator.com/companies/ycco/jobs/1"),
         _item("Scientist", role="Applied Scientist"), _item("Done", status="promoted"),
         _item("TopTier", tier="A"),
+        _item("NYC", location="New York City"), _item("Analyst", role="Full Stack Data Analyst"),
+        _item("Mexico", role="Onboarding Engineer - MEXICO", location="Remote"),
     ]
     picked = tasks.auto_capture_pick(items, {"known"}, limit=5)
     assert [p["company"] for p in picked] == ["TopTier", "Good"]
