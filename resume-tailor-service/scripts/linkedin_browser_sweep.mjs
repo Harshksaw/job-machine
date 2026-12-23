@@ -45,23 +45,6 @@ const api = async (path, init = {}) => {
   return { ok: res.ok, body: await res.json().catch(() => ({})) };
 };
 
-let jdBlocked = false;
-async function fetchJd(jobId) {
-  if (jdBlocked) return "";
-  await new Promise((r) => setTimeout(r, JD_PAUSE_MS));
-  try {
-    const res = await fetch(`https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/${jobId}`, {
-      headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36" } });
-    if (res.status === 429) { jdBlocked = true; return ""; }
-    if (!res.ok) return "";
-    const html = await res.text();
-    const block = (html.match(/show-more-less-html__markup[^>]*>([\s\S]*?)<\/div>/) || [])[1] || "";
-    return block.replace(/<(br|\/p|\/li|\/h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "")
-      .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"')
-      .replace(/\n{3,}/g, "\n\n").trim();
-  } catch { return ""; }
-}
-
 const queued = await api("/api/research");
 const knownUrls = new Set(((queued.body.items || queued.body) || []).map((i) => i.url));
 
@@ -75,6 +58,41 @@ const task = !entry
       ? await takeOverTaskSpace(NAME)
       : await useTaskSpace(NAME);
 const page = task.page("p1");
+
+// When the public page answers 429, read the description off the logged-in job page instead:
+// slower (a page load each), but it is the signed-in view a person would see.
+const PAGE_PAUSE_MS = 3000;
+const SECTION_END = /\n(About the company|Meet the hiring team|Set alert for similar jobs|Seniority level|Show less|More jobs)\b/;
+async function pageJd(jobId) {
+  await new Promise((r) => setTimeout(r, PAGE_PAUSE_MS));
+  await page.goto(`https://www.linkedin.com/jobs/view/${jobId}/`);
+  const found = await page.waitForFunction(() => /About the job/i.test(document.body.innerText), undefined, { timeout: 20000 })
+    .then(() => true, () => false);
+  if (!found) return "";
+  const text = await page.evaluate(() => document.body.innerText);
+  const start = text.search(/About the job/i);
+  const body = text.slice(start).replace(/^About the job\s*/i, "");
+  const end = body.search(SECTION_END);
+  return (end > 0 ? body.slice(0, end) : body).trim().slice(0, 12000);
+}
+
+let jdBlocked = false;
+async function fetchJd(jobId) {
+  if (jdBlocked) return pageJd(jobId);
+  await new Promise((r) => setTimeout(r, JD_PAUSE_MS));
+  try {
+    const res = await fetch(`https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/${jobId}`, {
+      headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36" } });
+    if (res.status === 429) { jdBlocked = true; return pageJd(jobId); }
+    if (!res.ok) return "";
+    const html = await res.text();
+    const block = (html.match(/show-more-less-html__markup[^>]*>([\s\S]*?)<\/div>/) || [])[1] || "";
+    return block.replace(/<(br|\/p|\/li|\/h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "")
+      .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"')
+      .replace(/\n{3,}/g, "\n\n").trim();
+  } catch { return ""; }
+}
+
 
 function postedDate(text) {
   const m = text.match(/(\d+)\s+(minute|hour|day|week|month)s?\s+ago/i);
@@ -136,7 +154,7 @@ const jobs = await api("/api/jobs");
 const waiting = (Array.isArray(jobs.body) ? jobs.body : []).filter((j) =>
   ["discovered", "researching"].includes(j.status) && /linkedin\.com\/jobs\/view\/\d+/.test(j.job_url || ""));
 for (const j of waiting.slice(0, BACKFILL_LIMIT * 2)) {
-  if (jdBlocked || totals.backfilled >= BACKFILL_LIMIT) break;
+  if (totals.backfilled >= BACKFILL_LIMIT) break;
   const full = await api(`/api/jobs/${j.id}`);
   if ((full.body.jd_text || "").trim().length >= JD_MIN_CHARS) continue;
   const text = await fetchJd(j.job_url.match(/\/jobs\/view\/(\d+)/)[1]);
@@ -144,7 +162,7 @@ for (const j of waiting.slice(0, BACKFILL_LIMIT * 2)) {
   const patched = await api(`/api/jobs/${j.id}?session=linkedin%20sweep`, { method: "PATCH", body: JSON.stringify({ jd_text: text }) });
   if (patched.ok) { totals.backfilled += 1; console.log(`  description added: ${j.company}`); }
 }
-if (jdBlocked) console.log("LinkedIn answered 429 on descriptions; the rest wait for the next run");
+if (jdBlocked) console.log("public descriptions answered 429; read the rest from the signed-in job pages");
 
 // Every card read, for checking a run (and for repairing rows if the card layout changes).
 const logDir = `${os.homedir()}/job-machine/logs`;
