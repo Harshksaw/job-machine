@@ -325,7 +325,11 @@ def repair_step(complete_kit: Complete | None = None, complete_answer: Complete 
                 repaired.append(field)
             except RunCancelled:
                 raise
-            except StepFailed:
+            except (StepFailed, llm.LlmUnavailableError):
+                # Repair only polishes a packet the kit already wrote. When every model
+                # either broke the letter rules or was out (Gemini 503s at the end of the
+                # chain, 2026-12-23), keep the packet and leave the field for Harsh,
+                # instead of failing the whole run.
                 unrepaired.append(field)
         return StepResult(output={"repaired": repaired, "unrepaired": unrepaired}, writes=writes)
 

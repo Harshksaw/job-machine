@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from app import job_store
+from app import job_store, llm
 from app.models import ApplicationAnswer, FormField, JobWorkspaceInput
 from app.pipeline import rules, runner, steps_service, store
 from app.pipeline.runner import Pipeline, StepResult, StepSpec
@@ -415,6 +415,19 @@ def test_repair_rewrites_a_letter_the_kit_wrote_this_run():
                   steps_service.repair_step(complete_kit=kit_model, deps=("kit", "review")))
     assert result.steps["repair"].output == {"repaired": ["cover_letter"], "unrepaired": []}
     assert len(kit_model.prompts) == 2
+
+
+def test_repair_keeps_the_packet_when_every_model_is_out():
+    job = _job()
+
+    def out(prompt):
+        raise llm.LlmUnavailableError("every adapter failed; last: gemini_lite_web_2: unavailable 503")
+
+    result = _run(job, _fit(7), _kit_wrote(), _review(False, [LETTER_ISSUE]),
+                  steps_service.repair_step(complete_kit=out, deps=("fit_score", "kit", "review")))
+    assert result.status == "packet_ready", result.terminal_reason
+    assert result.steps["repair"].output == {"repaired": [], "unrepaired": ["cover_letter"]}
+    assert job_store.get_job(job.id).cover_letter == "Old letter for Acme Cloud."
 
 
 def _edit_after_snapshot(monkeypatch, job, change):
