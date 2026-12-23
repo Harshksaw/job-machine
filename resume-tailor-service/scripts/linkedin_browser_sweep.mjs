@@ -27,12 +27,43 @@ const PAUSE_MS = 6000;
 // Staffing firms and job aggregators repost other companies' roles.
 const AGGREGATOR = /remote hunter|taskverse|talentally|sotalent|jobot|dice\b|crossover|hire ?with|recruit|staffing|talent (?:group|partners|solutions)|jobs? ?(?:board|list)|torentify|jobgether|talenthop|joinrs|ampcus|raas infotek|pro integrate/i;
 const CARD = "div[role=button][componentkey^='job-card-component-ref-']";
+// Full descriptions come from LinkedIn's public posting page, fetched here on the Mac: the
+// server shares one cloud IP that LinkedIn answers with 429, so its research runs found none.
+const JD_PAUSE_MS = 1500;
+const JD_MIN_CHARS = 80;
+const BACKFILL_LIMIT = 40;
 
 const env = await fs.readFile(`${os.homedir()}/.jm-remote`, "utf8");
 const read = (key) => (env.match(new RegExp(`^export ${key}=(.*)$`, "m")) || [])[1]?.trim();
 const API = read("JOB_MACHINE_API");
 const TOKEN = read("JOB_MACHINE_API_TOKEN");
 if (!API || !TOKEN) throw new Error("~/.jm-remote must set JOB_MACHINE_API and JOB_MACHINE_API_TOKEN");
+
+const api = async (path, init = {}) => {
+  const res = await fetch(`${API}${path}`, { ...init, headers: {
+    Authorization: `Bearer ${TOKEN}`, "X-Job-Machine": "dashboard", "Content-Type": "application/json", ...(init.headers || {}) } });
+  return { ok: res.ok, body: await res.json().catch(() => ({})) };
+};
+
+let jdBlocked = false;
+async function fetchJd(jobId) {
+  if (jdBlocked) return "";
+  await new Promise((r) => setTimeout(r, JD_PAUSE_MS));
+  try {
+    const res = await fetch(`https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/${jobId}`, {
+      headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36" } });
+    if (res.status === 429) { jdBlocked = true; return ""; }
+    if (!res.ok) return "";
+    const html = await res.text();
+    const block = (html.match(/show-more-less-html__markup[^>]*>([\s\S]*?)<\/div>/) || [])[1] || "";
+    return block.replace(/<(br|\/p|\/li|\/h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, "")
+      .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"')
+      .replace(/\n{3,}/g, "\n\n").trim();
+  } catch { return ""; }
+}
+
+const queued = await api("/api/research");
+const knownUrls = new Set(((queued.body.items || queued.body) || []).map((i) => i.url));
 
 const NAME = "linkedin job sweep";
 const entry = (await listTaskSpaces()).find((s) => s.name === NAME);
@@ -52,7 +83,7 @@ function postedDate(text) {
 }
 
 const seen = [];
-const totals = { searched: 0, cards: 0, aggregators: 0, created: 0, already: 0, errors: 0 };
+const totals = { searched: 0, cards: 0, aggregators: 0, created: 0, already: 0, errors: 0, jd: 0, backfilled: 0 };
 for (const [i, query] of QUERIES.entries()) {
   if (i) await new Promise((r) => setTimeout(r, PAUSE_MS));
   await page.goto(`https://www.linkedin.com/jobs/search-results/?keywords=${encodeURIComponent(query)}&sortBy=DD`);
@@ -79,21 +110,19 @@ for (const [i, query] of QUERIES.entries()) {
     totals.cards += 1;
     seen.push({ url: `https://www.linkedin.com/jobs/view/${id}`, company, role, location });
     if (AGGREGATOR.test(company)) { totals.aggregators += 1; continue; }
+    const url = `https://www.linkedin.com/jobs/view/${id}`;
+    const jd_text = knownUrls.has(url) ? "" : await fetchJd(id);
+    if (jd_text.length >= JD_MIN_CHARS) totals.jd += 1;
+    knownUrls.add(url);
     const body = {
-      company, role, location,
-      url: `https://www.linkedin.com/jobs/view/${id}`,
+      company, role, location, url, jd_text,
       source: "LinkedIn (browser sweep)",
       posted: postedDate(lines.join(" ")),
       notes: "staged by linkedin_browser_sweep",
     };
     try {
-      const res = await fetch(`${API}/api/research`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${TOKEN}`, "X-Job-Machine": "dashboard", "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const out = await res.json();
-      if (!res.ok) { totals.errors += 1; continue; }
+      const { ok, body: out } = await api("/api/research", { method: "POST", body: JSON.stringify(body) });
+      if (!ok) { totals.errors += 1; continue; }
       out.created ? (totals.created += 1) : (totals.already += 1);
       if (out.created) console.log(`  new: ${company} | ${role} | ${location}`);
     } catch {
@@ -101,6 +130,22 @@ for (const [i, query] of QUERIES.entries()) {
     }
   }
 }
+// Backfill: LinkedIn dossiers waiting for research with no description (staged before this
+// step existed, or whose fetch hit a 429), so their research run has something to read.
+const jobs = await api("/api/jobs");
+const waiting = (Array.isArray(jobs.body) ? jobs.body : []).filter((j) =>
+  ["discovered", "researching"].includes(j.status) && /linkedin\.com\/jobs\/view\/\d+/.test(j.job_url || ""));
+for (const j of waiting.slice(0, BACKFILL_LIMIT * 2)) {
+  if (jdBlocked || totals.backfilled >= BACKFILL_LIMIT) break;
+  const full = await api(`/api/jobs/${j.id}`);
+  if ((full.body.jd_text || "").trim().length >= JD_MIN_CHARS) continue;
+  const text = await fetchJd(j.job_url.match(/\/jobs\/view\/(\d+)/)[1]);
+  if (text.length < JD_MIN_CHARS) continue;
+  const patched = await api(`/api/jobs/${j.id}?session=linkedin%20sweep`, { method: "PATCH", body: JSON.stringify({ jd_text: text }) });
+  if (patched.ok) { totals.backfilled += 1; console.log(`  description added: ${j.company}`); }
+}
+if (jdBlocked) console.log("LinkedIn answered 429 on descriptions; the rest wait for the next run");
+
 // Every card read, for checking a run (and for repairing rows if the card layout changes).
 const logDir = `${os.homedir()}/job-machine/logs`;
 await fs.mkdir(logDir, { recursive: true });
