@@ -428,7 +428,7 @@ def _company_key(name: str) -> str:
 def auto_capture_pick(items: list[dict], tracked_companies: set[str], *, limit: int = AUTO_CAPTURE_LIMIT) -> list[dict]:
     """New research items worth a packet run: Tier A or A2, a junior or mid software title,
     remote or Americas, not YC (set aside), and a company with no dossier yet. One per company."""
-    from app.ranking import is_yc_listing
+    from app.ranking import is_blocked_company, is_yc_listing
 
     picked: list[dict] = []
     seen = set(tracked_companies)
@@ -439,6 +439,7 @@ def auto_capture_pick(items: list[dict], tracked_companies: set[str], *, limit: 
                 or not key or key in seen or not _AC_ROLE.search(role) or _AC_SKIP_ROLE.search(role)
                 or not (_AC_WHERE.search(where) or item.get("source") in _AC_REMOTE_SOURCES)
                 or _AC_NOT_WHERE.search(f"{where} {role}")
+                or is_blocked_company(item.get("company", ""))
                 or is_yc_listing(item.get("source", ""), item.get("company", ""), item.get("url", ""))):
             continue
         seen.add(key)

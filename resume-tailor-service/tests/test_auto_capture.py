@@ -36,6 +36,7 @@ def test_pick_keeps_clear_fits_and_skips_the_rest():
         _item("Capacity", role="Platform Engineer - Compute Capacity", location="Remote, Global"),
         _item("Watchlist", location="North America", source="Ashby"),
         _item("Board", location="North America"),
+        _item("Alignerr"), _item("Huxley"),  # blocked companies
     ]
     picked = tasks.auto_capture_pick(items, {"known"}, limit=10)
     # Other countries pass (tier A2 covers them); India and Europe stay out; "Capacity" is not
