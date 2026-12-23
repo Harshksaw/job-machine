@@ -25,7 +25,7 @@ const QUERIES = [
 ];
 const PAUSE_MS = 6000;
 // Staffing firms and job aggregators repost other companies' roles.
-const AGGREGATOR = /remote hunter|taskverse|talentally|sotalent|jobot|dice\b|crossover|hire ?with|recruit|staffing|talent (?:group|partners|solutions)|jobs? ?(?:board|list)|torentify|jobgether|talenthop|joinrs|ampcus|raas infotek|pro integrate/i;
+const AGGREGATOR = /remote hunter|taskverse|talentally|sotalent|jobot|dice\b|crossover|hire ?with|recruit|staffing|talent (?:group|partners|solutions)|jobs? ?(?:board|list)|torentify|jobgether|talenthop|joinrs|ampcus|raas infotek|pro integrate|strategic employment|alois|synthires|crossing hurdles/i;
 const CARD = "div[role=button][componentkey^='job-card-component-ref-']";
 // Full descriptions come from LinkedIn's public posting page, fetched here on the Mac: the
 // server shares one cloud IP that LinkedIn answers with 429, so its research runs found none.

@@ -52,6 +52,10 @@ BLOCKED_COMPANIES = frozenset({
     "canonical", "micro1",
     "welo global", "dataannotation", "data annotation", "outlier", "outlier ai",
     "alignerr", "remotasks",
+    # Staffing firms and job aggregators that repost other companies' roles (2026-12-22).
+    "ampcus", "strategic employment partners", "pro integrate", "alois", "synthires",
+    "crossing hurdles", "remote hunter", "taskverse", "talentally", "sotalent", "jobgether",
+    "talenthop", "joinrs", "torentify", "raas infotek",
 })
 
 # Employers counted as big companies (1,000+ staff; worked at lower priority after small startups).
