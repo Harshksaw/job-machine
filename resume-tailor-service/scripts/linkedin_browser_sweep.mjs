@@ -22,7 +22,7 @@ const QUERIES = [
 ].map((q) => `${q} remote jobs in United States posted in the past week`);
 const PAUSE_MS = 6000;
 // Staffing firms and job aggregators repost other companies' roles.
-const AGGREGATOR = /remote hunter|taskverse|talentally|sotalent|jobot|dice\b|crossover|hire ?with|recruit|staffing|talent (?:group|partners|solutions)|jobs? ?(?:board|list)|torentify/i;
+const AGGREGATOR = /remote hunter|taskverse|talentally|sotalent|jobot|dice\b|crossover|hire ?with|recruit|staffing|talent (?:group|partners|solutions)|jobs? ?(?:board|list)|torentify|jobgether|talenthop|joinrs|ampcus|raas infotek|pro integrate/i;
 const CARD = "div[role=button][componentkey^='job-card-component-ref-']";
 
 const env = await fs.readFile(`${os.homedir()}/.jm-remote`, "utf8");
