@@ -31,10 +31,16 @@ def test_pick_keeps_clear_fits_and_skips_the_rest():
         _item("Scientist", role="Applied Scientist"), _item("Done", status="promoted"),
         _item("TopTier", tier="A"),
         _item("NYC", location="New York City"), _item("Analyst", role="Full Stack Data Analyst"),
-        _item("Mexico", role="Onboarding Engineer - MEXICO", location="Remote"),
+        _item("Mexico", role="Software Engineer - MEXICO", location="Remote"),
+        _item("India", role="Software Engineer", location="Remote, India"),
+        _item("Capacity", role="Platform Engineer - Compute Capacity", location="Remote, Global"),
+        _item("Watchlist", location="North America", source="Ashby"),
+        _item("Board", location="North America"),
     ]
-    picked = tasks.auto_capture_pick(items, {"known"}, limit=5)
-    assert [p["company"] for p in picked] == ["TopTier", "Good"]
+    picked = tasks.auto_capture_pick(items, {"known"}, limit=10)
+    # Other countries pass (tier A2 covers them); India and Europe stay out; "Capacity" is not
+    # APAC; an ATS watchlist row counts as remote, a board row with only a region does not.
+    assert [p["company"] for p in picked] == ["TopTier", "Good", "Mexico", "Capacity", "Watchlist"]
 
 
 def test_pick_respects_the_limit():
@@ -44,6 +50,8 @@ def test_pick_respects_the_limit():
 
 def test_auto_capture_stages_the_harvest_and_promotes_fits(stores):
     job_store.add_job(JobWorkspaceInput(company="Already", role="SWE", job_url="https://jobs.example.com/already"))
+    old = job_store.add_job(JobWorkspaceInput(company="Lead Co", role="SWE", job_url="https://jobs.example.com/lead-old"))
+    job_store.patch_job(old.id, {"status": "skipped"})
     (stores / "remote_candidates.json").write_text(json.dumps([
         {"company": "Fresh", "role": "Software Engineer", "job_url": "https://jobs.example.com/fresh",
          "source": "Remote OK", "location": "Remote, United States", "posted": "2026-12-20"},
@@ -51,14 +59,17 @@ def test_auto_capture_stages_the_harvest_and_promotes_fits(stores):
          "source": "Remote OK", "location": "Remote, United States"},
         {"company": "Lead Co", "role": "Lead Engineer", "job_url": "https://jobs.example.com/lead",
          "source": "Remote OK", "location": "Remote, United States"},
+        {"company": "Lead Co", "role": "Backend Engineer", "job_url": "https://jobs.example.com/lead2",
+         "source": "Remote OK", "location": "Remote, United States"},
     ]), encoding="utf-8")
 
     run = tasks.run_task(tasks.AUTO_CAPTURE, pipeline=tasks.auto_capture_pipeline(), resolve_chain=lambda step: [])
 
     out = run.steps["auto_capture"].output
-    assert out["staged"] == 3
-    assert [p["company"] for p in out["promoted"]] == ["Fresh"]
-    assert {j.company for j in job_store.load_jobs()} == {"Already", "Fresh"}
+    assert out["staged"] == 4
+    # A company whose only dossier was skipped is looked at again; one already in play is not.
+    assert [p["company"] for p in out["promoted"]] == ["Fresh", "Lead Co"]
+    assert sorted(j.company for j in job_store.load_jobs()) == ["Already", "Fresh", "Lead Co", "Lead Co"]
     rerun = tasks.run_task(tasks.AUTO_CAPTURE, pipeline=tasks.auto_capture_pipeline(), resolve_chain=lambda step: [])
     assert rerun.steps["auto_capture"].output["staged"] == 0
     assert rerun.steps["auto_capture"].output["promoted"] == []

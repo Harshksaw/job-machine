@@ -50,14 +50,21 @@ REMOTE_BOARDS = "remote_boards"
 ATS_WATCHLIST = "ats_watchlist"
 AUTO_CAPTURE = "auto_capture"
 # auto_capture rules. Plain filters only: the packet's eligibility and fit steps still judge.
-AUTO_CAPTURE_LIMIT = 6
+AUTO_CAPTURE_LIMIT = 10
 AUTO_CAPTURE_TIERS = ("A", "A2")
 _AC_ROLE = re.compile(r"software|backend|back-end|full.?stack|frontend|front-end|developer|engineer", re.I)
 _AC_SKIP_ROLE = re.compile(r"senior|\bsr\.?\b|staff|principal|\blead\b|head of|manager|director|\bvp\b|vice president|"
                            r"intern\b|architect|scientist|researcher|analyst|splunk|oracle|\bsap\b|mainframe|wordpress", re.I)
 # Remote only (AGENTS.md): the location must say so. A bare "United States" is often on site.
 _AC_WHERE = re.compile(r"remote|anywhere|global|worldwide|distributed", re.I)
-_AC_NOT_WHERE = re.compile(r"mexico|india|europe|\buk\b|united kingdom|apac|brazil|philippines|latam", re.I)
+# Tier A2 already takes every country outside India and Europe (he said other countries too,
+# 2026-12-22), so only those stay out here. Whole words: "Capacity" must not read as APAC.
+_AC_NOT_WHERE = re.compile(r"\b(?:india|europe|apac)\b", re.I)
+# The careers watchlist stages only roles its board marks remote, even when the location
+# field says just "North America" or "Americas".
+_AC_REMOTE_SOURCES = frozenset({"Ashby", "Lever", "Greenhouse"})
+# A company whose only dossiers were skipped or archived can be looked at again for a new role.
+_AC_CLOSED = frozenset({"skipped", "archived"})
 
 FIRST_RUN_DAYS = 14
 OVERLAP_DAYS = 2  # prompts/mail-sync.md: two days before the last run's newest date
@@ -430,7 +437,8 @@ def auto_capture_pick(items: list[dict], tracked_companies: set[str], *, limit: 
         key = _company_key(item.get("company", ""))
         if (item.get("status") != "new" or item.get("tracked_dossier") or item.get("tier") not in AUTO_CAPTURE_TIERS
                 or not key or key in seen or not _AC_ROLE.search(role) or _AC_SKIP_ROLE.search(role)
-                or not _AC_WHERE.search(where) or _AC_NOT_WHERE.search(f"{where} {role}")
+                or not (_AC_WHERE.search(where) or item.get("source") in _AC_REMOTE_SOURCES)
+                or _AC_NOT_WHERE.search(f"{where} {role}")
                 or is_yc_listing(item.get("source", ""), item.get("company", ""), item.get("url", ""))):
             continue
         seen.add(key)
@@ -461,7 +469,7 @@ def auto_capture_pipeline(*, harvest_path: Path | None = None, limit: int = AUTO
                 posted=row.get("posted", ""), notes="staged by auto_capture",
             ), x_job_machine=_DASHBOARD_HEADER)
             staged += int(bool(result.get("created")))
-        tracked = {_company_key(s.company) for s in job_store.list_summaries()}
+        tracked = {_company_key(s.company) for s in job_store.list_summaries() if s.status not in _AC_CLOSED}
         promoted = []
         for item in auto_capture_pick(research_store.list_items(status="new"), tracked, limit=limit):
             out = promote(item["id"], x_job_machine=_DASHBOARD_HEADER)
