@@ -7,19 +7,22 @@
 // against what is already tracked; auto_capture then promotes clear fits as it does for every
 // other source. Needs ~/.jm-remote (JOB_MACHINE_API, JOB_MACHINE_API_TOKEN).
 //
-// LinkedIn's search takes plain language. It defaults to the viewer's own country, so every
-// query names the United States: he targets remote roles outside Canada (AGENTS.md).
+// LinkedIn's search takes plain language. It defaults to the viewer's own country (Canada),
+// so every query names a place: he targets remote roles outside Canada (AGENTS.md).
 
 const fs = await import("node:fs/promises");
 const os = await import("node:os");
 
+// The US first and widest, then a couple of searches each elsewhere (tier A2 and anywhere).
+const US = ["entry level software engineer", "junior full stack developer", "backend engineer",
+  "AI engineer", "new grad software engineer"];
+const ELSEWHERE = ["junior software engineer", "AI engineer"];
 const QUERIES = [
-  "entry level software engineer",
-  "junior full stack developer",
-  "backend engineer",
-  "AI engineer",
-  "new grad software engineer",
-].map((q) => `${q} remote jobs in United States posted in the past week`);
+  ...US.map((q) => `${q} remote jobs in United States posted in the past week`),
+  ...["United Kingdom", "Australia"].flatMap((place) =>
+    ELSEWHERE.map((q) => `${q} remote jobs in ${place} posted in the past week`)),
+  ...ELSEWHERE.map((q) => `${q} remote jobs anywhere in the world posted in the past week`),
+];
 const PAUSE_MS = 6000;
 // Staffing firms and job aggregators repost other companies' roles.
 const AGGREGATOR = /remote hunter|taskverse|talentally|sotalent|jobot|dice\b|crossover|hire ?with|recruit|staffing|talent (?:group|partners|solutions)|jobs? ?(?:board|list)|torentify|jobgether|talenthop|joinrs|ampcus|raas infotek|pro integrate/i;

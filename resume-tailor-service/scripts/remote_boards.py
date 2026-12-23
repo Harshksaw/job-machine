@@ -181,8 +181,10 @@ def remote_ok() -> list[dict]:
 LINKEDIN_SEARCH = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
 LINKEDIN_QUERIES = ("software engineer", "full stack developer", "backend engineer", "AI engineer")
 # He targets remote roles outside Canada (AGENTS.md), so a Canada search finds only drops.
-LINKEDIN_PLACES = ("United States", "Worldwide")
-LINKEDIN_PAGES = 2
+# Tier A2 covers the US, UK, Australia, New Zealand and other countries; one page per place
+# keeps the crawl small enough that LinkedIn does not answer 429.
+LINKEDIN_PLACES = ("United States", "United Kingdom", "Australia", "New Zealand", "Worldwide")
+LINKEDIN_PAGES = 1
 LINKEDIN_PAUSE = 8.0
 LINKEDIN_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
                   "(KHTML, like Gecko) Chrome/124 Safari/537.36")
