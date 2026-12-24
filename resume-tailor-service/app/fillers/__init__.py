@@ -19,6 +19,7 @@ import json
 import re
 import subprocess
 from datetime import datetime, timezone
+import os
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -41,7 +42,10 @@ def scan_hallucinations(texts: list[str] | tuple[str, ...]) -> list[str]:
 
 REPO = Path(__file__).resolve().parents[3]
 ANSWERS_PATH = REPO / "docs" / "PERSONAL-ANSWERS.md"
-RESUME_PATH = REPO / "resume.pdf"
+# PERSONAL-ANSWERS.md names Harshksaw.pdf (in ~/Downloads) as the resume to upload; the repo's
+# resume.pdf is an older copy, kept only as the fallback when that file is missing.
+_CURRENT_RESUME = Path(os.environ.get("JM_RESUME_PDF") or Path.home() / "Downloads" / "Harshksaw.pdf")
+RESUME_PATH = _CURRENT_RESUME if _CURRENT_RESUME.is_file() else REPO / "resume.pdf"
 SCRIPTS_DIR = Path(__file__).resolve().parent / "scripts"
 SUPPORTED = ("ashby", "greenhouse", "lever", "wellfound")
 TIMEOUT_S = 90
