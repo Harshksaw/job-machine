@@ -56,7 +56,7 @@ BLOCKED_COMPANIES = frozenset({
     "ampcus", "strategic employment partners", "pro integrate", "alois", "synthires",
     "crossing hurdles", "remote hunter", "taskverse", "talentally", "sotalent", "jobgether",
     "talenthop", "joinrs", "torentify", "raas infotek",
-    "mayflower recruitment", "huxley", "client server", "pinnacle group", "idr", "idr, inc.",
+    "mayflower recruitment", "huxley", "client server", "pinnacle group", "idr", "idr, inc.", "shrinq consulting group", "shrinq consulting group inc", "remote hunter",
 })
 
 # Employers counted as big companies (1,000+ staff; worked at lower priority after small startups).
