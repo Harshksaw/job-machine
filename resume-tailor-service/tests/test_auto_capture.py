@@ -37,11 +37,14 @@ def test_pick_keeps_clear_fits_and_skips_the_rest():
         _item("Watchlist", location="North America", source="Ashby"),
         _item("Board", location="North America"),
         _item("Alignerr"), _item("Huxley"),  # blocked companies
+        _item("London", location="Remote, London, UK"), _item("Sydney", location="Remote - Australia"),
+        _item("Canada", location="Remote, Canada"),
     ]
     picked = tasks.auto_capture_pick(items, {"known"}, limit=10)
-    # Other countries pass (tier A2 covers them); India and Europe stay out; "Capacity" is not
-    # APAC; an ATS watchlist row counts as remote, a board row with only a region does not.
-    assert [p["company"] for p in picked] == ["TopTier", "Good", "Mexico", "Capacity", "Watchlist"]
+    # Remote US or Canada only (Harsh, 2026-12-23): Mexico, London, Australia, India and Europe
+    # stay out; "Capacity" is not APAC; an ATS watchlist row counts as remote, a board row with
+    # only a region does not.
+    assert [p["company"] for p in picked] == ["TopTier", "Good", "Capacity", "Watchlist", "Canada"]
 
 
 def test_pick_respects_the_limit():

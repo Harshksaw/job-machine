@@ -60,6 +60,16 @@ _AC_WHERE = re.compile(r"remote|anywhere|global|worldwide|distributed", re.I)
 # Tier A2 already takes every country outside India and Europe (he said other countries too,
 # 2026-12-22), so only those stay out here. Whole words: "Capacity" must not read as APAC.
 _AC_NOT_WHERE = re.compile(r"\b(?:india|europe|apac)\b", re.I)
+# Harsh, 2026-12-23: target remote roles in the US (plus Canada, where he lives), not other
+# countries. A row naming another country or region stays out even when it says remote.
+_AC_NON_US = re.compile(
+    r"\b(?:uk|united kingdom|england|scotland|wales|ireland|london|belfast|manchester|"
+    r"australia|new zealand|sydney|melbourne|auckland|singapore|japan|korea|seoul|china|"
+    r"hong kong|taiwan|philippines|vietnam|indonesia|malaysia|pakistan|bangladesh|"
+    r"mexico|brazil|argentina|colombia|chile|peru|latam|latin america|emea|africa|nigeria|"
+    r"kenya|egypt|israel|uae|dubai|saudi|turkey|germany|france|spain|portugal|italy|"
+    r"netherlands|poland|romania|ukraine|sweden|norway|denmark|finland|switzerland|austria|"
+    r"belgium|czech|hungary|bulgaria|greece|serbia|croatia|estonia|lithuania|latvia)\b", re.I)
 # The careers watchlist stages only roles its board marks remote, even when the location
 # field says just "North America" or "Americas".
 _AC_REMOTE_SOURCES = frozenset({"Ashby", "Lever", "Greenhouse"})
@@ -427,7 +437,8 @@ def _company_key(name: str) -> str:
 
 def auto_capture_pick(items: list[dict], tracked_companies: set[str], *, limit: int = AUTO_CAPTURE_LIMIT) -> list[dict]:
     """New research items worth a packet run: Tier A or A2, a junior or mid software title,
-    remote or Americas, not YC (set aside), and a company with no dossier yet. One per company."""
+    remote in the US or Canada (no other country named), not YC (set aside), and a company with
+    no dossier yet. One per company."""
     from app.ranking import is_blocked_company, is_yc_listing
 
     picked: list[dict] = []
@@ -438,7 +449,7 @@ def auto_capture_pick(items: list[dict], tracked_companies: set[str], *, limit: 
         if (item.get("status") != "new" or item.get("tracked_dossier") or item.get("tier") not in AUTO_CAPTURE_TIERS
                 or not key or key in seen or not _AC_ROLE.search(role) or _AC_SKIP_ROLE.search(role)
                 or not (_AC_WHERE.search(where) or item.get("source") in _AC_REMOTE_SOURCES)
-                or _AC_NOT_WHERE.search(f"{where} {role}")
+                or _AC_NOT_WHERE.search(f"{where} {role}") or _AC_NON_US.search(f"{where} {role}")
                 or is_blocked_company(item.get("company", ""))
                 or is_yc_listing(item.get("source", ""), item.get("company", ""), item.get("url", ""))):
             continue
