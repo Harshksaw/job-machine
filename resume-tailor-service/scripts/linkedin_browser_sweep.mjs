@@ -13,14 +13,13 @@
 const fs = await import("node:fs/promises");
 const os = await import("node:os");
 
-// The US first and widest, then a couple of searches each elsewhere (tier A2 and anywhere).
+// Harsh targets remote roles in the US (2026-12-23): US searches, plus a couple open to anywhere.
 const US = ["entry level software engineer", "junior full stack developer", "backend engineer",
-  "AI engineer", "new grad software engineer"];
+  "AI engineer", "new grad software engineer", "junior software engineer", "full stack engineer",
+  "software engineer I", "python developer"];
 const ELSEWHERE = ["junior software engineer", "AI engineer"];
 const QUERIES = [
   ...US.map((q) => `${q} remote jobs in United States posted in the past week`),
-  ...["United Kingdom", "Australia"].flatMap((place) =>
-    ELSEWHERE.map((q) => `${q} remote jobs in ${place} posted in the past week`)),
   ...ELSEWHERE.map((q) => `${q} remote jobs anywhere in the world posted in the past week`),
 ];
 const PAUSE_MS = 6000;
