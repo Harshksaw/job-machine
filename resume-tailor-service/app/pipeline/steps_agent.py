@@ -454,10 +454,9 @@ def _finish_outreach_draft(out: OutreachDraftOutput, ctx: StepContext) -> StepRe
                 role=match.role or job.role,
                 job_id=match.job_id or job.id,
                 linkedin_url=linkedin,
-                email=match.email,
                 links=links,
                 status="queued",
-                channel=match.channel,
+                hook=match.hook,
                 message=draft.message,
                 notes=draft.why or match.notes,
             ))
