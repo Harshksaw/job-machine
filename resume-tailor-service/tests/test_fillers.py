@@ -344,6 +344,39 @@ console.log(JSON.stringify(cases.map(([l,k]) => classify(l,k,F))));
     assert got[9]["search"] == "Town"
 
 
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_classifier_answers_self_id_from_the_standing_demographics():
+    common = (fillers.SCRIPTS_DIR / "common.js").read_text()
+    probe = """
+const opts = (...t) => t.map(text => ({text}));
+const cases = [
+  ["Gender", "select", opts("Female", "Male", "Decline to self identify")],
+  ["Are you Hispanic/Latino?", "select", opts("Yes", "No", "Decline")],
+  ["Please identify your race", "select", opts("White", "Asian (Not Hispanic or Latino)", "Black")],
+  ["Veteran Status", "select", opts("I am a protected veteran", "I am not a protected veteran")],
+  ["Disability status", "radio", opts("Yes", "No", "I do not wish to answer")],
+  ["Sexual orientation", "select", opts("Straight", "Gay")],
+  ["Gender", "text", []]];
+console.log(JSON.stringify(cases.map(([l,k,o]) => classify(l,k,{},o))));
+"""
+    demo = {"gender": "Male", "hispanic": "No", "race": "Asian",
+            "veteran": "I am not a protected veteran", "disability": "Prefer not to answer"}
+    script = f"const PAYLOAD = {{fields:{{}}, standing:{{demographics:{json.dumps(demo)}}}}};\n" + common + probe
+    out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    assert [g.get("value") for g in got[:5]] == [
+        "Male", "No", "Asian (Not Hispanic or Latino)", "I am not a protected veteran", "I do not wish to answer"]
+    assert "skip" in got[5] and "skip" in got[6]
+
+
+def test_demographics_come_from_the_local_standing_rules(tmp_path):
+    path = tmp_path / "answers.md"
+    path.write_text("## Standing rules\n\n```\ngender: Male\nrace: Asian\nsalary_small: 1\n```\n")
+    assert fillers.demographics(path) == {"gender": "Male", "race": "Asian"}
+
+
 # Endpoint
 
 def _client():

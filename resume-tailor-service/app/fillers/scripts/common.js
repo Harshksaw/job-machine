@@ -98,11 +98,33 @@ function matchStanding(label, kind, options, standing, required) {
   return null;
 }
 
+// Self ID questions answered from Harsh's local standing rules (payload.standing.demographics).
+// Only gender, Hispanic or Latino, race, veteran and disability; anything else stays blank.
+const DEMO_KEYS = [
+  ["hispanic", /hispanic|latin[oax]/, { No: [/^no\b/i, /not hispanic/i] }],
+  ["veteran", /veteran/, { any: [/not a (protected )?veteran/i, /^i am not/i, /^no\b/i] }],
+  ["disability", /disabilit/, { any: [/prefer not|do not wish|don.?t wish|decline|choose not/i] }],
+  ["gender", /\bgender\b|\bsex\b/, { Male: [/^male\b/i, /^man\b/i], Female: [/^female\b/i, /^woman\b/i] }],
+  ["race", /\brace\b|racial|ethnic/, { Asian: [/^asian\b/i, /\basian\b/i] }],
+];
+function demographic(l, kind, options) {
+  const demo = PAYLOAD.standing?.demographics || {};
+  if (/orientation|transgender|pronoun|\bage\b|communit|lgbt/.test(l)) return { skip: "voluntary self ID, left blank" };
+  for (const [key, re, pats] of DEMO_KEYS) {
+    if (!re.test(l) || !demo[key]) continue;
+    if (!(kind === "boolean" || kind === "radio" || kind === "select")) return { skip: "voluntary self ID, left blank" };
+    const want = pats[demo[key]] || pats.any || [new RegExp("^" + demo[key].replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")];
+    const chosen = (options || []).length ? pickOptionText(options, want) : demo[key];
+    if (chosen) return { field: "standing", value: chosen };
+  }
+  return { skip: "voluntary self ID, left blank" };
+}
+
 // label + control kind -> { field, value, search? } | { skip: reason } | null (unknown)
 function classify(label, kind, fields, options, required) {
   const l = (label || "").toLowerCase().replace(/\s+/g, " ").trim();
   if (!l) return null;
-  if (DEMOGRAPHIC.test(l)) return { skip: "voluntary self ID, left blank" };
+  if (DEMOGRAPHIC.test(l)) return demographic(l, kind, options);
   const pick = (field, extra = {}) => ({ field, value: fields[field] || "", ...extra });
   const choice = kind === "boolean" || kind === "radio" || kind === "select";
 

@@ -156,7 +156,15 @@ def _standing_payload(job: JobWorkspace, answers_path: Path | None) -> dict[str,
         "start_date": val("When can you start?"),
         "start_date_iso": val("Date available", kind="date"),
         "start_weeks": val("How soon can you start?"),
+        "demographics": demographics(path),
     }
+
+
+def demographics(path: Path) -> dict[str, str]:
+    """Self ID answers Harsh set in the local standing rules (2026-12-24): gender, hispanic,
+    race, veteran, disability. They live in the gitignored answers file, never in code."""
+    rules = standing_answers._rules(standing_answers._read(path))
+    return {k: rules[k] for k in ("gender", "hispanic", "race", "veteran", "disability") if rules.get(k)}
 
 
 def _approved_tailored_pdf(job: JobWorkspace) -> Path | None:
