@@ -7,7 +7,8 @@
 #   cp resume-tailor-service/.env.vps.example resume-tailor-service/.env.vps
 #   docker compose --env-file resume-tailor-service/.env.vps -f docker-compose.vps.yml up -d --build
 #
-# Bind JOB_MACHINE_BIND to your Tailscale IP (e.g. 100.x.y.z), never 0.0.0.0.
+# Bind JOB_MACHINE_BIND to your Tailscale IP (e.g. 100.x.y.z), never 0.0.0.0, and
+# JOB_MACHINE_BIND6 to its Tailscale IPv6 in brackets, never [::].
 
 services:
   postgres:
@@ -60,6 +61,10 @@ services:
       SEARXNG_URL: http://searxng:8080
     ports:
       - "${JOB_MACHINE_BIND:-127.0.0.1}:8420:8420"
+      # Tailscale IPv6 too (e.g. [fd7a:115c:a1e0::x]): on a network that translates IPv4 to
+      # IPv6 (CLAT46), the Mac's clients rewrite 100.x into a public IPv6 address and leave
+      # Tailscale, so only the IPv6 tailnet address reaches the server. Never [::].
+      - "${JOB_MACHINE_BIND6:-[::1]}:8420:8420"
     volumes:
       - jmdata:/srv/app/data
       - jmoutput:/srv/app/output
