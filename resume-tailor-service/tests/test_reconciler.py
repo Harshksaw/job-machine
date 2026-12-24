@@ -246,3 +246,19 @@ def test_max_retries_comes_from_the_environment(monkeypatch):
     assert reconciler._max_retries_from_env() == 6
     monkeypatch.setenv("RECONCILER_MAX_RETRIES", "zero")
     assert reconciler._max_retries_from_env() == reconciler.DEFAULT_MAX_RETRIES
+
+
+def test_reconciler_auto_refill_skips_roles_outside_the_us(monkeypatch, tmp_path):
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    monkeypatch.setattr(workflows, "recent", lambda: [])
+    monkeypatch.setattr(reconciler, "_healthy_adapter_available", lambda cfg: True)
+    cfg = config.load_config().model_copy(update={"workers": 4})
+    monkeypatch.setattr(config, "load_config", lambda: cfg)
+
+    _job(company="LondonCo", fit=9, location="Remote, London, England, United Kingdom")
+    _job(company="SydneyCo", fit=9, location="Australia (Remote)")
+    us = _job(company="UsCo", fit=8, location="United States (Remote)")
+
+    enqueued = []
+    reconciler.reconcile_once(enqueue_fn=lambda jid: enqueued.append(jid))
+    assert enqueued == [us.id]

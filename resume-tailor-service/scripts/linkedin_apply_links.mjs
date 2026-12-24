@@ -66,6 +66,10 @@ for (const j of todo) {
   if (found.kind === "external") {
     let target = found.href;
     try { const u = new URL(target, "https://www.linkedin.com"); target = u.searchParams.get("url") || u.toString(); } catch {}
+    // Short links (grnh.se and the like) hide the form host the fill worker matches on.
+    if (/^https?:\/\/(?:grnh\.se|lnkd\.in|bit\.ly|tinyurl\.com)\//i.test(target)) {
+      try { target = (await fetch(target, { redirect: "follow", signal: AbortSignal.timeout(20000) })).url || target; } catch {}
+    }
     target = cleanUrl(target);
     const patched = await api(`/api/jobs/${j.id}?session=linkedin%20apply%20links`, { method: "PATCH", body: JSON.stringify({ apply_url: target }) });
     if (patched.ok) { totals.linked += 1; console.log(`  ${j.company}: ${new URL(target).host}`); }

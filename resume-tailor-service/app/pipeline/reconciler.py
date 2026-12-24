@@ -44,6 +44,15 @@ def _max_retries_from_env() -> int:
         return DEFAULT_MAX_RETRIES
 DEFAULT_QUARANTINE_HOURS = 6.0
 OPEN_FOR_REFILL = frozenset({"discovered", "researching"})
+
+
+def _outside_us_target(job) -> bool:
+    """Harsh targets remote roles in the US or Canada (2026-12-23): a dossier whose location or
+    role names another country or region is not researched, the same rule auto_capture uses."""
+    from app.pipeline.tasks import _AC_NON_US, _AC_NOT_WHERE
+
+    text = f"{job.location or ''} {job.role or ''}"
+    return bool(_AC_NON_US.search(text) or _AC_NOT_WHERE.search(text))
 ACTIVE_WORKFLOW = frozenset({"queued", "running"})
 
 _LOCK = threading.RLock()
@@ -396,6 +405,8 @@ def reconcile_once(
                 continue
             blocking, _ = job_store.claim_conflict(job, "reconciler")
             if blocking:
+                continue
+            if _outside_us_target(job):
                 continue
             ranked = ranking.rank_job(job)
             if ranked.effort in ("drop", "park"):
