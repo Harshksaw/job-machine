@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
+import os
 
 SERVICE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SERVICE))
@@ -123,7 +124,8 @@ def run_cycle(
 ) -> list[dict]:
     base = service_url.api_url()
     own = client is None
-    http = client or httpx.Client(base_url=base, timeout=30)
+    # The full job list is about 3 MB; over a Tailscale relay it can take 30 s or more.
+    http = client or httpx.Client(base_url=base, timeout=float(os.environ.get("JM_HTTP_TIMEOUT", "120")))
     sp = state_path or DEFAULT_STATE_PATH
     ts = time.time() if now is None else now
     state = _load_state(sp)
