@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from app import agent_runs, job_store, ranking, workflows
+from app import agent_runs, job_store, people_store, ranking, workflows
 from app.pipeline import config as config_module
 from app.pipeline import router as router_module
 from app.pipeline import store, tasks
@@ -44,6 +44,8 @@ def _max_retries_from_env() -> int:
         return DEFAULT_MAX_RETRIES
 DEFAULT_QUARANTINE_HOURS = 6.0
 OPEN_FOR_REFILL = frozenset({"discovered", "researching"})
+OUTREACH_ELIGIBLE_STATUSES = frozenset({"ready", "applying", "applied"})
+OUTREACH_DONE_PEOPLE_STATUSES = frozenset({"queued", "sent", "replied", "meeting"})
 
 
 def _outside_us_target(job) -> bool:
@@ -202,6 +204,13 @@ def _default_enqueue(job_id: str):
     return created
 
 
+def _default_enqueue_outreach(job_id: str):
+    from app.pipeline.pipelines import OUTREACH_PIPELINE
+
+    created = store.create_run(job_id, OUTREACH_PIPELINE.name, OUTREACH_PIPELINE.order)
+    return created
+
+
 RESEARCHED_BRIEF_CHARS = 400
 
 
@@ -229,9 +238,11 @@ def reconcile_once(
     stall_seconds: int = DEFAULT_STALL_SECONDS,
     max_retries: int | None = None,
     auto_refill: bool = True,
+    auto_outreach: bool = True,
     stop_workflow_fn: Callable[[dict], None] | None = None,
     start_workflow_fn: Callable[..., dict] | None = None,
     enqueue_fn: Callable[[str], object] | None = None,
+    enqueue_outreach_fn: Callable[[str], object] | None = None,
     tail_fn: Callable[[str | None], tuple[list[str], int | None]] | None = None,
     now: float | None = None,
 ) -> dict:
@@ -243,6 +254,7 @@ def reconcile_once(
     stop_wf = stop_workflow_fn or _default_stop_workflow
     start_wf = start_workflow_fn or workflows.start
     enqueue = enqueue_fn or _default_enqueue
+    enqueue_outreach = enqueue_outreach_fn or _default_enqueue_outreach
     get_tail = tail_fn or _read_tail_lines
 
     # 1. Inspect active workflows for silence stalls or degenerate loops.
@@ -298,6 +310,9 @@ def reconcile_once(
     active_job_ids = {r.job_id for r in all_runs if r.status in ("queued", "running") and not r.job_id.startswith("task:")}
     active_packet_count = sum(
         1 for r in all_runs if r.pipeline == "packet" and r.status in ("queued", "running")
+    )
+    active_outreach_count = sum(
+        1 for r in all_runs if r.pipeline == "outreach" and r.status in ("queued", "running")
     )
 
     cfg = config_module.load_config()
@@ -429,12 +444,70 @@ def reconcile_once(
                 except Exception:
                     pass
 
+    # 4. Auto-refill remaining idle slots with high-touch outreach drafting.
+    # Drafting only: never sends (AGENTS.md rule 3).
+    outreach_enqueued = 0
+    remaining_slots = max(0, int(cfg.workers) - (active_packet_count + enqueued_count + active_outreach_count))
+    if auto_refill and auto_outreach and remaining_slots > 0 and can_run_models:
+        processed_outreach_job_ids = {
+            r.job_id
+            for r in all_runs
+            if r.pipeline == "outreach"
+            and r.status in ("queued", "running", "completed", "failed", "cancelled")
+        }
+        try:
+            all_people = people_store.load_people()
+        except Exception:
+            all_people = []
+        jobs_with_outreach_people = {
+            p.job_id
+            for p in all_people
+            if p.job_id and (p.status or "").lower() in OUTREACH_DONE_PEOPLE_STATUSES
+        }
+        outreach_candidates = []
+        for job in all_jobs:
+            if (
+                job.status not in OUTREACH_ELIGIBLE_STATUSES
+                or job.id in active_job_ids
+                or job.id in processed_outreach_job_ids
+                or job.id in jobs_with_outreach_people
+            ):
+                continue
+            if is_quarantined(job.id, now=ts) is not None:
+                continue
+            blocking, _ = job_store.claim_conflict(job, "reconciler")
+            if blocking:
+                continue
+            if _outside_us_target(job):
+                continue
+            ranked = ranking.rank_job(job)
+            if ranked.effort != "high_touch":
+                continue
+            outreach_candidates.append((ranked.sort_key, job))
+        outreach_candidates.sort(key=lambda pair: pair[0])
+        for _, job in outreach_candidates[:remaining_slots]:
+            actions.append({
+                "kind": "enqueue_outreach",
+                "job_id": job.id,
+                "company": job.company,
+                "role": job.role,
+                "dry_run": dry_run,
+            })
+            if not dry_run:
+                try:
+                    enqueue_outreach(job.id)
+                    active_job_ids.add(job.id)
+                    outreach_enqueued += 1
+                except Exception:
+                    pass
+
     summary = {
         "at": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(),
         "dry_run": dry_run,
         "workers": int(cfg.workers),
         "active_packet_runs": active_packet_count + enqueued_count,
-        "free_slots": max(0, free_slots - enqueued_count),
+        "active_outreach_runs": active_outreach_count + outreach_enqueued,
+        "free_slots": max(0, remaining_slots - outreach_enqueued),
         "healthy_adapter": can_run_models,
         "actions": actions,
         "quarantined_count": len(active_quarantines(now=ts)),

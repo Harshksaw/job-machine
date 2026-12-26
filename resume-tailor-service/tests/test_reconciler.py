@@ -262,3 +262,57 @@ def test_reconciler_auto_refill_skips_roles_outside_the_us(monkeypatch, tmp_path
     enqueued = []
     reconciler.reconcile_once(enqueue_fn=lambda jid: enqueued.append(jid))
     assert enqueued == [us.id]
+
+
+def test_reconciler_auto_enqueues_high_touch_outreach_in_remaining_slots(monkeypatch, tmp_path):
+    from app import people_store
+    from app.models import PersonInput
+
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    monkeypatch.setattr(people_store, "STORE_PATH", tmp_path / "people.json")
+    monkeypatch.setattr(workflows, "recent", lambda: [])
+    monkeypatch.setattr(reconciler, "_healthy_adapter_available", lambda cfg: True)
+    cfg = config.load_config().model_copy(update={"workers": 3})
+    monkeypatch.setattr(config, "load_config", lambda: cfg)
+
+    high_ready = _job(company="SmallHigh", fit=9, status="ready")
+    low_ready = _job(company="MidFit", fit=7, status="ready")
+    already_queued = _job(company="HasDraft", fit=9, status="applied")
+    people_store.add_person(PersonInput(
+        name="Pat Doe", company="HasDraft", role="Founder",
+        job_id=already_queued.id, status="queued",
+    ))
+
+    packet_q, outreach_q = [], []
+    report = reconciler.reconcile_once(
+        enqueue_fn=lambda jid: packet_q.append(jid),
+        enqueue_outreach_fn=lambda jid: outreach_q.append(jid),
+    )
+    assert packet_q == []
+    assert outreach_q == [high_ready.id]
+    assert low_ready.id not in outreach_q
+    assert already_queued.id not in outreach_q
+    assert report["active_outreach_runs"] == 1
+    assert any(a["kind"] == "enqueue_outreach" and a["job_id"] == high_ready.id for a in report["actions"])
+
+
+def test_reconciler_packet_slots_take_priority_over_outreach(monkeypatch, tmp_path):
+    from app import people_store
+
+    monkeypatch.setattr(job_store, "STORE_PATH", tmp_path / "jobs.json")
+    monkeypatch.setattr(people_store, "STORE_PATH", tmp_path / "people.json")
+    monkeypatch.setattr(workflows, "recent", lambda: [])
+    monkeypatch.setattr(reconciler, "_healthy_adapter_available", lambda cfg: True)
+    cfg = config.load_config().model_copy(update={"workers": 1})
+    monkeypatch.setattr(config, "load_config", lambda: cfg)
+
+    disc = _job(company="NewDisc", fit=8, status="discovered")
+    _job(company="ReadyHigh", fit=9, status="ready")
+
+    packet_q, outreach_q = [], []
+    reconciler.reconcile_once(
+        enqueue_fn=lambda jid: packet_q.append(jid),
+        enqueue_outreach_fn=lambda jid: outreach_q.append(jid),
+    )
+    assert packet_q == [disc.id]
+    assert outreach_q == []

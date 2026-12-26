@@ -44,8 +44,17 @@ REPO = Path(__file__).resolve().parents[3]
 ANSWERS_PATH = REPO / "docs" / "PERSONAL-ANSWERS.md"
 # PERSONAL-ANSWERS.md names Harshksaw.pdf (in ~/Downloads) as the resume to upload; the repo's
 # resume.pdf is an older copy, kept only as the fallback when that file is missing.
-_CURRENT_RESUME = Path(os.environ.get("JM_RESUME_PDF") or Path.home() / "Downloads" / "Harshksaw.pdf")
-RESUME_PATH = _CURRENT_RESUME if _CURRENT_RESUME.is_file() else REPO / "resume.pdf"
+def _default_resume_path() -> Path:
+    candidate = Path(os.environ.get("JM_RESUME_PDF") or Path.home() / "Downloads" / "Harshksaw.pdf")
+    try:
+        if candidate.is_file():
+            return candidate
+    except OSError:
+        pass
+    return REPO / "resume.pdf"
+
+
+RESUME_PATH = _default_resume_path()
 SCRIPTS_DIR = Path(__file__).resolve().parent / "scripts"
 SUPPORTED = ("ashby", "greenhouse", "lever", "wellfound")
 TIMEOUT_S = 90

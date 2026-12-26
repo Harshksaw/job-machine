@@ -738,6 +738,17 @@ runs one cli adapter per login, `claude_a` and `claude_b`, the same command as
   `docker compose ... exec -it job-machine env CLAUDE_CONFIG_DIR=/srv/app/data/claude-a claude`
   then `/login`. Until a folder is logged in its adapter reports "Signed out" and is skipped.
 
+### Workflows on the VPS (2026-12-23)
+
+- The workflow `claude` tool reads `JM_CLAUDE_CONFIG_DIR` (default `~/.claude-jm`, which is signed out in the
+  container). `.env.vps` points it at `/srv/app/data/claude-b`.
+- The container runs as root, and Claude Code refuses `--dangerously-skip-permissions` as root unless
+  `IS_SANDBOX=1` is set. Without it every workflow worker exits 1 with no completion report.
+- Gemini CLI is not installed there, so `claude` is the only workflow worker.
+- The VPS has no Ego Lite and no `resume.pdf`, so a `prepare` workflow finishes research and then blocks at
+  `fill-application`. Fills run on the Mac: `scripts/mac_fill_worker.py` for Ashby, Greenhouse, Lever and
+  Wellfound, or an Ego Lite agent for the rest.
+
 ## Headless opencode workers (2026-11-29)
 
 `opencode run` auto rejects any path outside the repo ("permission requested:
@@ -936,7 +947,10 @@ by hand between agent runs. The gate is evidence, not a printed warning.
 2. Check the live platform. A button or banner reading `Applied`, "already applied" or
    "application received" means it is done. Log it as an `applied` event (see below), do not
    submit again.
-3. Search Gmail for the company and a confirmation. A match means done.
+3. Search Gmail for the company and a confirmation. A match means done. In Ego Lite the
+   application inbox is Gmail account **u/1** (`mail.google.com/mail/u/1/#search/...`); u/0 is
+   a different account with no confirmations, so a u/0 only search misses them (Intelligems,
+   2026-12-25: Harsh had already submitted, only u/1 showed it).
 4. Every required field is filled from the bank or `docs/PERSONAL-ANSWERS.md`, no captcha, no
    `needs_user_input`, remote and eligible. Anything else is a handoff to Harsh.
 

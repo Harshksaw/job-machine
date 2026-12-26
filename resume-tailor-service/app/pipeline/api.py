@@ -26,7 +26,7 @@ from app.mail import send as mail_send
 from app.mail import store as mail_store
 from app.mail.gmail import GmailError, GmailNotConfigured
 from app.pipeline import adapters as adapters_module
-from app.pipeline import config, funnel, quotas, reconciler, stats, store, tasks, worker
+from app.pipeline import config, funnel, quotas, reconciler, stats, store, strategy, tasks, worker
 from app.pipeline.pipelines import OUTREACH_PIPELINE, PACKET_PIPELINE
 from app.pipeline.adapters import build_adapter
 from app.pipeline.config import PipelineConfig
@@ -562,6 +562,12 @@ def get_funnel(since: str = "", until: str = "") -> dict:
         return funnel.build(since=since, until=until)
     except ValueError:
         raise HTTPException(status_code=422, detail="since and until must be ISO 8601 dates or times")
+
+
+@router.get("/strategy")
+def get_strategy(days: int = Query(default=14, ge=0, le=365)) -> dict:
+    """Closed-loop strategy metrics, source recommendations, and the daily Needs Harsh digest."""
+    return strategy.build_strategy(days=days)
 
 
 @router.get("/quotas")
