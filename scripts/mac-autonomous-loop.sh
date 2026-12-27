@@ -4,6 +4,7 @@
 #   scripts/mac-autonomous-loop.sh              # full cycle (fill + gated submit + cleanup + digest)
 #   scripts/mac-autonomous-loop.sh --no-submit  # fill + handoff only, never press Submit
 #   scripts/mac-autonomous-loop.sh --dry-run    # log what would run without side effects
+#   scripts/mac-autonomous-loop.sh --no-jobright # skip the Jobright collector this cycle
 set -u
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,11 +22,13 @@ SUBMIT_LIMIT="${JM_SUBMIT_LIMIT:-5}"
 DRY_RUN=0
 NO_SUBMIT=0
 NO_LINKEDIN=0
+NO_JOBRIGHT=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
     --no-submit) NO_SUBMIT=1 ;;
     --no-linkedin) NO_LINKEDIN=1 ;;
+    --no-jobright) NO_JOBRIGHT=1 ;;
     *) echo "Unknown flag: $arg" >&2; exit 2 ;;
   esac
 done
@@ -60,6 +63,12 @@ fi
 if [ -f "$HOME/.jm-outreach" ]; then
   # shellcheck disable=SC1091
   source "$HOME/.jm-outreach"
+fi
+
+# Jobright collector settings (JM_JOBRIGHT=off|dry|live, JM_JOBRIGHT_DAILY_CAP, JM_JOBRIGHT_INTERVAL_H).
+if [ -f "$HOME/.jm-jobright" ]; then
+  # shellcheck disable=SC1091
+  source "$HOME/.jm-jobright"
 fi
 
 if [ -z "${JOB_MACHINE_API:-}" ]; then
@@ -149,6 +158,18 @@ if [ "$NO_LINKEDIN" -eq 0 ] && [ "$LINKEDIN_OK" -eq 1 ] && [ -f "$SVC/scripts/li
       curl -s -m 30 -X POST -H "$AUTH_H" -H "X-Job-Machine: dashboard" -H "Content-Type: application/json" \
         -d '{"dry_run":false}' "$JOB_MACHINE_API/api/pipeline/reconciler/run" >/dev/null || true
     fi
+  fi
+fi
+
+# 6b. Jobright collection: Harsh's recommended feed (his saved filters) in Ego Lite. Off unless
+#     JM_JOBRIGHT is dry or live. The script paces itself (one run per JM_JOBRIGHT_INTERVAL_H hours,
+#     at most JM_JOBRIGHT_DAILY_CAP new dossiers a day) and stops on a login wall or CAPTCHA.
+JOBRIGHT_MODE="${JM_JOBRIGHT:-off}"
+if [ "$NO_JOBRIGHT" -eq 0 ] && [ "$JOBRIGHT_MODE" != "off" ] && [ -f "$SVC/scripts/jobright_collect.py" ] && command -v ego-browser >/dev/null 2>&1; then
+  if [ "$JOBRIGHT_MODE" = "live" ]; then
+    run_step "jobright_collect" "$PY" scripts/jobright_collect.py
+  else
+    run_step "jobright_collect (dry run)" "$PY" scripts/jobright_collect.py --dry-run
   fi
 fi
 

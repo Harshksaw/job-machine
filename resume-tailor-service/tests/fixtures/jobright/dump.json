@@ -1,0 +1,244 @@
+{
+ "collected_at": "2026-12-27T17:00:00Z",
+ "feed_page": "https://jobright.ai/jobs/recommend",
+ "feed_api": [
+  {
+   "url": "/swan/recommend/list/jobs?position=0&count=20",
+   "status": 200,
+   "json": {
+    "success": true,
+    "result": {
+     "jobList": [
+      {
+       "jobResult": {
+        "jobId": "jr-acme-1",
+        "jobTitle": "Software Engineer",
+        "jobLocation": "United States",
+        "workModel": "Remote",
+        "jobSeniority": "Entry Level",
+        "employmentType": "Full-time",
+        "publishTime": "2026-12-24 10:00:00",
+        "applyLink": "https://jobright.ai/jobs/apply/jr-acme-1",
+        "originalUrl": "https://job-boards.greenhouse.io/acmerobotics/jobs/4001?utm_source=jobright.ai&gh_src=jobright",
+        "jobSummary": "Build the fleet control service."
+       },
+       "companyResult": {
+        "companyName": "Acme Robotics",
+        "companySize": "11-50 employees"
+       },
+       "displayScore": 0.81
+      },
+      {
+       "jobResult": {
+        "jobId": "jr-bluefin",
+        "jobTitle": "Senior Backend Engineer",
+        "jobLocation": "United States",
+        "workModel": "Remote",
+        "jobSeniority": "Senior Level",
+        "employmentType": "Full-time",
+        "publishTime": "2026-12-24 10:00:00"
+       },
+       "companyResult": {
+        "companyName": "Bluefin Data",
+        "companySize": "11-50 employees"
+       },
+       "displayScore": 0.81
+      },
+      {
+       "jobResult": {
+        "jobId": "jr-staff",
+        "jobTitle": "Full Stack Developer",
+        "jobLocation": "United States",
+        "workModel": "Remote",
+        "jobSeniority": "Entry Level",
+        "employmentType": "Full-time",
+        "publishTime": "2026-12-24 10:00:00"
+       },
+       "companyResult": {
+        "companyName": "Talent Partners Staffing",
+        "companySize": "11-50 employees"
+       },
+       "displayScore": 0.81
+      },
+      {
+       "jobResult": {
+        "jobId": "jr-cedar",
+        "jobTitle": "Backend Engineer",
+        "jobLocation": "New York, NY",
+        "workModel": "Hybrid",
+        "jobSeniority": "Entry Level",
+        "employmentType": "Full-time",
+        "publishTime": "2026-12-24 10:00:00"
+       },
+       "companyResult": {
+        "companyName": "Cedar Health",
+        "companySize": "11-50 employees"
+       },
+       "displayScore": 0.81
+      },
+      {
+       "jobResult": {
+        "jobId": "jr-dove",
+        "jobTitle": "Software Engineer",
+        "jobLocation": "London, United Kingdom",
+        "workModel": "Remote",
+        "jobSeniority": "Entry Level",
+        "employmentType": "Full-time",
+        "publishTime": "2026-12-24 10:00:00"
+       },
+       "companyResult": {
+        "companyName": "Dovetail",
+        "companySize": "11-50 employees"
+       },
+       "displayScore": 0.81
+      },
+      {
+       "jobResult": {
+        "jobId": "jr-ember",
+        "jobTitle": "Full Stack Engineer",
+        "jobLocation": "United States",
+        "workModel": "Remote",
+        "jobSeniority": "Entry Level",
+        "employmentType": "Full-time",
+        "publishTime": "2026-12-24 10:00:00",
+        "originalUrl": "https://jobs.ashbyhq.com/ember/1111/application"
+       },
+       "companyResult": {
+        "companyName": "Ember Labs",
+        "companySize": "11-50 employees"
+       },
+       "displayScore": 0.81
+      },
+      {
+       "jobResult": {
+        "jobId": "jr-fjord",
+        "jobTitle": "AI Engineer",
+        "jobLocation": "United States",
+        "workModel": "Remote",
+        "jobSeniority": "Entry Level",
+        "employmentType": "Full-time",
+        "publishTime": 1794744000000
+       },
+       "companyResult": {
+        "companyName": "Fjord AI",
+        "companySize": "11-50 employees"
+       },
+       "displayScore": 0.81
+      },
+      {
+       "jobResult": {
+        "jobId": "jr-acme-2",
+        "jobTitle": "Backend Engineer",
+        "jobLocation": "United States",
+        "workModel": "Remote",
+        "jobSeniority": "Entry Level",
+        "employmentType": "Full-time",
+        "publishTime": "2026-12-24 10:00:00"
+       },
+       "companyResult": {
+        "companyName": "Acme Robotics",
+        "companySize": "11-50 employees"
+       },
+       "displayScore": 0.81
+      },
+      {
+       "jobResult": {
+        "jobId": "jr-granite",
+        "jobTitle": "Software Engineer II",
+        "jobLocation": "Canada",
+        "workModel": "Remote",
+        "jobSeniority": "Entry Level",
+        "employmentType": "Full-time",
+        "publishTime": "2026-12-24 10:00:00"
+       },
+       "companyResult": {
+        "companyName": "Granite Pay",
+        "companySize": "11-50 employees"
+       },
+       "displayScore": 0.81
+      },
+      {
+       "jobResult": {
+        "jobId": "jr-harbor",
+        "jobTitle": "Platform Engineer",
+        "jobLocation": "United States",
+        "workModel": "Remote",
+        "jobSeniority": "Entry Level",
+        "employmentType": "Full-time",
+        "publishTime": "3 days ago"
+       },
+       "companyResult": {
+        "companyName": "Harbor Cloud",
+        "companySize": "11-50 employees"
+       },
+       "displayScore": 0.81
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "next_data": null,
+ "cards": [
+  {
+   "href": "https://jobright.ai/jobs/info/card-iris",
+   "id": "card-iris",
+   "lines": [
+    "Junior Software Engineer",
+    "Iris Systems",
+    "Remote, United States",
+    "92% match",
+    "2 days ago"
+   ]
+  },
+  {
+   "href": "https://jobright.ai/jobs/info/jr-acme-1",
+   "id": "jr-acme-1",
+   "lines": [
+    "dup card"
+   ]
+  }
+ ],
+ "details": {
+  "jr-acme-1": {
+   "status": 200,
+   "page_props": {
+    "dataSource": {
+     "jobResult": {
+      "jobId": "jr-acme-1",
+      "jobTitle": "Software Engineer",
+      "jobSummary": "Build the fleet control service.",
+      "coreResponsibilities": [
+       "Ship backend features for robot fleets",
+       "Own services end to end"
+      ],
+      "qualifications": {
+       "mustHave": [
+        "1+ years building web services"
+       ],
+       "preferredHave": [
+        "Worked on a small team"
+       ]
+      },
+      "originalUrl": "https://job-boards.greenhouse.io/acmerobotics/jobs/4001?utm_source=jobright.ai&gh_src=jobright"
+     },
+     "companyResult": {
+      "companyName": "Acme Robotics"
+     }
+    }
+   },
+   "flight": "",
+   "text": ""
+  },
+  "jr-harbor": {
+   "status": 200,
+   "page_props": null,
+   "flight": "0:[\"$\",\"html\",null]\n5:[\"$\",\"div\",null,{\"className\":\"job\",\"data\":{\"jobId\": \"jr-harbor\", \"jobTitle\": \"Platform Engineer\", \"jobDescription\": \"<p>We run a small cloud platform.</p><ul><li>Keep deploys fast</li><li>Write Go and Python</li></ul>\", \"applyLink\": \"https://jobright.ai/jobs/apply/jr-harbor\"}}]\n",
+   "text": ""
+  }
+ },
+ "resolved": {
+  "jr-harbor": "https://jobs.lever.co/harborcloud/9f1c2?lever-source=jobright"
+ },
+ "errors": []
+}

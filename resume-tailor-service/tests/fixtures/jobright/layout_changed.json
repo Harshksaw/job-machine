@@ -1,0 +1,12 @@
+{
+ "collected_at": "2026-12-27T17:00:00Z",
+ "feed_api": [],
+ "next_data": null,
+ "cards": [],
+ "details": {},
+ "resolved": {},
+ "errors": [
+  "feed api /swan/recommend/list/jobs: status 404, not JSON",
+  "feed cards: no a[href*=\"/jobs/info/\"] on the feed page"
+ ]
+}

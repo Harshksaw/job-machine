@@ -366,6 +366,51 @@ Company and people pages (`/company/<slug>`, `/company/<slug>/people`) return a 
 
 ---
 
+## Jobright collector (since 2026-12-27, not yet run live)
+
+`resume-tailor-service/scripts/jobright_collect.py` reads Harsh's Jobright recommended feed
+(`jobright.ai/jobs/recommend`, his own saved filters, never changed) in Ego Lite, TaskSpace
+"jobright collector". It reads only: no Apply click, no filter edits. Cleaning rules live in
+`app/jobright.py`, tested in `tests/test_jobright.py` with synthetic fixtures.
+
+- **What it captures per job:** title, company, location and work mode, salary, posted date,
+  Jobright match score, full JD text, and the employer's own apply link (Jobright redirects are
+  followed, `utm_*`, `gh_src`, `lever-source` and anything naming Jobright are stripped). It
+  prefers Jobright's JSON (the feed API the web app calls, then `__NEXT_DATA__` or Next.js flight
+  data on `/jobs/info/<id>`) and reads feed cards only when no JSON is found.
+- **Cleaning:** the auto_capture rules (junior to mid software titles, remote, US or Canada,
+  Tier A or A2, no Canada only role), blocked companies and staffing shops, YC set aside, posted
+  within `JM_JOBRIGHT_MAX_AGE_DAYS` (21). Dedupe against dossiers on the Jobright id, the
+  canonical apply URL, company plus normalized role, any company already applied to or still
+  tracked, and one role per company per run.
+- **Capture:** `POST /api/research` with source `jobright` (the employer link is the URL when
+  known, else the Jobright page), then `promote` to a `discovered` dossier, PATCH `apply_url`,
+  and kick the VPS reconciler so research starts.
+- **Pacing:** the Mac loop (step 6b) runs it only when `JM_JOBRIGHT` is `dry` or `live`
+  (default `off`), set in `~/.jm-jobright`. One run per `JM_JOBRIGHT_INTERVAL_H` hours (5), at
+  most `JM_JOBRIGHT_DAILY_CAP` new dossiers a day (50), `JM_JOBRIGHT_PER_RUN` job pages read per
+  run (25). `--no-jobright` skips it for one loop cycle.
+- **Commands** (from `resume-tailor-service`):
+  `.venv/bin/python scripts/jobright_collect.py --dry-run --force` reads Jobright and logs what it
+  would capture, writing nothing to the API; drop `--dry-run` for a live run;
+  `--from-file ../logs/jobright-raw-last.json --dry-run` replays the last dump with no browser;
+  `--status` prints cap, last run and the stop flag; `--clear` after Harsh fixed a wall.
+- **Failures:** a login wall stops the run with "needs Harsh login" and a CAPTCHA with "CAPTCHA
+  on Jobright, needs Harsh"; both leave the tab open and pause runs for
+  `JM_JOBRIGHT_BLOCK_HOURS` (12) or until `--clear`. No jobs found with endpoint or selector
+  errors is logged as a layout change (3 runs in a row raise an alert), never a crash. An
+  unreachable API skips the run, since dedupe needs the dossier list.
+- **Logs:** `logs/jobright-collector.jsonl` (one row per run or stop), `logs/jobright-last.json`
+  (every decision with its reason), `logs/jobright-raw-last.json` (what the browser saw, for
+  repairing the parser), `logs/jobright-state.json`, `logs/jobright-shots/`.
+- **Unverified until the first live run:** the feed API path
+  (`/swan/recommend/list/jobs?...position=N&count=20`), the `jobResult`/`companyResult`/
+  `displayScore` field names, whether job pages ship `__NEXT_DATA__` or flight data, and how
+  Jobright's apply redirect behaves without cookies. Fix the parser from the raw dump, then
+  update this section.
+
+---
+
 ## YC / Work at a Startup
 
 Discovery is fully public, verified 2026-10-13 with about 500 requests at a 1 to 3 s pace
