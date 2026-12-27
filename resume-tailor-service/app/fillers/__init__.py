@@ -42,10 +42,10 @@ def scan_hallucinations(texts: list[str] | tuple[str, ...]) -> list[str]:
 
 REPO = Path(__file__).resolve().parents[3]
 ANSWERS_PATH = REPO / "docs" / "PERSONAL-ANSWERS.md"
-# PERSONAL-ANSWERS.md names Harshksaw.pdf (in ~/Downloads) as the resume to upload; the repo's
-# resume.pdf is an older copy, kept only as the fallback when that file is missing.
+# Harsh, 2026-12-27: upload the repo's resume.pdf (current). ~/Downloads/Harshksaw.pdf is an
+# old February resume with past roles and must not be sent. JM_RESUME_PDF still overrides.
 def _default_resume_path() -> Path:
-    candidate = Path(os.environ.get("JM_RESUME_PDF") or Path.home() / "Downloads" / "Harshksaw.pdf")
+    candidate = Path(os.environ.get("JM_RESUME_PDF") or REPO / "resume.pdf")
     try:
         if candidate.is_file():
             return candidate
