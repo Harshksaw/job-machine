@@ -67,6 +67,22 @@ def _values(ctx: StepContext) -> dict[str, object]:
         for answer in job.application_answers
     ]
     from app import people_store
+    from app.ranking import is_big_company
+
+    big = is_big_company(job.company, job.priority, f"{job.company_context or ''} {job.notes or ''}")
+    company_size_tier = "large" if big else "small"
+    if big:
+        outreach_target_guidance = (
+            "Large company: DO NOT target founders, cofounders, CEO, CTO, or C-suite executives. "
+            "Target (1) the hiring manager or Engineering Manager for the specific team owning this role, "
+            "and (2) 1 to 2 Software Engineers or Senior Engineers on that same team "
+            "(plus a technical recruiter for this org if named)."
+        )
+    else:
+        outreach_target_guidance = (
+            "Small startup: target the hiring manager or an engineer on the team first; "
+            "founders or CTO are fine when the team is small or when they posted the role directly."
+        )
 
     known_people = [
         f"- {p.name}"
@@ -94,6 +110,8 @@ def _values(ctx: StepContext) -> dict[str, object]:
         "form_fields": "\n".join(fields) or "(none read)",
         "answers": "\n".join(answers) or "(none)",
         "people": "\n".join(known_people) or "(none saved yet)",
+        "company_size_tier": company_size_tier,
+        "outreach_target_guidance": outreach_target_guidance,
         "outputs": json.dumps(ctx.outputs, indent=2, sort_keys=True, default=str),
         "company_pages": _company_pages(ctx),
     }

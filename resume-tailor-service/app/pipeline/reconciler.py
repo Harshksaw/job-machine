@@ -481,7 +481,14 @@ def reconcile_once(
             if _outside_us_target(job):
                 continue
             ranked = ranking.rank_job(job)
-            if ranked.effort != "high_touch":
+            big_good = (
+                ranked.effort == "standard"
+                and (job.fit_score or 0) >= 8
+                and ranking.is_big_company(
+                    job.company, job.priority, f"{job.company_context or ''} {job.notes or ''}"
+                )
+            )
+            if ranked.effort != "high_touch" and not big_good:
                 continue
             outreach_candidates.append((ranked.sort_key, job))
         outreach_candidates.sort(key=lambda pair: pair[0])

@@ -201,9 +201,39 @@ def is_deep_effort(ctx: StepContext) -> bool:
     return effort_for_context(ctx)[0] in ("unscored", "standard", "high_touch")
 
 
+_EXEC_OR_FOUNDER_RE = re.compile(
+    r"\b(?:co-?founder|founder|ceo|chief executive|president|chairman|chairwoman|cfo|coo|chief operating|chief technology|cto)\b",
+    re.I,
+)
+
+
+def is_exec_or_founder(title: str) -> bool:
+    """True for founders and C-suite executives (skipped on large companies)."""
+    return bool(_EXEC_OR_FOUNDER_RE.search(title or ""))
+
+
+def _is_big_job(job) -> bool:
+    if not job:
+        return False
+    ctx_text = f"{getattr(job, 'company_context', '') or ''} {getattr(job, 'notes', '') or ''}"
+    return is_big_company(job.company, getattr(job, "priority", ""), ctx_text)
+
+
 def is_high_touch(ctx: StepContext) -> bool:
-    """True when the packet qualifies for people mining and outreach drafting."""
+    """True when the packet qualifies as high_touch."""
     return effort_for_context(ctx)[0] == "high_touch"
+
+
+def is_outreach_eligible(ctx: StepContext) -> bool:
+    """True for high_touch startups and good big companies (fit 8+, team engineer / hiring manager outreach)."""
+    effort, _ = effort_for_context(ctx)
+    if effort == "high_touch":
+        return True
+    if effort == "standard" and _is_big_job(ctx.job):
+        fit_out = ctx.outputs.get("fit_score")
+        score = fit_out.get("score") if isinstance(fit_out, dict) else getattr(ctx.job, "fit_score", None)
+        return (score or 0) >= 8
+    return False
 
 
 # company_context
@@ -352,8 +382,15 @@ def _finish_people(out: PeopleOutput, ctx: StepContext) -> StepResult:
     job (same name or URL) is left alone, so a resumed run adds no duplicates."""
     job = ctx.job
     session = f"pipeline {ctx.run.id}"
+    big = _is_big_job(job)
     added = 0
+    skipped_execs = 0
+    kept = []
     for person in out.people:
+        if big and is_exec_or_founder(person.title):
+            skipped_execs += 1
+            continue
+        kept.append(person)
         if _known(person, people_store.people_for_job(job.id, job.company, job.role)):
             continue
         saved = people_store.add_person(PersonInput(
@@ -374,12 +411,12 @@ def _finish_people(out: PeopleOutput, ctx: StepContext) -> StepResult:
             session=session,
         ))
         added += 1
-    return StepResult(output={"people": [p.model_dump() for p in out.people], "added": added})
+    return StepResult(output={"people": [p.model_dump() for p in kept], "added": added, "skipped_execs": skipped_execs})
 
 
 def people_step(deps: tuple[str, ...] = ()) -> StepSpec:
     return StepSpec("people", "agent", deps=deps, capability="web", schema=PeopleOutput,
-                    finish=_finish_people, when=is_high_touch)
+                    finish=_finish_people, when=is_outreach_eligible)
 
 
 # outreach_draft
@@ -436,8 +473,15 @@ def _finish_outreach_draft(out: OutreachDraftOutput, ctx: StepContext) -> StepRe
     untouched."""
     job = ctx.job
     session = f"pipeline {ctx.run.id}"
+    big = _is_big_job(job)
     drafted = 0
+    skipped_execs = 0
+    kept = []
     for draft in out.drafts:
+        if big and is_exec_or_founder(draft.title):
+            skipped_execs += 1
+            continue
+        kept.append(draft)
         existing = people_store.people_for_job(job.id, job.company, job.role)
         match = _match_person(draft, existing)
         if match is not None:
@@ -482,13 +526,13 @@ def _finish_outreach_draft(out: OutreachDraftOutput, ctx: StepContext) -> StepRe
             session=session,
         ))
         drafted += 1
-    return StepResult(output={"drafts": [d.model_dump() for d in out.drafts], "drafted": drafted})
+    return StepResult(output={"drafts": [d.model_dump() for d in kept], "drafted": drafted, "skipped_execs": skipped_execs})
 
 
 def outreach_draft_step(deps: tuple[str, ...] = ()) -> StepSpec:
     return StepSpec("outreach_draft", "agent", deps=deps, capability="web",
                     schema=OutreachDraftOutput, finish=_finish_outreach_draft,
-                    when=is_high_touch)
+                    when=is_outreach_eligible)
 
 
 # review
