@@ -319,6 +319,11 @@ approved LinkedIn note per 15 minute cycle. Rules live in `app/outreach_guard.py
   dossier `outreach` event per send, and the "Outreach sender health" section of
   `logs/strategy-digest-latest.md`. `--status` prints the same section.
 - Approved people with an empty, long (over 300) or dashed note are held, not sent.
+- **2026-12 profile layout:** no `main h1`; the name is a `<p>`, and a sticky header repeats the
+  name, Follow, Message and a `More` button. Find the top card as the smallest block around a
+  visible `button[aria-label="More"]` whose text has the degree marker (`· 3rd`). Profiles also
+  never fire `load`, so `goto` times out after navigation commits: catch that and poll the DOM.
+  The More menu still has "Save to PDF" and "Connect" (verified on a real profile, 2026-12-26).
 
 ---
 

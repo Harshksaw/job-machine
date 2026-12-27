@@ -54,7 +54,20 @@ const HELP = String.raw`
     if (o && o.shadowRoot) r.push(o.shadowRoot); return r; };
   const all = (sel) => roots().flatMap((r) => [...r.querySelectorAll(sel)]).filter(vis);
   const label = (e) => ((e.innerText || '') + ' ' + (e.getAttribute('aria-label') || '')).trim();
-  const card = () => { const h = document.querySelector('main h1'); return h && h.closest('section'); };
+  const DEG = /·\s*(1st|2nd|3rd\+?)\b/;
+  const card = () => {
+    const h = document.querySelector('main h1'); const old = h && h.closest('section');
+    if (old && DEG.test(old.innerText)) return old;
+    // 2026-12 layout: no h1. The card is the smallest block around a visible More button that
+    // also shows the degree marker; the sticky header copy has no degree marker.
+    for (const m of [...document.querySelectorAll('button[aria-label="More"]')].filter(vis)) {
+      let n = m.parentElement;
+      for (let i = 0; i < 10 && n; i++, n = n.parentElement) {
+        if (DEG.test(n.innerText || '')) { if (n.querySelectorAll('button, a').length <= 25) return n; break; }
+      }
+    }
+    return old;
+  };
   const bodyText = () => roots().map((r) => (r.body || r).innerText || '').join('\n');
 `;
 const run = (fn, arg) => page.evaluate(`(() => { ${HELP}; return (${fn.toString()})(${JSON.stringify(arg ?? null)}); })()`);
@@ -77,7 +90,9 @@ try {
     : entry.ownership === "agentDelegatedToUser" ? await takeOverTaskSpace("__SPACE__")
     : await useTaskSpace("__SPACE__");
   page = task.page("p1");
-  await page.goto(P.linkedin_url);
+  // LinkedIn often never fires "load"; once navigation committed, the DOM is usable.
+  try { await page.goto(P.linkedin_url, { timeout: 30000 }); }
+  catch (e) { if (!/navigation committed|timed out/i.test(String(e && e.message || e))) throw e; }
   let b = await blockers();
   if (b) throw { kind: b, detail: `on profile load (${await page.url()})` };
   const loaded = await poll(() => !!card(), 20000);
@@ -85,14 +100,15 @@ try {
   const st = await run(() => {
     const c = card(); const t = c.innerText;
     const btns = [...c.querySelectorAll('button, a')].filter(vis);
-    return { name: (document.querySelector('main h1').innerText || '').trim(),
+    const h = document.querySelector('main h1');
+    return { name: ((h && c.contains(h) ? h.innerText : t.split('\n').find((l) => l.trim())) || '').trim(), text: t,
       pending: btns.some((e) => /^Pending\b|Pending, click to withdraw/i.test(label(e))),
       first: /·\s*1st\b|\b1st degree/i.test(t),
       connect: btns.some((e) => /^Invite .* to connect$/i.test(e.getAttribute('aria-label') || '')),
       more: btns.some((e) => (e.getAttribute('aria-label') || '') === 'More') };
   });
   const surname = P.name.trim().split(/\s+/).pop().toLowerCase();
-  if (!st.name.toLowerCase().includes(surname)) throw { kind: "identity_mismatch", detail: `profile shows "${st.name}", expected ${P.name}` };
+  if (!st.text.toLowerCase().includes(surname)) throw { kind: "identity_mismatch", detail: `profile shows "${st.name}", expected ${P.name}` };
   if (st.pending) throw { kind: "already_pending", detail: "profile already shows Pending" };
   if (st.first) throw { kind: "already_connected", detail: "already a 1st degree connection" };
   if (!st.connect && !st.more) throw { kind: "selector", detail: "no Connect or More button in the top card" };
@@ -102,7 +118,15 @@ try {
   await sleep(jitter(4000, 9000));
   await page.mouse.wheel(0, -900, { label: "back to the top" });
   await sleep(jitter(1000, 2500));
-  if (PROBE) throw { kind: "probe_ok", detail: `found ${st.connect ? "Connect" : "More menu"} for ${st.name}` };
+  if (PROBE && st.connect) throw { kind: "probe_ok", detail: `direct Connect button for ${st.name}` };
+  if (PROBE) {
+    await run(() => [...card().querySelectorAll('button')].filter(vis).find((e) => (e.getAttribute('aria-label') || '') === 'More').click());
+    const items = await poll(() => { const pdf = all('*').find((e) => e.children.length === 0 && /^Save to PDF$/.test((e.innerText || '').trim()));
+      if (!pdf) return ''; let box = pdf; for (let i = 0; i < 4 && box.parentElement; i++) box = box.parentElement;
+      return (box.innerText || '').split('\n').map((x) => x.trim()).filter(Boolean).join(' | ').slice(0, 300); }, 6000);
+    await page.keyboard.press("Escape");
+    throw { kind: items ? "probe_ok" : "selector", detail: items ? `More menu for ${st.name}: ${items}` : "More menu did not open (no Save to PDF item)" };
+  }
   if (st.connect) {
     await run(() => [...card().querySelectorAll('button, a')].filter(vis).find((e) => /^Invite .* to connect$/i.test(e.getAttribute('aria-label') || '')).click());
   } else {
