@@ -55,6 +55,13 @@ if [ -f "$HOME/.jm-remote" ]; then
   source "$HOME/.jm-remote"
 fi
 
+# Outreach sender settings (JM_OUTREACH_LIVE, JM_OUTREACH_HOURS, caps). Delete the file or set
+# JM_OUTREACH_LIVE=0 in it to go back to dry run.
+if [ -f "$HOME/.jm-outreach" ]; then
+  # shellcheck disable=SC1091
+  source "$HOME/.jm-outreach"
+fi
+
 if [ -z "${JOB_MACHINE_API:-}" ]; then
   log "JOB_MACHINE_API not set (missing ~/.jm-remote); skipping cycle"
   exit 0

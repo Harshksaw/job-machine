@@ -305,7 +305,8 @@ tabs to recover.
 `scripts/outreach_send.py` (step 8 of `scripts/mac-autonomous-loop.sh`) sends at most one
 approved LinkedIn note per 15 minute cycle. Rules live in `app/outreach_guard.py`, all tested.
 
-- Off by default: the loop runs `--dry-run` (logs only, no browser) unless `JM_OUTREACH_LIVE=1`.
+- Off by default: the loop runs `--dry-run` (logs only, no browser) unless `JM_OUTREACH_LIVE=1`,
+  set in `~/.jm-outreach` (sourced by the loop; delete it or set 0 to stop sending).
   Pacing: `JM_OUTREACH_HOURS` (default `9-20`, Mac local time), `JM_OUTREACH_DAILY_CAP` (15),
   `JM_OUTREACH_WEEKLY_CAP` (60), `JM_OUTREACH_GAP_MIN`/`MAX` (10/30 minutes).
 - `--probe` opens the next profile and clicks nothing: use it to check login and selectors.
