@@ -300,6 +300,26 @@ without touching his other tabs:
 If CDP is down mid-batch, stop and tell Harsh. Do not quit Chrome or close unrelated
 tabs to recover.
 
+### Paced outreach sender (Ego Lite, since 2026-12-26)
+
+`scripts/outreach_send.py` (step 8 of `scripts/mac-autonomous-loop.sh`) sends at most one
+approved LinkedIn note per 15 minute cycle. Rules live in `app/outreach_guard.py`, all tested.
+
+- Off by default: the loop runs `--dry-run` (logs only, no browser) unless `JM_OUTREACH_LIVE=1`.
+  Pacing: `JM_OUTREACH_HOURS` (default `9-20`, Mac local time), `JM_OUTREACH_DAILY_CAP` (15),
+  `JM_OUTREACH_WEEKLY_CAP` (60), `JM_OUTREACH_GAP_MIN`/`MAX` (10/30 minutes).
+- `--probe` opens the next profile and clicks nothing: use it to check login and selectors.
+- Failures: Ego Lite or API down skips the cycle (3 in a row goes on Needs Harsh); invite or note
+  limit pauses all LinkedIn steps 24 hours; CAPTCHA, login wall or restriction stops all LinkedIn
+  steps until `--clear`; a missing selector retries that person once, and 3 different people in a
+  row stops everything (LinkedIn changed its page). Clicked Send with no Pending, or a crash mid
+  send, holds the person forever: never resend, Harsh checks the profile. `--release ID` frees one.
+- Logs: `logs/outreach-sender.jsonl` (one row per event), `logs/outreach-shots/` (a screenshot per
+  failure), `logs/outreach-sender-state.json` (stop switch, caps, holds), the person's notes, a
+  dossier `outreach` event per send, and the "Outreach sender health" section of
+  `logs/strategy-digest-latest.md`. `--status` prints the same section.
+- Approved people with an empty, long (over 300) or dashed note are held, not sent.
+
 ---
 
 ## Wellfound

@@ -98,8 +98,16 @@ if [ -f "$SVC/scripts/gmail_mark_applied.py" ]; then
   run_step "gmail_mark_applied" "$PY" scripts/gmail_mark_applied.py
 fi
 
+# LinkedIn stop switch (outreach sender): a CAPTCHA, restriction or invite limit turns off
+# every LinkedIn step below, not only sending. Clear with: scripts/outreach_send.py --clear
+LINKEDIN_OK=1
+if [ -f "$SVC/scripts/outreach_send.py" ] && ! "$PY" "$SVC/scripts/outreach_send.py" --linkedin-ok; then
+  LINKEDIN_OK=0
+  log "LinkedIn steps off this cycle (outreach stop switch)"
+fi
+
 # 2. Resolve LinkedIn ready links to external ATS forms in Ego Lite.
-if [ -f "$SVC/scripts/linkedin_apply_links.mjs" ] && command -v ego-browser >/dev/null 2>&1; then
+if [ "$LINKEDIN_OK" -eq 1 ] && [ -f "$SVC/scripts/linkedin_apply_links.mjs" ] && command -v ego-browser >/dev/null 2>&1; then
   run_ego_script "linkedin_apply_links" "$SVC/scripts/linkedin_apply_links.mjs"
 fi
 
@@ -117,7 +125,7 @@ if [ -f "$SVC/scripts/close_done_spaces.py" ]; then
 fi
 
 # 6. Throttled LinkedIn discovery sweep (default every 4 hours, residential IP).
-if [ "$NO_LINKEDIN" -eq 0 ] && [ -f "$SVC/scripts/linkedin_browser_sweep.mjs" ] && command -v ego-browser >/dev/null 2>&1; then
+if [ "$NO_LINKEDIN" -eq 0 ] && [ "$LINKEDIN_OK" -eq 1 ] && [ -f "$SVC/scripts/linkedin_browser_sweep.mjs" ] && command -v ego-browser >/dev/null 2>&1; then
   NOW_S="$(date +%s)"
   LAST_S=0
   if [ -f "$LINKEDIN_STAMP" ]; then
@@ -134,6 +142,16 @@ if [ "$NO_LINKEDIN" -eq 0 ] && [ -f "$SVC/scripts/linkedin_browser_sweep.mjs" ] 
       curl -s -m 30 -X POST -H "$AUTH_H" -H "X-Job-Machine: dashboard" -H "Content-Type: application/json" \
         -d '{"dry_run":false}' "$JOB_MACHINE_API/api/pipeline/reconciler/run" >/dev/null || true
     fi
+  fi
+fi
+
+# 8. Paced LinkedIn outreach: at most one note Harsh approved, in send hours, after a random gap.
+#    Dry run (logs only, no browser) unless JM_OUTREACH_LIVE=1. Caps and hours: JM_OUTREACH_*.
+if [ "$NO_LINKEDIN" -eq 0 ] && [ "$LINKEDIN_OK" -eq 1 ] && [ -f "$SVC/scripts/outreach_send.py" ]; then
+  if [ "${JM_OUTREACH_LIVE:-0}" = "1" ] && [ "$DRY_RUN" -eq 0 ]; then
+    run_step "outreach_send" "$PY" scripts/outreach_send.py
+  else
+    run_step "outreach_send (dry run)" "$PY" scripts/outreach_send.py --dry-run
   fi
 fi
 

@@ -68,6 +68,12 @@ street address, DOB, salary figure, or ATS confirmation code into a committed fi
    builds things, present tense. No em-dashes, no hyphenated words. Recruiter, engineer and
    founder notes all follow this shape. The full recipe is step 2 of
    `prompts/outreach-run.md`.
+   **Paced sending (Harsh, 2026-12-26):** a LinkedIn note Harsh approved (Person status
+   `approved`) may be sent by `resume-tailor-service/scripts/outreach_send.py` from the Mac
+   loop, one per cycle, in send hours, after a random gap, with daily and weekly caps. It
+   sends the approved text unchanged; editing an approved note puts it back to `queued`.
+   No other agent sends LinkedIn notes on its own. Details: AGENT-PLAYBOOK "Paced outreach
+   sender".
 4. Wellfound note field, which is part of the application itself, so naming the role is
    fine here = custom per company: their product/mission hook, then one relevant real
    project of his, then a genuine close. 3-4 sentences. No "I'm passionate about." Same

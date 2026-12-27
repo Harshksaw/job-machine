@@ -63,6 +63,11 @@ def replace_person(person_id: str, data: PersonInput) -> Person:
             detail=f"{current.name} is already {current.status}; refusing to move back "
             f"to {data.status}. Reload and retry.",
         )
+    # The outreach sender sends approved notes on its own (AGENTS.md rule 3), so approval
+    # covers the exact text: an approved note whose text changes goes back to queued.
+    if (current and current.status == "approved" and data.status == "approved"
+            and data.message != current.message):
+        data = data.model_copy(update={"status": "queued"})
     updated = people_store.update_person(person_id, data)
     if updated is None:
         raise HTTPException(status_code=404, detail="person not found")

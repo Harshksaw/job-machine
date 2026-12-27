@@ -102,3 +102,15 @@ def test_create_never_overwrites_a_malformed_people_store(client):
 
     assert response.status_code == 500
     assert store.STORE_PATH.read_text(encoding="utf-8") == malformed
+
+
+def test_editing_an_approved_note_needs_approval_again(client):
+    base = {"name": "Jane Doe", "company": "Vectra AI"}
+    pid = _mk(client, status="approved", message="Hi Jane, is the role open to remote?").json()["id"]
+    same = client.put(f"/api/people/{pid}", json={**base, "status": "approved",
+                                                  "message": "Hi Jane, is the role open to remote?", "notes": "x"})
+    assert same.json()["status"] == "approved"
+    edited = client.put(f"/api/people/{pid}", json={**base, "status": "approved", "message": "Hi Jane, new text"})
+    assert edited.json()["status"] == "queued"
+    again = client.put(f"/api/people/{pid}", json={**base, "status": "approved", "message": "Hi Jane, new text"})
+    assert again.json()["status"] == "approved"
