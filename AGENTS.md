@@ -131,7 +131,8 @@ engineering roles below senior, tiers every listing with `app/regions.py`
 (`classify_location`), and dedupes against the dossier store. No board is asked to filter by
 country. Tiers (since 2026-11-27): **Tier A** is remote open to Canada or anywhere. **Tier A2**
 is remote limited to US, UK, Australian, New Zealand or another non India country's residents;
-with fit 7 or higher it is second priority. **Tier E** is a European company or a Europe only
+with fit 7 or higher it is second priority, except that a role that explicitly requires
+living in the US is set aside (see "US location required" below). **Tier E** is a European company or a Europe only
 role: kept, never silently dropped, but worked last, unless it is really good (remote, fit 8 or
 higher, posted in the last 14 days), which makes it Tier A2. Anything based in India is
 dropped, even when another region is also listed. Answer authorization for the country the form names. For a Canadian hire, use the
@@ -183,8 +184,14 @@ Numbers and personal specifics live in `docs/PERSONAL-ANSWERS.md`. The policy is
   Yes. "Require sponsorship now or in future" = No.
 - **US roles:** "Authorized to work in the US" = Yes, "require sponsorship now or in the
   future" = No: the standing answers in `docs/PERSONAL-ANSWERS.md`, confirmed by Harsh on
-  2026-12-07 (exact status is in that file). **Skip** only when the listing says US
+  2026-12-07 (exact status is in that file). **Skip** when the listing says US
   citizens or green card holders only.
+- **US location required (Harsh, 2026-12-27):** set the role aside (status `skipped`, note
+  "US location required") when the listing explicitly says the hire must live or be located
+  in the US (US residents only, must reside in the US, US based candidates only). Check the
+  form too, before filling: a required "do you currently reside / are you located in the
+  US" question, or a US state of residence with no non US option, means set it aside and
+  stop. "Authorized to work in the US" alone is not this; answer it as above.
 - **Relocation:** remote roles only since 2026-12-07, so hybrid and on site roles are
   skipped. If a remote role's form still asks: relocation to the US or Canada only,
   "willing to relocate" = Yes, but "are you currently located in <city>" = No.
