@@ -50,8 +50,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const jitter = (a, b) => a + Math.floor(Math.random() * (b - a));
 const HELP = String.raw`
   const vis = (e) => !!(e && (e.offsetWidth || e.offsetHeight || e.getClientRects().length));
-  const roots = () => { const r = [document]; const o = document.querySelector('#interop-outlet');
-    if (o && o.shadowRoot) r.push(o.shadowRoot); return r; };
+  // Every open shadow root, not only #interop-outlet: the 2026-12 invite dialog can live elsewhere.
+  const roots = () => { const r = [document];
+    for (let i = 0; i < r.length && i < 50; i++) for (const e of r[i].querySelectorAll('*')) if (e.shadowRoot) r.push(e.shadowRoot);
+    return r; };
+  const is = (e, re) => re.test((e.innerText || '').trim()) || re.test((e.getAttribute('aria-label') || '').trim());
   const all = (sel) => roots().flatMap((r) => [...r.querySelectorAll(sel)]).filter(vis);
   const label = (e) => ((e.innerText || '') + ' ' + (e.getAttribute('aria-label') || '')).trim();
   const DEG = /·\s*(1st|2nd|3rd\+?)\b/;
@@ -68,6 +71,7 @@ const HELP = String.raw`
     }
     return old;
   };
+  const noteBox = () => all('textarea#custom-message')[0] || all('[role=dialog] textarea, dialog textarea, [aria-modal=true] textarea')[0];
   const bodyText = () => roots().map((r) => (r.body || r).innerText || '').join('\n');
 `;
 const run = (fn, arg) => page.evaluate(`(() => { ${HELP}; return (${fn.toString()})(${JSON.stringify(arg ?? null)}); })()`);
@@ -127,8 +131,12 @@ try {
     await page.keyboard.press("Escape");
     throw { kind: items ? "probe_ok" : "selector", detail: items ? `More menu for ${st.name}: ${items}` : "More menu did not open (no Save to PDF item)" };
   }
+  // 2026-12-27: LinkedIn's new menus ignore a synthetic element.click() (the More menu stayed
+  // open and no dialog came). Connect is pressed with a real pointer click at its center.
   if (st.connect) {
-    await run(() => [...card().querySelectorAll('button, a')].filter(vis).find((e) => /^Invite .* to connect$/i.test(e.getAttribute('aria-label') || '')).click());
+    const at = await run(() => { const e = [...card().querySelectorAll('button, a')].filter(vis).find((x) => /^Invite .* to connect$/i.test(x.getAttribute('aria-label') || ''));
+      const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; });
+    await page.mouse.click(at.x, at.y, { label: "Connect" });
   } else {
     await run(() => [...card().querySelectorAll('button')].filter(vis).find((e) => (e.getAttribute('aria-label') || '') === 'More').click());
     const menu = await poll(() => {
@@ -138,7 +146,8 @@ try {
         if (box && [...box.querySelectorAll('*')].some((e) => /^Connect$/.test((e.innerText || '').trim()))) break; }
       const items = box ? [...box.querySelectorAll('[role=button], [role=menuitem], button, div')].filter(vis) : [];
       const con = items.find((e) => /^Connect$/.test((e.innerText || '').trim()) && e.children.length <= 3);
-      if (con) { con.click(); return 'clicked'; }
+      if (con) { const it = con.closest('[role=menuitem], [role=button], button') || con; const r = it.getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; }
       const txt = box ? box.innerText : '';
       if (/Pending|Withdraw/.test(txt)) return 'pending';
       if (/Remove connection/.test(txt)) return 'connected';
@@ -148,39 +157,43 @@ try {
     if (menu === "pending") throw { kind: "already_pending", detail: "menu shows Pending" };
     if (menu === "connected") throw { kind: "already_connected", detail: "menu shows Remove connection" };
     if (menu === "noconnect") throw { kind: "no_connect", detail: "no Connect in the More menu (Follow only?)" };
+    await sleep(jitter(400, 900));
+    await page.mouse.click(menu.x, menu.y, { label: "Connect in the More menu" });
   }
   const dlg = await poll(() => {
     const t = bodyText();
     if (/weekly invitation limit|reached the weekly/i.test(t)) return 'limit';
     if (all('input[type=email]').length && /email/i.test(t)) return 'email';
-    return all('button').some((e) => /^Add a note$/i.test(label(e))) ? 'note' : '';
+    return all('button').some((e) => is(e, /^Add a note$/i)) ? 'note' : '';
   }, 10000);
   if (dlg === "limit") throw { kind: "invite_limit", detail: "LinkedIn weekly invitation limit dialog" };
   if (dlg === "email") throw { kind: "email_required", detail: "LinkedIn asks for their email address to connect" };
   if (!dlg) throw { kind: "selector", detail: "invite dialog never showed Add a note" };
-  await run(() => { const bs = all('button').filter((e) => /^Add a note$/i.test(label(e))); bs[bs.length - 1].click(); });
+  const noteAt = await run(() => { const bs = all('button').filter((x) => is(x, /^Add a note$/i)); const e = bs[bs.length - 1]; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; });
+  await page.mouse.click(noteAt.x, noteAt.y, { label: "Add a note" });
   const area = await poll(() => {
-    if (all('textarea#custom-message').length) return 'ok';
+    if (noteBox()) return 'ok';
     return /personalized invitations|Premium to personalize|out of personalized/i.test(bodyText()) ? 'limit' : '';
   }, 10000);
   if (area === "limit") throw { kind: "note_limit", detail: "out of personalized invitations for now" };
   if (!area) throw { kind: "selector", detail: "note box (textarea#custom-message) never appeared" };
-  await run(() => { const a = all('textarea#custom-message')[0]; a.focus(); a.select(); });
+  await run(() => { const a = noteBox(); a.focus(); a.select(); });
   await page.keyboard.insertText(P.message);
   await sleep(jitter(1500, 3500));
-  let same = await run((m) => all('textarea#custom-message')[0].value === m, P.message);
+  let same = await run((m) => noteBox().value === m, P.message);
   if (!same) {
-    await run((m) => { const a = all('textarea#custom-message')[0];
+    await run((m) => { const a = noteBox();
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(a, m);
       a.dispatchEvent(new Event('input', { bubbles: true })); }, P.message);
-    same = await run((m) => all('textarea#custom-message')[0].value === m, P.message);
+    same = await run((m) => noteBox().value === m, P.message);
   }
   if (!same) throw { kind: "selector", detail: "note box text did not match the approved note; not sent" };
-  const ready = await run(() => all('button').some((e) => /^Send( invitation)?$/i.test((e.innerText || '').trim()) && !e.disabled));
+  const ready = await run(() => all('button').some((e) => is(e, /^Send( invitation)?$/i) && !e.disabled));
   if (!ready) throw { kind: "selector", detail: "Send button missing or disabled" };
   console.log("CLICKED");
   clicked = true;
-  await run(() => all('button').find((e) => /^Send( invitation)?$/i.test((e.innerText || '').trim()) && !e.disabled).click());
+  const sendAt = await run(() => { const e = all('button').find((x) => is(x, /^Send( invitation)?$/i) && !x.disabled); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; });
+  await page.mouse.click(sendAt.x, sendAt.y, { label: "Send invitation" });
   const after = await poll(() => {
     if (/weekly invitation limit|reached the weekly/i.test(bodyText())) return 'limit';
     const c = card(); return c && [...c.querySelectorAll('button, a')].filter(vis).some((e) => /^Pending\b|Pending, click to withdraw/i.test(label(e))) ? 'pending' : '';
