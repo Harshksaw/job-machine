@@ -126,6 +126,14 @@ def run_cycle(
     own = client is None
     # The full job list is about 3 MB; over a Tailscale relay it can take 30 s or more.
     http = client or httpx.Client(base_url=base, timeout=float(os.environ.get("JM_HTTP_TIMEOUT", "120")))
+
+    # Pipeline runs live on the VPS, not in this Mac's store: ask the API whether the run
+    # behind a "Claimed by pipeline <id>" activity has finished, so its claim stops blocking.
+    def _run_status(run_id: str) -> str | None:
+        resp = http.get(f"/api/pipeline/runs/{run_id}", headers=_headers())
+        return resp.json().get("status") if resp.status_code == 200 else None
+
+    job_store.PIPELINE_RUN_STATUS = _run_status
     sp = state_path or DEFAULT_STATE_PATH
     ts = time.time() if now is None else now
     state = _load_state(sp)

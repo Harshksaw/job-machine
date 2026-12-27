@@ -631,6 +631,8 @@ def delete_job(job_id: str) -> bool:
 
 CLAIM_WINDOW = timedelta(hours=2)
 _PIPELINE_CLAIM = re.compile(r"^pipeline (\S+)$")
+# Optional run id -> status lookup for runs the local store does not hold (set by Mac scripts).
+PIPELINE_RUN_STATUS: "Callable[[str], str | None] | None" = None
 
 
 def claim_released(event: JobActivity) -> bool:
@@ -653,8 +655,18 @@ def claim_released(event: JobActivity) -> bool:
     try:
         run = pipeline_store.get_run(match.group(1))
     except Exception:
-        return False
-    return run is not None and run.status in TERMINAL_STATUSES
+        run = None
+    if run is not None:
+        return run.status in TERMINAL_STATUSES
+    # 2026-12-27: Mac scripts read dossiers from the VPS, whose pipeline runs are not in the
+    # local store, so finished research held its claim for the full 2 hour window. They set
+    # PIPELINE_RUN_STATUS to ask the VPS API for the run's status instead.
+    if PIPELINE_RUN_STATUS is not None:
+        try:
+            return (PIPELINE_RUN_STATUS(match.group(1)) or "") in TERMINAL_STATUSES
+        except Exception:
+            return False
+    return False
 
 
 def claim_conflict(job: JobWorkspace, session: str, *, now: datetime | None = None) -> tuple[str, bool]:

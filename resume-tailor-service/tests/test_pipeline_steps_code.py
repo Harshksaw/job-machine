@@ -554,3 +554,17 @@ def test_code_steps_can_promote_status_once_the_full_pipeline_wires_them():
 def test_packet_code_pipeline_does_not_promote_status():
     brief = steps_code.PACKET_CODE_PIPELINE.steps[-1]
     assert brief.owns == ("research_brief",)
+
+
+def test_remote_pipeline_claim_released_through_the_run_status_hook(monkeypatch):
+    """On the Mac the VPS runs are not in the local store: the PIPELINE_RUN_STATUS hook
+    decides, so a finished remote research run stops holding the dossier for two hours."""
+    job = _job(company="Remote")
+    _activity(job, "Claimed by pipeline remoterun1", session="pipeline remoterun1", occurred_at=_ago(minutes=5))
+    job = job_store.get_job(job.id)
+    monkeypatch.setattr(job_store, "PIPELINE_RUN_STATUS", None)
+    assert job_store.claim_conflict(job, "mac fill worker")[0]
+    monkeypatch.setattr(job_store, "PIPELINE_RUN_STATUS", lambda run_id: "running")
+    assert job_store.claim_conflict(job, "mac fill worker")[0]
+    monkeypatch.setattr(job_store, "PIPELINE_RUN_STATUS", lambda run_id: "packet_ready")
+    assert job_store.claim_conflict(job, "mac fill worker")[0] == ""
