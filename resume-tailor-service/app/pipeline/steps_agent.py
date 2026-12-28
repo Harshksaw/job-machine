@@ -236,6 +236,15 @@ def is_outreach_eligible(ctx: StepContext) -> bool:
     return False
 
 
+def is_requested_outreach_eligible(ctx: StepContext) -> bool:
+    """For an outreach run someone queued on purpose: small companies get people search
+    at any fit (Harsh 2026-12-27: outreach targets small companies and their engineers);
+    big companies keep the packet rule (fit 8+)."""
+    if not _is_big_job(ctx.job):
+        return True
+    return is_outreach_eligible(ctx)
+
+
 # company_context
 
 
@@ -349,14 +358,28 @@ def form_fields_step(deps: tuple[str, ...] = (), *, http: ats.Http | None = None
 # people
 
 
+_EMAIL_RE = re.compile(r"^[^@\s<>,;]+@[^@\s<>,;]+\.[A-Za-z]{2,}$")
+
+
+def _opt_email(value: str) -> str:
+    cleaned = (value or "").strip().lower()
+    if not cleaned:
+        return ""
+    if not _EMAIL_RE.fullmatch(cleaned):
+        raise ValueError(f"invalid email address: {value!r}")
+    return cleaned
+
+
 class FoundPerson(BaseModel):
     name: str
     title: str = ""
     url: str
+    email: str = ""
     why: str = ""
 
     _name = field_validator("name")(_not_blank)
     _url = field_validator("url")(_url)
+    _email = field_validator("email")(_opt_email)
 
     @field_validator("title", "why")
     @classmethod
@@ -368,22 +391,28 @@ class PeopleOutput(BaseModel):
     people: list[FoundPerson] = Field(default_factory=list, max_length=MAX_PEOPLE)
 
 
-def _known(person: FoundPerson, existing) -> bool:
+def _find_known(person: FoundPerson, existing):
     for saved in existing:
         urls = {saved.linkedin_url, *(link.url for link in saved.links)} - {""}
-        if saved.name.strip().lower() == person.name.lower() or person.url in urls:
-            return True
-    return False
+        if (
+            saved.name.strip().lower() == person.name.lower()
+            or person.url in urls
+            or (person.email and (getattr(saved, "email", "") or "").lower() == person.email)
+        ):
+            return saved
+    return None
 
 
 def _finish_people(out: PeopleOutput, ctx: StepContext) -> StepResult:
     """Pin each person to the dossier, as POST /api/jobs/{id}/people does. Never
     contacts anyone: a person starts at "to-reach". Someone already saved for this
-    job (same name or URL) is left alone, so a resumed run adds no duplicates."""
+    job (same name, URL or email) is left alone, except a newly discovered public
+    email is backfilled when missing."""
     job = ctx.job
     session = f"pipeline {ctx.run.id}"
     big = _is_big_job(job)
     added = 0
+    emails_saved = 0
     skipped_execs = 0
     kept = []
     for person in out.people:
@@ -391,7 +420,24 @@ def _finish_people(out: PeopleOutput, ctx: StepContext) -> StepResult:
             skipped_execs += 1
             continue
         kept.append(person)
-        if _known(person, people_store.people_for_job(job.id, job.company, job.role)):
+        existing = _find_known(person, people_store.people_for_job(job.id, job.company, job.role))
+        if existing is not None:
+            if person.email and not (getattr(existing, "email", "") or "").strip():
+                people_store.update_person(existing.id, PersonInput(
+                    name=existing.name,
+                    title=existing.title or person.title,
+                    company=existing.company or job.company,
+                    role=existing.role or job.role,
+                    job_id=existing.job_id or job.id,
+                    email=person.email,
+                    linkedin_url=existing.linkedin_url,
+                    links=list(existing.links),
+                    status=existing.status,
+                    hook=existing.hook,
+                    message=existing.message,
+                    notes=existing.notes,
+                ))
+                emails_saved += 1
             continue
         saved = people_store.add_person(PersonInput(
             name=person.name,
@@ -399,24 +445,33 @@ def _finish_people(out: PeopleOutput, ctx: StepContext) -> StepResult:
             company=job.company,
             role=job.role,
             job_id=job.id,
+            email=person.email,
             linkedin_url=person.url if "linkedin.com/" in person.url else "",
             links=[Link(label="profile", url=person.url)],
             notes=person.why,
         ))
+        if person.email:
+            emails_saved += 1
         job_store.add_activity(job.id, JobActivityInput(
             kind="research",
             title=f"Added {saved.name} to reach",
             detail=f"{saved.name}" + (f", {saved.title}" if saved.title else "")
+            + (f" <{saved.email}>" if saved.email else "")
             + f" saved on this listing by {session}. Status {saved.status}.",
             session=session,
         ))
         added += 1
-    return StepResult(output={"people": [p.model_dump() for p in kept], "added": added, "skipped_execs": skipped_execs})
+    return StepResult(output={
+        "people": [p.model_dump() for p in kept],
+        "added": added,
+        "emails_saved": emails_saved,
+        "skipped_execs": skipped_execs,
+    })
 
 
-def people_step(deps: tuple[str, ...] = ()) -> StepSpec:
+def people_step(deps: tuple[str, ...] = (), when=None) -> StepSpec:
     return StepSpec("people", "agent", deps=deps, capability="web", schema=PeopleOutput,
-                    finish=_finish_people, when=is_outreach_eligible)
+                    finish=_finish_people, when=when or is_outreach_eligible)
 
 
 # outreach_draft
@@ -497,6 +552,7 @@ def _finish_outreach_draft(out: OutreachDraftOutput, ctx: StepContext) -> StepRe
                 company=match.company or job.company,
                 role=match.role or job.role,
                 job_id=match.job_id or job.id,
+                email=getattr(match, "email", "") or "",
                 linkedin_url=linkedin,
                 links=links,
                 status="queued",
@@ -533,6 +589,146 @@ def outreach_draft_step(deps: tuple[str, ...] = ()) -> StepSpec:
     return StepSpec("outreach_draft", "agent", deps=deps, capability="web",
                     schema=OutreachDraftOutput, finish=_finish_outreach_draft,
                     when=is_outreach_eligible)
+
+
+# email_draft (cold email outreach -> Dashboard Outbox, never auto-sends)
+
+
+class ColdEmailDraft(BaseModel):
+    name: str
+    title: str = ""
+    to: str
+    subject: str
+    body: str
+    note: str = ""
+
+    _name = field_validator("name")(_not_blank)
+
+    @field_validator("to")
+    @classmethod
+    def _check_to(cls, value: str) -> str:
+        addr = _opt_email(value)
+        if not addr:
+            raise ValueError("to email must not be blank")
+        return addr
+
+    @field_validator("title", "note")
+    @classmethod
+    def _clean(cls, value: str) -> str:
+        return _line(value)
+
+    @field_validator("subject")
+    @classmethod
+    def _check_subject(cls, value: str) -> str:
+        from app.house_style import strip_dashes, unhyphenate
+
+        raw = (value or "").strip()
+        if not raw:
+            raise ValueError("subject must not be blank")
+        if strip_dashes(raw) != raw:
+            raise ValueError("subject must not contain dashes")
+        if unhyphenate(raw) != raw:
+            raise ValueError("subject must not contain hyphenated words")
+        return _line(raw)
+
+    @field_validator("body")
+    @classmethod
+    def _check_body(cls, value: str) -> str:
+        from app.house_style import strip_dashes, unhyphenate
+
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise ValueError("body must not be blank")
+        if strip_dashes(cleaned) != cleaned:
+            raise ValueError("body must not contain dashes")
+        if unhyphenate(cleaned) != cleaned:
+            raise ValueError("body must not contain hyphenated words")
+        return cleaned
+
+
+class ColdEmailDraftOutput(BaseModel):
+    drafts: list[ColdEmailDraft] = Field(default_factory=list, max_length=MAX_PEOPLE)
+
+
+def _has_email_contact(ctx: StepContext) -> bool:
+    """Run email_draft only when outreach-eligible AND at least one non-exec contact has a saved email."""
+    if not is_outreach_eligible(ctx) or ctx.job is None:
+        return False
+    job = ctx.job
+    big = _is_big_job(job)
+    for person in people_store.people_for_job(job.id, job.company, job.role):
+        if not (getattr(person, "email", "") or "").strip():
+            continue
+        if big and is_exec_or_founder(person.title):
+            continue
+        return True
+    return False
+
+
+def _finish_email_draft(out: ColdEmailDraftOutput, ctx: StepContext) -> StepResult:
+    """Save cold email drafts to the dashboard Outbox (`app.mail.drafts`) with status 'draft'.
+    Never sends email automatically: Harsh previews and confirms each send via `app.mail.send`."""
+    from app.mail import drafts as mail_drafts
+
+    job = ctx.job
+    session = f"pipeline {ctx.run.id}"
+    big = _is_big_job(job)
+    existing_people = people_store.people_for_job(job.id, job.company, job.role)
+    existing_drafts = mail_drafts.list_drafts()
+    seen_keys = {
+        (addr.lower(), d.job_id)
+        for d in existing_drafts
+        for addr in (d.to or [])
+    }
+
+    created = 0
+    skipped_execs = 0
+    skipped_dupes = 0
+    kept = []
+    for draft in out.drafts:
+        if big and is_exec_or_founder(draft.title):
+            skipped_execs += 1
+            continue
+        if (draft.to.lower(), job.id) in seen_keys:
+            skipped_dupes += 1
+            continue
+        person = next(
+            (
+                p for p in existing_people
+                if (getattr(p, "email", "") or "").lower() == draft.to.lower()
+                or p.name.strip().lower() == draft.name.lower()
+            ),
+            None,
+        )
+        mail_drafts.add_draft(mail_drafts.DraftInput(
+            to=[draft.to],
+            subject=draft.subject,
+            body=draft.body,
+            job_id=job.id,
+            person_id=person.id if person else "",
+            note=draft.note or f"Cold outreach email for {draft.name}",
+        ))
+        seen_keys.add((draft.to.lower(), job.id))
+        kept.append(draft)
+        job_store.add_activity(job.id, JobActivityInput(
+            kind="outreach",
+            title=f"Drafted cold email for {draft.name} (in Outbox)",
+            detail=f"To: {draft.to} | Subject: {draft.subject}",
+            session=session,
+        ))
+        created += 1
+    return StepResult(output={
+        "drafts": [d.model_dump() for d in kept],
+        "created": created,
+        "skipped_execs": skipped_execs,
+        "skipped_dupes": skipped_dupes,
+    })
+
+
+def email_draft_step(deps: tuple[str, ...] = ()) -> StepSpec:
+    return StepSpec("email_draft", "agent", deps=deps, capability="reason",
+                    schema=ColdEmailDraftOutput, finish=_finish_email_draft,
+                    when=_has_email_contact)
 
 
 # review

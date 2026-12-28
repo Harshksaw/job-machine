@@ -93,6 +93,7 @@ class PersonInput(BaseModel):
     company: str
     role: str | None = None
     job_id: str = ""
+    email: str = ""
     linkedin_url: str = ""
     links: list[Link] = []
     status: str = "to-reach"

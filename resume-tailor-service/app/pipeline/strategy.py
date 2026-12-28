@@ -185,6 +185,25 @@ def build_strategy(days: int = 14, now: datetime | None = None) -> dict:
         })
     outreach_drafts.sort(key=lambda x: (not x["has_linkedin_url"], x["company"].lower(), x["name"].lower()))
 
+    # 4b. Cold email drafts waiting in dashboard Outbox
+    email_drafts: list[dict] = []
+    try:
+        from app.mail import drafts as mail_drafts
+
+        for d in mail_drafts.list_drafts(status="draft"):
+            job = jobs_by_id.get(d.job_id or "")
+            email_drafts.append({
+                "draft_id": d.id,
+                "to": list(d.to),
+                "subject": d.subject,
+                "company": job.company if job else "",
+                "role": job.role if job else "",
+                "job_id": d.job_id,
+                "person_id": d.person_id,
+            })
+    except Exception:
+        pass
+
     # 5. System blockers (unhealthy adapters, cooling quotas, active quarantines)
     system_blockers: list[dict] = []
     try:
@@ -236,6 +255,7 @@ def build_strategy(days: int = 14, now: datetime | None = None) -> dict:
             "ready_manual_ats": manual_ready,
             "applying_waiting": len(applying_handoffs),
             "outreach_awaiting_approval": len(outreach_drafts),
+            "email_drafts_waiting": len(email_drafts),
             "quarantined": len(quarantines),
         },
         "ats_breakdown": dict(ats_counts.most_common()),
@@ -243,6 +263,7 @@ def build_strategy(days: int = 14, now: datetime | None = None) -> dict:
         "pipeline_runs": dict(run_counts),
         "needs_harsh": {
             "outreach_drafts": outreach_drafts,
+            "email_drafts": email_drafts,
             "applying_handoffs": applying_handoffs,
             "manual_ready_high_fit": [item for _, item in manual_ready_high_fit[:20]],
             "system_blockers": system_blockers,
@@ -260,6 +281,7 @@ def render_markdown(report: dict) -> str:
         f"Window: last {report['window_days']} days | Dossiers: {t['dossiers']} | "
         f"Ready (Quick Fill): {t['ready_quick_fill']} | Ready (Manual ATS): {t['ready_manual_ats']} | "
         f"Applying waiting: {t['applying_waiting']} | Outreach queued: {t['outreach_awaiting_approval']} | "
+        f"Email Outbox: {t.get('email_drafts_waiting', 0)} | "
         f"Quarantined: {t['quarantined']}",
         "",
     ]
@@ -298,6 +320,16 @@ def render_markdown(report: dict) -> str:
         for p in nh["outreach_drafts"][:20]:
             li = "LinkedIn URL ok" if p["has_linkedin_url"] else "MISSING LinkedIn URL"
             lines.append(f"- {p['company']} ({p['job_role'] or p['role']}): {p['name']} [{li}]")
+    else:
+        lines.append("None.")
+    lines.append("")
+
+    lines.append(f"## Needs Harsh: Cold email drafts in Outbox ({len(nh.get('email_drafts') or [])})")
+    if nh.get("email_drafts"):
+        for d in nh["email_drafts"][:20]:
+            to_str = ", ".join(d.get("to") or [])
+            who = f"{d['company']} ({d['role']})" if d.get("company") else "General"
+            lines.append(f"- {who}: to `{to_str}` | {d['subject']}")
     else:
         lines.append("None.")
     lines.append("")

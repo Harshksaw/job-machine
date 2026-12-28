@@ -87,6 +87,7 @@ def _values(ctx: StepContext) -> dict[str, object]:
     known_people = [
         f"- {p.name}"
         + (f" ({p.title})" if p.title else "")
+        + (f" <{p.email}>" if getattr(p, "email", "") else "")
         + (f", {p.linkedin_url or (p.links[0].url if p.links else '')}" if (p.linkedin_url or p.links) else "")
         + (f": {p.notes}" if p.notes else "")
         for p in people_store.people_for_job(job.id, job.company, job.role)
