@@ -585,10 +585,10 @@ def _finish_outreach_draft(out: OutreachDraftOutput, ctx: StepContext) -> StepRe
     return StepResult(output={"drafts": [d.model_dump() for d in kept], "drafted": drafted, "skipped_execs": skipped_execs})
 
 
-def outreach_draft_step(deps: tuple[str, ...] = ()) -> StepSpec:
+def outreach_draft_step(deps: tuple[str, ...] = (), when=None) -> StepSpec:
     return StepSpec("outreach_draft", "agent", deps=deps, capability="web",
                     schema=OutreachDraftOutput, finish=_finish_outreach_draft,
-                    when=is_outreach_eligible)
+                    when=when or is_outreach_eligible)
 
 
 # email_draft (cold email outreach -> Dashboard Outbox, never auto-sends)

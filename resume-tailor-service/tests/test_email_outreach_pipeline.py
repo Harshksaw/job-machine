@@ -133,3 +133,14 @@ def test_email_draft_saves_to_outbox_dedupes_and_filters_big_company_execs(monke
     md = strategy.render_markdown(rep)
     assert "Cold email drafts in Outbox (1)" in md
     assert "sam@oracle.com" in md
+
+
+def test_requested_outreach_run_drafts_for_small_companies():
+    from types import SimpleNamespace
+    from app.pipeline import steps_agent
+    from app.pipeline.pipelines import outreach_steps
+    gates = {s.name: s.when for s in outreach_steps()}
+    assert gates["people"] is steps_agent.is_requested_outreach_eligible
+    assert gates["outreach_draft"] is steps_agent.is_requested_outreach_eligible
+    small = SimpleNamespace(job=SimpleNamespace(company="Vastian", priority="", company_context="", notes="", fit_score=7), outputs={})
+    assert steps_agent.is_requested_outreach_eligible(small)

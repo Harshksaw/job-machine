@@ -53,7 +53,7 @@ def outreach_steps() -> tuple[StepSpec, ...]:
     return (
         steps_code.claim_step(),
         steps_agent.people_step(deps=("claim",), when=steps_agent.is_requested_outreach_eligible),
-        steps_agent.outreach_draft_step(deps=("people",)),
+        steps_agent.outreach_draft_step(deps=("people",), when=steps_agent.is_requested_outreach_eligible),
         steps_agent.email_draft_step(deps=("people",)),
     )
 
