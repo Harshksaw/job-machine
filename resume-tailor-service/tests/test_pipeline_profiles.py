@@ -232,7 +232,7 @@ def test_outreach_draft_queues_one_outreach_run_per_dossier():
     assert profile_runner._dispatch_item(item, stage)[0] == "skipped"
     runs = store.list_runs(job.id)
     assert [r.pipeline for r in runs] == ["outreach"]
-    assert runs[0].steps and list(runs[0].steps) == ["claim", "people", "outreach_draft"]
+    assert runs[0].steps and list(runs[0].steps) == ["claim", "people", "outreach_draft", "email_draft"]
 
 
 def test_a_disabled_or_dry_profile_never_dispatches(monkeypatch):
