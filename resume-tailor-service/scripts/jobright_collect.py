@@ -59,7 +59,7 @@ const FEED_APIS = [
   (pos) => `/swan/recommend/list/jobs?refresh=false&sortCondition=0&position=${pos}&count=20`,
   (pos) => `/swan/recommend/list/jobs?position=${pos}&count=20`,
 ];
-const FEED_PAGES = 4;
+const FEED_PAGES = 12;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const jitter = (a, b) => a + Math.floor(Math.random() * (b - a));
 const fs = await import("node:fs/promises");
@@ -120,7 +120,10 @@ try {
   const ids = new Set();
   for (const make of FEED_APIS) {
     let got = 0;
-    for (let p = 0, pos = 0; p < FEED_PAGES && ids.size < MAX * 3; p++) {
+    // Pages past the ones already decided are read too, so a feed whose top is all known still
+    // yields new listings; the count that stops the loop is listings not seen before.
+    const unseen = () => [...ids].filter((id) => !KNOWN.has(String(id))).length;
+    for (let p = 0, pos = 0; p < FEED_PAGES && unseen() < MAX * 3; p++) {
       const path = make(pos);
       try {
         const res = await page.fetch(path, { timeout: 20000, headers: { accept: "application/json" } });
