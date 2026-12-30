@@ -30,12 +30,18 @@ The job is ineligible only when the posting clearly says one of these:
 - For a US restricted role, it explicitly says US citizens or green card holders only.
   Do NOT mark ineligible for "authorized to work in the US" or "no sponsorship". A posting
   that is silent on citizenship is eligible.
+- It explicitly says the hire must live or be located in the US: "US residents only",
+  "must reside in the US", "must be located in the US", "US based candidates only", or a
+  list of US states the hire must live in. Start the reason with "US location required".
+  A location line such as "Remote, United States" or "Remote (US)" alone is NOT this, and
+  neither is "authorized to work in the US".
 
 A request to work a team's local hours is a scheduling requirement. Only classify it as a residence restriction when the posting also limits where hires may live.
 
 A remote role limited to the residents of one or more countries is still eligible when
 Canada is not named:
-- US, UK, Australia, New Zealand or another country outside India and Europe: Tier A2,
+- UK, Australia, New Zealand, or the US without the residence wording above, or another
+  country outside India and Europe: Tier A2,
   set tier_a2 to true. It still needs a higher fit later.
 - Europe only (EU, EEA, Switzerland or elsewhere in Europe outside the UK): Tier E, set
   tier_e to true. It is kept and worked last.
