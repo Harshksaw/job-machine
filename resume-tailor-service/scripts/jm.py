@@ -80,24 +80,25 @@ def excluded(args) -> list[str]:
     return exclude
 
 
-# --startups: small company roles only. The job list carries no headcount, so this goes by the
-# source (boards that list early stage companies), a founding or startup role title, and a
-# short list of big names. YC listings stay out while the YC application quota is limited.
-STARTUP_SOURCES = ("Wellfound", "a16z", "Hacker News", "Remote OK")
+# --startups: small company roles only, from any source (2026-12-30: the old source list
+# matched only Wellfound and a few boards, so LinkedIn and board startups never showed up).
+# Big names, low priority, a stated headcount of 1,000+ in the notes, YC listings (quota
+# limited) and staffing or blocked firms stay out.
 BIG_COMPANIES = ("stripe", "reddit", "twilio", "dropbox", "doordash", "adobe", "canonical", "affirm",
                  "deloitte", "cgi", "texas instruments", "warner music", "bentley systems", "asics",
                  "keywords studios", "td ", "supabase", "gitlab", "tailscale", "mercor", "handshake")
 
 
 def small_startup(job: dict) -> bool:
-    name = f"{job['company'].lower()} "
+    from app.ranking import is_big_company, is_blocked_company, is_yc_listing
+
+    company = job.get("company") or ""
     source = job.get("source") or ""
-    if job.get("priority") == "low" or any(big in name for big in BIG_COMPANIES):
+    if any(big in f"{company.lower()} " for big in BIG_COMPANIES) or is_blocked_company(company):
         return False
-    if source.startswith(("YC", "Y Combinator")):
+    if source.startswith(("YC", "Y Combinator")) or is_yc_listing(source, company, job.get("job_url") or ""):
         return False
-    role = job["role"].lower()
-    return source.startswith(STARTUP_SOURCES) or "founding" in role or "startup" in role
+    return not is_big_company(company, job.get("priority") or "", job.get("notes") or "")
 
 
 def pick(args) -> int:

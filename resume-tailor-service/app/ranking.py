@@ -61,6 +61,12 @@ BLOCKED_COMPANIES = frozenset({
 
 # Employers counted as big companies (1,000+ staff; worked at lower priority after small startups).
 BIG_NAMES = frozenset({
+    # Large employers that reached the ready list on 2026-12-30.
+    "optum", "unitedhealth", "unitedhealth group", "venmo", "highmark health", "iheartmedia",
+    "bnsf railway", "cencora", "zayo group", "gainwell technologies", "insperity", "bae systems",
+    "lumen technologies", "shi international", "sophos", "surescripts", "skydance", "relativity",
+    "security benefit", "jeppesen foreflight", "jeppesen", "hagerty", "milliman", "hunter industries",
+    "vercel", "huntington national bank", "truist", "the home depot", "elevenlabs",
     "google", "alphabet", "amazon", "aws", "microsoft", "meta", "apple", "netflix", "oracle",
     "ibm", "salesforce", "adobe", "intel", "nvidia", "cisco", "sap", "dell", "vmware", "uber",
     "lyft", "airbnb", "stripe", "shopify", "paypal", "ebay", "linkedin", "tesla", "spotify",
