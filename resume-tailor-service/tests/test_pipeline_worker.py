@@ -294,6 +294,19 @@ def test_start_from_env_starts_nothing_unless_pipeline_workers_is_positive(monke
         assert pool.size == size and pool.started
 
 
+def test_claim_next_prioritizes_tasks_then_packets_then_outreach():
+    job = _job()
+    # Created oldest -> newest: outreach first, then packet, then task.
+    r_out = store.create_run(job.id, "outreach", ["claim"])
+    r_pkt = store.create_run(job.id, "packet", ["claim"])
+    r_task = store.create_run(tasks.task_job_id("mail_sync"), "mail_sync", ["mail_fetch"])
+    pool = _pool({})
+    assert pool.claim_next("w1").id == r_task.id
+    assert pool.claim_next("w2").id == r_pkt.id
+    assert pool.claim_next("w3").id == r_out.id
+    assert pool.claim_next("w4") is None
+
+
 def test_app_lifespan_starts_and_stops_the_pool_only_when_enabled(monkeypatch):
     from fastapi.testclient import TestClient
 

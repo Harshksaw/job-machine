@@ -526,6 +526,14 @@ def reconcile_once(
             for p in all_people
             if p.job_id and (p.status or "").lower() in OUTREACH_DONE_PEOPLE_STATUSES
         }
+        try:
+            from app.mail import drafts as mail_drafts
+
+            jobs_with_email_draft = {
+                d.job_id for d in mail_drafts.list_drafts() if d.job_id
+            }
+        except Exception:
+            jobs_with_email_draft = set()
         outreach_candidates = []
         for job in all_jobs:
             if (
@@ -533,6 +541,7 @@ def reconcile_once(
                 or job.id in active_job_ids
                 or job.id in processed_outreach_job_ids
                 or job.id in jobs_with_outreach_people
+                or job.id in jobs_with_email_draft
             ):
                 continue
             if is_quarantined(job.id, now=ts) is not None:
@@ -543,14 +552,12 @@ def reconcile_once(
             if _outside_us_target(job):
                 continue
             ranked = ranking.rank_job(job)
-            big_good = (
-                ranked.effort == "standard"
-                and (job.fit_score or 0) >= 8
-                and ranking.is_big_company(
-                    job.company, job.priority, f"{job.company_context or ''} {job.notes or ''}"
-                )
+            is_big = ranking.is_big_company(
+                job.company, job.priority, f"{job.company_context or ''} {job.notes or ''}"
             )
-            if ranked.effort != "high_touch" and not big_good:
+            big_good = ranked.effort == "standard" and (job.fit_score or 0) >= 8 and is_big
+            small_email_target = (job.fit_score or 0) >= 6 and not is_big
+            if ranked.effort != "high_touch" and not big_good and not small_email_target:
                 continue
             outreach_candidates.append((ranked.sort_key, job))
         outreach_candidates.sort(key=lambda pair: pair[0])

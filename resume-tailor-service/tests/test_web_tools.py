@@ -83,7 +83,28 @@ def test_github_org_people_returns_members_and_repos(monkeypatch):
         return httpx.Response(200, json=[{"name": "core-api"}, {"name": "sdk"}])
 
     rows = web_tools.github_org_people("acme-inc", limit=5, client=_client(handler))
-    assert rows == [{"name": "dana", "title": "GitHub org member (acme-inc)", "url": "https://github.com/dana", "repos": "core-api, sdk"}]
+    assert rows == [{"name": "dana", "title": "GitHub org member (acme-inc)", "url": "https://github.com/dana", "email": "", "repos": "core-api, sdk"}]
+
+
+def test_github_org_people_extracts_public_email_and_skips_noreply():
+    def handler(req):
+        url = str(req.url)
+        if "public_members" in url:
+            return httpx.Response(200, json=[
+                {"login": "dana", "html_url": "https://github.com/dana"},
+                {"login": "sam", "html_url": "https://github.com/sam"},
+            ])
+        if "/users/dana" in url:
+            return httpx.Response(200, json={"name": "Dana Lee", "email": "Dana@Acme.dev"})
+        if "/users/sam" in url:
+            return httpx.Response(200, json={"name": "Sam Patel", "email": "12345+sam@users.noreply.github.com"})
+        return httpx.Response(200, json=[{"name": "core-api"}])
+
+    rows = web_tools.github_org_people("acme-inc", limit=5, client=_client(handler))
+    assert rows == [
+        {"name": "Dana Lee", "title": "GitHub org member (acme-inc)", "url": "https://github.com/dana", "email": "dana@acme.dev", "repos": "core-api"},
+        {"name": "Sam Patel", "title": "GitHub org member (acme-inc)", "url": "https://github.com/sam", "email": "", "repos": "core-api"},
+    ]
 
 
 def test_fetch_page_refuses_private_and_loopback_hosts(monkeypatch):

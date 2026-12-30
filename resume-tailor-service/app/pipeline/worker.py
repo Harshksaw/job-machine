@@ -175,6 +175,18 @@ def _default_chain() -> runner.Chain:
     return router.make_chain(health=router.HEALTH)
 
 
+def _claim_priority(run: Run) -> tuple[int, str]:
+    """Task runs (mail_sync, discovery) first, then packet runs, then outreach runs;
+    FIFO by created_at within each class so a deep outreach queue never starves mail or packets."""
+    if run.job_id.startswith("task:"):
+        rank = 0
+    elif run.pipeline == "packet":
+        rank = 1
+    else:
+        rank = 2
+    return (rank, run.created_at)
+
+
 class WorkerPool:
     def __init__(self, size: int, *, pipeline_for: Callable[[str], Pipeline | None] = pipeline_for,
                  chain: runner.Chain | None = None,
@@ -283,7 +295,7 @@ class WorkerPool:
 
     def claim_next(self, owner: str) -> Run | None:
         queued = [run for run in store.list_runs() if run.status == "queued"]
-        for run in sorted(queued, key=lambda r: r.created_at):  # oldest first
+        for run in sorted(queued, key=_claim_priority):
             if store.claim(run.id, owner):
                 return run
         return None

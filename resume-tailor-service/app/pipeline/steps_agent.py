@@ -661,9 +661,8 @@ class ColdEmailDraftOutput(BaseModel):
     drafts: list[ColdEmailDraft] = Field(default_factory=list, max_length=MAX_PEOPLE)
 
 
-def _has_email_contact(ctx: StepContext) -> bool:
-    """Run email_draft only when outreach-eligible AND at least one non-exec contact has a saved email."""
-    if not is_outreach_eligible(ctx) or ctx.job is None:
+def _has_saved_non_exec_email(ctx: StepContext) -> bool:
+    if ctx.job is None:
         return False
     job = ctx.job
     big = _is_big_job(job)
@@ -674,6 +673,21 @@ def _has_email_contact(ctx: StepContext) -> bool:
             continue
         return True
     return False
+
+
+def _has_email_contact(ctx: StepContext) -> bool:
+    """Run email_draft only when outreach-eligible AND at least one non-exec contact has a saved email."""
+    if not is_outreach_eligible(ctx):
+        return False
+    return _has_saved_non_exec_email(ctx)
+
+
+def has_requested_email_contact(ctx: StepContext) -> bool:
+    """For an outreach run: draft cold emails for any small company (regardless of fit)
+    or fit 8+ big company that has a non-exec contact with a saved email."""
+    if not is_requested_outreach_eligible(ctx):
+        return False
+    return _has_saved_non_exec_email(ctx)
 
 
 def _finish_email_draft(out: ColdEmailDraftOutput, ctx: StepContext) -> StepResult:
@@ -736,10 +750,10 @@ def _finish_email_draft(out: ColdEmailDraftOutput, ctx: StepContext) -> StepResu
     })
 
 
-def email_draft_step(deps: tuple[str, ...] = ()) -> StepSpec:
+def email_draft_step(deps: tuple[str, ...] = (), when=None) -> StepSpec:
     return StepSpec("email_draft", "agent", deps=deps, capability="reason",
                     schema=ColdEmailDraftOutput, finish=_finish_email_draft,
-                    when=_has_email_contact)
+                    when=when or _has_email_contact)
 
 
 # review

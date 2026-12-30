@@ -142,5 +142,23 @@ def test_requested_outreach_run_drafts_for_small_companies():
     gates = {s.name: s.when for s in outreach_steps()}
     assert gates["people"] is steps_agent.is_requested_outreach_eligible
     assert gates["outreach_draft"] is steps_agent.is_requested_outreach_eligible
-    small = SimpleNamespace(job=SimpleNamespace(company="Vastian", priority="", company_context="", notes="", fit_score=7), outputs={})
+    assert gates["email_draft"] is steps_agent.has_requested_email_contact
+    small = SimpleNamespace(job=SimpleNamespace(id="j-small", company="Vastian", role="Engineer", priority="", company_context="", notes="", fit_score=6), outputs={})
     assert steps_agent.is_requested_outreach_eligible(small)
+
+
+def test_has_requested_email_contact_allows_fit_6_small_startup(monkeypatch):
+    from types import SimpleNamespace
+    from app import people_store
+    from app.pipeline import steps_agent
+
+    small = SimpleNamespace(
+        job=SimpleNamespace(id="j-small", company="Vastian", role="Engineer", priority="", company_context="", notes="", fit_score=6),
+        outputs={},
+    )
+    monkeypatch.setattr(
+        people_store,
+        "people_for_job",
+        lambda jid, c, r: [SimpleNamespace(title="Senior Engineer", email="dev@vastian.com")],
+    )
+    assert steps_agent.has_requested_email_contact(small) is True

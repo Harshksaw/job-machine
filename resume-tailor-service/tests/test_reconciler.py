@@ -272,11 +272,13 @@ def test_reconciler_auto_enqueues_high_touch_outreach_in_remaining_slots(monkeyp
     monkeypatch.setattr(people_store, "STORE_PATH", tmp_path / "people.json")
     monkeypatch.setattr(workflows, "recent", lambda: [])
     monkeypatch.setattr(reconciler, "_healthy_adapter_available", lambda cfg: True)
-    cfg = config.load_config().model_copy(update={"workers": 3})
+    cfg = config.load_config().model_copy(update={"workers": 4})
     monkeypatch.setattr(config, "load_config", lambda: cfg)
 
     high_ready = _job(company="SmallHigh", fit=9, status="ready")
-    low_ready = _job(company="MidFit", fit=7, status="ready")
+    mid_ready = _job(company="MidFit", fit=7, status="ready")
+    too_low = _job(company="TooLow", fit=5, status="ready")
+    big_mid = _job(company="Google", fit=7, status="ready")
     already_queued = _job(company="HasDraft", fit=9, status="applied")
     people_store.add_person(PersonInput(
         name="Pat Doe", company="HasDraft", role="Founder",
@@ -289,10 +291,11 @@ def test_reconciler_auto_enqueues_high_touch_outreach_in_remaining_slots(monkeyp
         enqueue_outreach_fn=lambda jid: outreach_q.append(jid),
     )
     assert packet_q == []
-    assert outreach_q == [high_ready.id]
-    assert low_ready.id not in outreach_q
+    assert outreach_q == [high_ready.id, mid_ready.id]
+    assert too_low.id not in outreach_q
+    assert big_mid.id not in outreach_q
     assert already_queued.id not in outreach_q
-    assert report["active_outreach_runs"] == 1
+    assert report["active_outreach_runs"] == 2
     assert any(a["kind"] == "enqueue_outreach" and a["job_id"] == high_ready.id for a in report["actions"])
 
 

@@ -54,7 +54,7 @@ def outreach_steps() -> tuple[StepSpec, ...]:
         steps_code.claim_step(allow_applied=True),
         steps_agent.people_step(deps=("claim",), when=steps_agent.is_requested_outreach_eligible),
         steps_agent.outreach_draft_step(deps=("people",), when=steps_agent.is_requested_outreach_eligible),
-        steps_agent.email_draft_step(deps=("people",)),
+        steps_agent.email_draft_step(deps=("people",), when=steps_agent.has_requested_email_contact),
     )
 
 

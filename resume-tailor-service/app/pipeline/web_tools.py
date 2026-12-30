@@ -196,10 +196,25 @@ def github_org_people(org: str, *, limit: int = 5, client: httpx.Client | None =
             login = str(member.get("login") or "").strip()
             url = str(member.get("html_url") or "").strip()
             if login and url:
+                display_name = login
+                public_email = ""
+                try:
+                    user_resp = http.get(f"https://api.github.com/users/{login}", headers=headers)
+                    if user_resp.status_code == 200 and isinstance(user_resp.json(), dict):
+                        user_data = user_resp.json()
+                        raw_name = str(user_data.get("name") or "").strip()
+                        if raw_name:
+                            display_name = raw_name
+                        raw_email = str(user_data.get("email") or "").strip().lower()
+                        if raw_email and "@" in raw_email and not raw_email.endswith("noreply.github.com"):
+                            public_email = raw_email
+                except Exception:
+                    pass
                 out.append({
-                    "name": login,
+                    "name": display_name,
                     "title": f"GitHub org member ({org})",
                     "url": url,
+                    "email": public_email,
                     "repos": repos_summary,
                 })
         return out
