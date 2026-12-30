@@ -13,20 +13,22 @@ are never returned: only whether the named env var is set.
 """
 from __future__ import annotations
 
+import logging
 import time
 import uuid
 
 from fastapi import APIRouter, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
-from app import job_store
-from app.llm import DIRECT_STEPS
+from app import job_store, wording
+from app.errors import ClaudeCliError
+from app.llm import DIRECT_STEPS, LlmUnavailableError
 from app.mail import drafts as mail_drafts
 from app.mail import send as mail_send
 from app.mail import store as mail_store
 from app.mail.gmail import GmailError, GmailNotConfigured
 from app.pipeline import adapters as adapters_module
-from app.pipeline import config, funnel, quotas, reconciler, stats, store, strategy, tasks, worker
+from app.pipeline import config, funnel, quotas, reconciler, stats, store, strategy, tasks, watcher, worker
 from app.pipeline.pipelines import OUTREACH_PIPELINE, PACKET_PIPELINE
 from app.pipeline.adapters import build_adapter
 from app.pipeline.config import PipelineConfig
@@ -392,12 +394,27 @@ def post_mail_draft(data: mail_drafts.DraftInput, x_job_machine: str | None = He
 def put_mail_draft(draft_id: str, data: mail_drafts.DraftInput,
                    x_job_machine: str | None = Header(default=None)) -> dict:
     _require_dashboard(x_job_machine)
+    current = mail_drafts.get_draft(draft_id)
     try:
         draft = mail_drafts.update_draft(draft_id, data)
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     if draft is None:
         raise HTTPException(status_code=404, detail="draft not found")
+    if current is not None and (
+        current.body.strip() != draft.body.strip()
+        or current.subject.strip() != draft.subject.strip()
+    ):
+        try:
+            wording.record_edit(
+                "email",
+                f"Subject: {current.subject}\n{current.body}",
+                f"Subject: {draft.subject}\n{draft.body}",
+                job_id=draft.job_id,
+                person_id=draft.person_id,
+            )
+        except Exception:
+            logging.getLogger(__name__).exception("failed to record email wording edit", extra={"draft_id": draft_id})
     return draft.model_dump()
 
 
@@ -598,3 +615,123 @@ def post_reconciler_run(data: ReconcileRequest | None = None, x_job_machine: str
 def delete_quarantine(job_id: str, x_job_machine: str | None = Header(default=None)) -> dict:
     _require_dashboard(x_job_machine)
     return {"cleared": reconciler.clear_quarantine(job_id), "job_id": job_id}
+
+
+# --- Unified Watcher & Wording Feedback ------------------------------------------------
+
+
+@router.get("/watcher")
+def get_watcher() -> dict:
+    """Unified zero-token supervisor snapshot across pipelines, pacing, quotas, workflows, and wording."""
+    return watcher.inspect()
+
+
+@router.post("/watcher/run")
+def post_watcher_run(data: ReconcileRequest | None = None, x_job_machine: str | None = Header(default=None)) -> dict:
+    _require_dashboard(x_job_machine)
+    opts = data or ReconcileRequest()
+    cycle_report = reconciler.reconcile_once(dry_run=opts.dry_run, auto_refill=opts.auto_refill)
+    return {**cycle_report, "watcher": watcher.inspect()}
+
+
+class WordingRuleRequest(BaseModel):
+    rule: str
+    scope: wording.Scope = "all"
+    note: str = ""
+    source: wording.EntrySource = "user"
+    enabled: bool = True
+
+
+class WordingEditRequest(BaseModel):
+    scope: wording.Scope = "all"
+    before: str
+    after: str
+    note: str = ""
+    job_id: str = ""
+    person_id: str = ""
+    company: str = ""
+    role: str = ""
+    source: wording.EntrySource = "user"
+
+
+class WordingUpdateRequest(BaseModel):
+    enabled: bool | None = None
+    rule: str | None = None
+    note: str | None = None
+    scope: wording.Scope | None = None
+
+
+@router.get("/wording")
+def get_wording(
+    kind: str = "",
+    scope: str = "",
+    enabled_only: bool = False,
+) -> list[dict]:
+    return [entry.model_dump(mode="json") for entry in wording.list_entries(kind=kind, scope=scope, enabled_only=enabled_only)]
+
+
+@router.post("/wording/rules", status_code=201)
+def post_wording_rule(data: WordingRuleRequest, x_job_machine: str | None = Header(default=None)) -> dict:
+    _require_dashboard(x_job_machine)
+    try:
+        entry = wording.add_rule(data.rule, data.scope, note=data.note, source=data.source, enabled=data.enabled)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return entry.model_dump(mode="json")
+
+
+@router.post("/wording/edits", status_code=201)
+def post_wording_edit(data: WordingEditRequest, x_job_machine: str | None = Header(default=None)) -> dict:
+    _require_dashboard(x_job_machine)
+    entry = wording.record_edit(
+        data.scope,
+        data.before,
+        data.after,
+        note=data.note,
+        job_id=data.job_id,
+        person_id=data.person_id,
+        company=data.company,
+        role=data.role,
+        source=data.source,
+    )
+    if entry is None:
+        raise HTTPException(status_code=422, detail="before and after must both be non-empty and different")
+    return entry.model_dump(mode="json")
+
+
+@router.patch("/wording/{entry_id}")
+def patch_wording_entry(entry_id: str, data: WordingUpdateRequest, x_job_machine: str | None = Header(default=None)) -> dict:
+    _require_dashboard(x_job_machine)
+    try:
+        entry = wording.update_entry(
+            entry_id,
+            enabled=data.enabled,
+            rule=data.rule,
+            note=data.note,
+            scope=data.scope,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if entry is None:
+        raise HTTPException(status_code=404, detail="wording entry not found")
+    return entry.model_dump(mode="json")
+
+
+@router.delete("/wording/{entry_id}", status_code=204)
+def delete_wording_entry(entry_id: str, x_job_machine: str | None = Header(default=None)) -> Response:
+    _require_dashboard(x_job_machine)
+    if not wording.delete_entry(entry_id):
+        raise HTTPException(status_code=404, detail="wording entry not found")
+    return Response(status_code=204)
+
+
+@router.post("/wording/synthesize")
+def post_wording_synthesize(x_job_machine: str | None = Header(default=None)) -> dict:
+    _require_dashboard(x_job_machine)
+    try:
+        proposed = wording.synthesize_rules()
+    except (LlmUnavailableError, ClaudeCliError) as exc:
+        raise HTTPException(status_code=502, detail=f"synthesis failed: {exc}") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"synthesis failed: {exc}") from exc
+    return {"proposed": [entry.model_dump(mode="json") for entry in proposed]}

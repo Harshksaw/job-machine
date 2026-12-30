@@ -8,7 +8,7 @@ from typing import Callable
 
 from pydantic import ValidationError
 
-from app import standing_answers, traceability
+from app import standing_answers, traceability, wording
 from app.bank import ResumeBank
 from app import llm
 from app.errors import JobGenerationError
@@ -336,6 +336,11 @@ def _kit_prompt(
             + "\n".join(f"- {error}" for error in previous_errors)
             + "\nReturn a corrected JSON object.\n"
         )
+    feedback = wording.prompt_block("cover_letter")
+    feedback_section = (
+        f"\nCandidate wording preferences and past corrections (follow strictly):\n{feedback}\n"
+        if feedback else ""
+    )
     return f"""Build a rigorous application kit for one real candidate and one job.
 
 Company: {job.company}
@@ -349,7 +354,7 @@ Job description:
 
 Candidate source ledger (the ONLY allowed candidate facts):
 {_describe_sources(sources)}
-
+{feedback_section}
 Rules:
 1. Never invent experience, skills, dates, numbers, education, authorization,
    preferences, or company facts. Candidate proof must cite source_ids above.
@@ -519,6 +524,11 @@ def _answer_prompt(
             + "\n".join(f"- {error}" for error in previous_errors)
             + "\nCorrect it.\n"
         )
+    feedback = wording.prompt_block("answer")
+    feedback_section = (
+        f"\nCandidate wording preferences and past corrections (follow strictly):\n{feedback}\n"
+        if feedback else ""
+    )
     return f"""Draft one truthful application-form answer.
 
 Company: {job.company}
@@ -532,7 +542,7 @@ Constraints from the form/user:
 
 Verified candidate sources:
 {_describe_sources(sources)}
-
+{feedback_section}
 Use only verified candidate facts and relevant company/JD context. Answer the
 question immediately, then support it with the smallest useful amount of
 specific evidence. Do not add a greeting or sign-off. Do not invent. Cite every

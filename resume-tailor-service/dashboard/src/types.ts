@@ -490,3 +490,87 @@ export interface LiveSnapshot {
   running: LiveStep[];
   queued: number;
 }
+
+export interface PlanHeadroom {
+  family: string;
+  remaining_pct: number;
+  resets_in_seconds: number | null;
+  harvest_boost: boolean;
+  windows: Record<string, { used_pct: number; resets_in_seconds: number | null }>;
+}
+
+export interface WatcherPacing {
+  configured: number;
+  recommended: number;
+  reason: string;
+  healthy_adapters: string[];
+  cooling_adapters: { adapter: string; reason: string; until?: string | null; cooldown_seconds?: number }[];
+  harvest_boost: string[];
+  dynamic_pacing_enabled: boolean;
+}
+
+export interface WatcherDeferredRun {
+  run_id: string;
+  job_id: string;
+  pipeline: string;
+  step: string;
+  reason: string;
+  retry_in_seconds: number | null;
+}
+
+export interface StuckApplyingItem {
+  job_id: string;
+  company: string;
+  role: string;
+  fit_score: number | null;
+  hours_stuck: number;
+  space_id: number | null;
+  next_action: string;
+}
+
+export interface WatcherSnapshot {
+  at: string;
+  pacing: WatcherPacing;
+  plan_limits: Record<string, PlanHeadroom | null>;
+  pipelines: {
+    counts: Record<string, number>;
+    active: number;
+    transient_deferred: WatcherDeferredRun[];
+    transient_deferred_count: number;
+  };
+  workflows: {
+    active: number;
+    stalled: number;
+    blocked: number;
+    completed: number;
+  };
+  stuck_applying: StuckApplyingItem[];
+  stuck_applying_count: number;
+  wording: {
+    active_rules: number;
+    proposed_rules: number;
+    unsynthesized_edits: number;
+    total_edits: number;
+  };
+}
+
+export type WordingScope = "all" | "cover_letter" | "answer" | "outreach" | "email";
+
+export interface WordingEntry {
+  id: string;
+  kind: "rule" | "edit";
+  scope: WordingScope;
+  rule: string;
+  before: string;
+  after: string;
+  note: string;
+  source: "user" | "auto_edit" | "synthesized" | "mcp";
+  job_id: string;
+  person_id: string;
+  company: string;
+  role: string;
+  enabled: boolean;
+  synthesized: boolean;
+  created_at: string;
+  updated_at: string;
+}

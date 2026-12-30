@@ -18,6 +18,7 @@ import {
 import type { PipelineWorkerStatus } from "../types";
 import AgentsSettings from "./AgentsSettings";
 import RunProfiles from "./RunProfiles";
+import WordingFeedback from "./WordingFeedback";
 
 const STATUS_STYLE: Record<ConnectionResult["status"], { dot: string; text: string; label: string }> = {
   ok: { dot: "bg-teal-600", text: "text-teal-300", label: "OK" },
@@ -382,6 +383,7 @@ export default function Settings() {
       </section>
 
       <AgentsSettings />
+      <WordingFeedback />
       <RunProfiles />
 
       {telemetry && (

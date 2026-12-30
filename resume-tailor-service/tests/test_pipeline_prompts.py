@@ -99,3 +99,24 @@ def test_unknown_step_has_no_template():
 def test_the_default_ledger_is_the_committed_resume_bank():
     ledger = _REAL_LEDGER()
     assert ledger.startswith("- ") and "profile.name" in ledger
+
+
+def test_jd_truncation_respects_step_budget():
+    long_jd = "A" * 12000
+    text, _ = prompts.render("outreach_draft", _ctx(jd_text=long_jd), {})
+    # outreach_draft does not even need jd_text; check eligibility which renders jd_text capped at 6000.
+    elig, _ = prompts.render("eligibility", _ctx(jd_text=long_jd), {})
+    assert "[truncated for token budget]" in elig
+    assert "A" * 7000 not in elig
+    assert "{{" not in text
+
+
+def test_wording_feedback_injects_into_outreach_and_review(monkeypatch, tmp_path):
+    from app import wording
+
+    monkeypatch.setattr(wording, "STORE_PATH", tmp_path / "wording.json")
+    wording.add_rule("Keep notes under 200 characters.", scope="outreach")
+    text, _ = prompts.render("outreach_draft", _ctx(), {})
+    assert "Keep notes under 200 characters." in text
+    rev, _ = prompts.render("review", _ctx(), {})
+    assert "Keep notes under 200 characters." in rev

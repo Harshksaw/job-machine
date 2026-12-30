@@ -73,6 +73,78 @@ _STACK_LIST = re.compile(
 )
 
 
+# High-precision STRONG patterns ported from avoiding-ai-writing-tells/scripts/check.py.
+_AI_TELL_RULES: tuple[tuple[str, re.Pattern, str], ...] = (
+    (
+        "negative parallelism",
+        re.compile(r"\bnot\s+(?:only|just|merely|simply)\b.{0,90}?\bbut\b", re.I),
+        "say the second half only",
+    ),
+    (
+        "negative parallelism",
+        re.compile(r"\b(?:isn|wasn|aren)['’]t\s+(?:just|only|merely|simply)\b", re.I),
+        "say the second half only",
+    ),
+    (
+        "copula inflation",
+        re.compile(r"\b(?:serves?|served|stands?|stood)\s+as\s+(?:a|an|the)\b", re.I),
+        'write "is"',
+    ),
+    (
+        "copula inflation",
+        re.compile(r"\bboasts?\b|\bboasting\b", re.I),
+        'write "has"',
+    ),
+    (
+        "hype tail",
+        re.compile(r",\s+(?:highlighting|underscoring|showcasing|cementing|solidifying|symbolizing|illustrating|reinforcing)\b", re.I),
+        "cut the tail or state a plain fact",
+    ),
+    (
+        "inflated significance",
+        re.compile(r"\bplays?\s+an?\s+(?:vital|crucial|pivotal|key|significant|important|essential|critical)\s+role\b", re.I),
+        "say what it does with a concrete example",
+    ),
+    (
+        "inflated significance",
+        re.compile(r"\bbroader\s+(?:trends?|landscape|context|ecosystem|implications)\b|\bpav(?:es|ing|ed)\s+the\s+way\b|\bshap(?:es|ing|ed)\s+the\s+future\b|\bsetting\s+the\s+stage\s+for\b", re.I),
+        "tie it to one specific fact or cut",
+    ),
+    (
+        "summary chatter",
+        re.compile(r"(?:^|[.!?]\s+)(?:in\s+(?:conclusion|summary)|to\s+(?:sum\s+up|summari[sz]e|conclude)|all\s+in\s+all)\b", re.I),
+        "stop when the point is made",
+    ),
+    (
+        "chatbot disclaimer",
+        re.compile(r"\bit(?:['’]s|\s+is)\s+(?:important|worth|crucial|essential|vital)\s+to\s+(?:note|remember|mention|understand|recognize|emphasize)\b|\bhere(?:['’]s|\s+is|\s+are)\s+(?:a|an|the|your|some)\s+[^.:\n]{0,50}(?:draft|version|summary|rewrite|revised)\b", re.I),
+        "state the point without preamble",
+    ),
+    (
+        "unresolved placeholder",
+        re.compile(r"\[(?:your|company|hiring|recipient|insert|date|name|role|position|job)[^\]]{0,30}\]|\blorem\s+ipsum\b", re.I),
+        "fill it in or delete it",
+    ),
+)
+
+
+def ai_tell_errors(text: str, label: str) -> list[str]:
+    """Check text for high-precision AI writing patterns from the avoiding-ai-writing-tells skill."""
+    errors: list[str] = []
+    seen: set[str] = set()
+    content = text or ""
+    for category, pattern, hint in _AI_TELL_RULES:
+        match = pattern.search(content)
+        if not match:
+            continue
+        snippet = " ".join(match.group(0).split())[:60]
+        msg = f"{label} has AI writing pattern ({category}: {snippet!r}); {hint}"
+        if msg not in seen:
+            seen.add(msg)
+            errors.append(msg)
+    return errors
+
+
 def voice_errors(text: str, label: str) -> list[str]:
     lowered = text.lower()
     errors = [
@@ -80,6 +152,9 @@ def voice_errors(text: str, label: str) -> list[str]:
         for tell in AI_TELLS
         if tell in lowered
     ]
+    for err in ai_tell_errors(text, label):
+        if err not in errors:
+            errors.append(err)
     if _STACK_LIST.search(text):
         errors.append(
             f"{label} lists a tech stack; name at most two tools and lead with what changed for users"

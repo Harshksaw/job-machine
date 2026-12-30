@@ -11,9 +11,11 @@ import {
   getPipelineStats,
   getPipelineWorker,
   getReconcilerStatus,
+  getWatcherStatus,
   listPipelineAdapters,
   listPipelineRuns,
   retryPipelineRun,
+  runWatcherCycle,
   triggerReconciler,
   type QuotaRow,
   type ReconcilerStatus,
@@ -36,6 +38,7 @@ import type {
   PipelineRunSummary,
   PipelineStats,
   PipelineWorkerStatus,
+  WatcherSnapshot,
 } from "../types";
 import BatchPanel from "./BatchPanel";
 import Gantt from "./Gantt";
@@ -170,6 +173,7 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
   const [workerStatus, setWorkerStatus] = useState<PipelineWorkerStatus | null>(null);
   const [quotas, setQuotas] = useState<Record<string, QuotaRow>>({});
   const [reconciler, setReconciler] = useState<ReconcilerStatus | null>(null);
+  const [watcher, setWatcher] = useState<WatcherSnapshot | null>(null);
   const [filter, setFilter] = useState<RunFilter>({ status: "", pipeline: "", query: "" });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -177,13 +181,14 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
 
   const load = useCallback(async () => {
     try {
-      const [runRows, statRows, adapterRows, status, quotaRows, recStatus] = await Promise.all([
+      const [runRows, statRows, adapterRows, status, quotaRows, recStatus, watchSnap] = await Promise.all([
         listPipelineRuns({ limit: 200 }),
         getPipelineStats(),
         listPipelineAdapters(),
         getPipelineWorker(),
         getPipelineQuotas().catch(() => ({})),
         getReconcilerStatus().catch(() => null),
+        getWatcherStatus().catch(() => null),
       ]);
       setRuns(runRows);
       setStats(statRows);
@@ -191,6 +196,7 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
       setWorkerStatus(status);
       setQuotas(quotaRows);
       setReconciler(recStatus);
+      setWatcher(watchSnap);
       setError("");
     } catch (err) {
       setError(errorText(err, "Failed to load the pipeline."));
@@ -317,8 +323,18 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
                   </div>
                   {!row.unlimited && (
                     <div className="mt-1.5 space-y-1 text-[11px] text-zinc-400 tabular-nums">
-                      {row.day_limit != null && <div>Day: {row.day_used}/{row.day_limit}</div>}
+                      {row.day_limit != null && (
+                        <div className="flex items-center justify-between">
+                          <span>Day: {row.day_used}/{row.day_limit}</span>
+                          {row.headroom_pct != null && <span>{row.headroom_pct}% free</span>}
+                        </div>
+                      )}
                       {row.month_limit != null && <div>Month: {row.month_used}/{row.month_limit}</div>}
+                      {(row.day_tokens_in || row.day_tokens_out) ? (
+                        <div className="text-zinc-500">
+                          Tokens today: {row.day_tokens_in ?? 0} in / {row.day_tokens_out ?? 0} out
+                        </div>
+                      ) : null}
                       <div className="h-1 w-full rounded bg-zinc-800" aria-hidden>
                         <div className={`h-1 rounded ${barColor}`} style={{ width: `${peakPct}%` }} />
                       </div>
@@ -393,6 +409,77 @@ export default function Pipeline({ batchIds, onClearBatch }: { batchIds: string[
           </div>
         </div>
       </section>
+
+      {watcher && (
+        <section className="jm-panel p-4" aria-label="Watcher and credit pacing">
+          <h3 className={HEADING}>
+            <Activity className="h-4 w-4 text-teal-300" aria-hidden /> Watcher and credit pacing
+            <span className="ml-auto flex gap-1.5">
+              <button
+                type="button"
+                className="jm-btn-secondary h-7 px-2 text-xs"
+                disabled={busy}
+                onClick={() => void act(() => runWatcherCycle(false, true), "Watcher cycle completed.")}
+              >
+                Run watcher
+              </button>
+            </span>
+          </h3>
+          <div className="mt-2 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2.5">
+              <p className="text-zinc-400">Dynamic pacing</p>
+              <p className="mt-0.5 text-sm font-semibold tabular-nums text-zinc-100">
+                {watcher.pacing.recommended}/{watcher.pacing.configured} workers
+              </p>
+              <p className="mt-0.5 text-zinc-500">{watcher.pacing.reason}</p>
+            </div>
+            <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2.5">
+              <p className="text-zinc-400">Transient deferred</p>
+              <p className="mt-0.5 text-sm font-semibold tabular-nums text-zinc-100">
+                {watcher.pipelines.transient_deferred_count}
+              </p>
+              <p className="mt-0.5 text-zinc-500">
+                {watcher.pipelines.active} active pipeline runs
+              </p>
+            </div>
+            <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2.5">
+              <p className="text-zinc-400">Stuck applying (24h+)</p>
+              <p className={`mt-0.5 text-sm font-semibold tabular-nums ${watcher.stuck_applying_count > 0 ? "text-amber-300" : "text-zinc-100"}`}>
+                {watcher.stuck_applying_count}
+              </p>
+              <p className="mt-0.5 text-zinc-500">
+                {watcher.workflows.active} workflows active, {watcher.workflows.stalled} stalled
+              </p>
+            </div>
+            <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2.5">
+              <p className="text-zinc-400">Wording feedback</p>
+              <p className="mt-0.5 text-sm font-semibold tabular-nums text-zinc-100">
+                {watcher.wording.active_rules} active rules
+              </p>
+              <p className="mt-0.5 text-zinc-500">
+                {watcher.wording.unsynthesized_edits} edits awaiting synthesis
+              </p>
+            </div>
+          </div>
+          {watcher.pacing.harvest_boost.length > 0 && (
+            <p className="mt-2 text-xs text-teal-300">
+              Harvesting expiring subscription credits: {watcher.pacing.harvest_boost.join(", ")}
+            </p>
+          )}
+          {watcher.stuck_applying.length > 0 && (
+            <ul className="mt-2 divide-y divide-zinc-800 text-xs">
+              {watcher.stuck_applying.slice(0, 6).map((item) => (
+                <li key={item.job_id} className="flex flex-wrap items-center gap-2 py-1">
+                  <span className="font-medium text-zinc-200">{item.company}</span>
+                  <span className="min-w-0 flex-1 truncate text-zinc-400">{item.role}</span>
+                  {item.space_id != null && <span className="text-zinc-500">space {item.space_id}</span>}
+                  <span className="tabular-nums text-amber-300">{item.hours_stuck}h</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <BatchPanel selected={batchIds} onClearSelected={onClearBatch} onQueued={() => void load()} />
 

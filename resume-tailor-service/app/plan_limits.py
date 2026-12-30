@@ -37,7 +37,75 @@ def _age(updated_at: str | None) -> float | None:
 def snapshot(family: str) -> dict | None:
     from app import system  # late: system pulls in modules that import the pipeline
 
-    return system._claude_limits() if family == "claude" else system._codex_limits()
+    try:
+        return system._claude_limits() if family == "claude" else system._codex_limits()
+    except OSError:
+        return None
+
+
+def _seconds_until(value: str | None, now: datetime) -> int | None:
+    if not value:
+        return None
+    try:
+        moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return int((moment - now).total_seconds())
+
+
+HARVEST_USED_CEILING = 60.0
+HARVEST_WINDOWS = {
+    "five_hour": (FIVE_HOUR_TRUST, 2 * 3600),
+    "weekly": (WEEKLY_TRUST, 24 * 3600),
+}
+
+
+def headroom(family: str, snap: dict | None = None, *, now: datetime | None = None) -> dict | None:
+    """Remaining subscription headroom and reset-harvest signal for `claude` or `codex`.
+
+    Returns None when no fresh trusted snapshot exists. `harvest_boost` is True when a
+    fresh window shows under 60% used and resets soon (<= 2h for five_hour, <= 24h for
+    weekly), meaning unused subscription credits are about to expire.
+    """
+    if family not in PLAN_FAMILIES:
+        return None
+    snap = snap if snap is not None else snapshot(family)
+    if not snap:
+        return None
+    current = now or datetime.now(timezone.utc)
+    age = _age(snap.get("updated_at"))
+    if age is None:
+        return None
+    max_used: float | None = None
+    resets_in: int | None = None
+    harvest = False
+    windows: dict[str, dict] = {}
+    for key, (trust, harvest_window) in HARVEST_WINDOWS.items():
+        if age > trust:
+            continue
+        entry = snap.get(key) or {}
+        used = entry.get("used_pct")
+        if used is None:
+            continue
+        used_f = float(used)
+        left = _seconds_until(entry.get("resets_at"), current)
+        windows[key] = {"used_pct": used_f, "resets_in_seconds": left}
+        max_used = used_f if max_used is None else max(max_used, used_f)
+        if left is not None and left > 0:
+            resets_in = left if resets_in is None else min(resets_in, left)
+            if used_f < HARVEST_USED_CEILING and left <= harvest_window:
+                harvest = True
+    if max_used is None:
+        return None
+    return {
+        "family": family,
+        "remaining_pct": round(max(0.0, 100.0 - max_used), 1),
+        "resets_in_seconds": resets_in,
+        "harvest_boost": harvest,
+        "windows": windows,
+    }
 
 
 def over_limit(family: str, snap: dict | None = None) -> str | None:

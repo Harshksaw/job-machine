@@ -69,3 +69,31 @@ def test_gemini_default_quota_scales_with_configured_key_pool(monkeypatch):
     snap = quotas.snapshot()
     assert snap["gemini"]["rpm_limit"] == 20
     assert snap["gemini"]["day_limit"] == 1600
+
+
+def test_per_model_gemini_buckets_and_token_accounting(monkeypatch):
+    monkeypatch.setattr(quotas, "DATA_DIR", quotas.DATA_DIR)
+    t = 1_700_000_000.0
+    b_lite = quotas.bucket_for("gemini", "gemini-3.5-flash-lite")
+    b_flash = quotas.bucket_for("gemini", "google:gemini-3.5-flash")
+    assert b_lite == "gemini:gemini-3.5-flash-lite"
+    assert b_flash == "gemini:gemini-3.5-flash"
+    assert quotas.bucket_for("anthropic", "claude-haiku-4-5") == "anthropic"
+
+    # Rate-limiting flash does NOT block flash-lite.
+    quotas.mark_rate_limited(b_flash, seconds=300, reason="HTTP 429", now=t)
+    assert not quotas.can_use(b_flash, now=t + 5)[0]
+    assert quotas.can_use(b_lite, now=t + 5)[0]
+    assert quotas.headroom(b_flash, now=t + 5) == 0.0
+
+    # Token accounting accumulates per day and shows up in snapshot.
+    quotas.record(b_lite, now=t, tokens_in=120, tokens_out=45)
+    quotas.record(b_lite, now=t, tokens_in=80, tokens_out=15)
+    snap = quotas.snapshot(now=t)
+    assert snap[b_lite]["day_tokens_in"] == 200
+    assert snap[b_lite]["day_tokens_out"] == 60
+    assert 0.0 < snap[b_lite]["headroom_pct"] <= 100.0
+    # Next UTC day resets token counters.
+    snap_next = quotas.snapshot(now=t + 86400)
+    assert snap_next[b_lite]["day_tokens_in"] == 0
+    assert snap_next[b_lite]["day_tokens_out"] == 0

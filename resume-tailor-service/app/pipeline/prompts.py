@@ -22,6 +22,59 @@ PROMPT_DIR = Path(__file__).resolve().parent / "prompts"
 BANK_PATH = Path(__file__).resolve().parents[2] / "content" / "resume_bank.yaml"
 _PLACEHOLDER = re.compile(r"\{\{\s*([a-z_]+)\s*\}\}")
 
+# Step-scoped JD character limits to trim unnecessary input tokens per step.
+_STEP_JD_LIMITS: dict[str, int] = {
+    "eligibility": 6000,
+    "fit_score": 10000,
+    "company_context": 4000,
+    "form_fields": 4000,
+    "people": 3000,
+    "outreach_draft": 3000,
+    "email_draft": 3000,
+    "review": 8000,
+}
+_DEFAULT_JD_LIMIT = 16000
+
+# Step-scoped prior output keys so steps only receive context they actually read.
+_STEP_OUTPUT_KEYS: dict[str, tuple[str, ...]] = {
+    "eligibility": ("liveness", "fetch_jd"),
+    "fit_score": ("eligibility",),
+    "company_context": ("fit_score", "company_pages"),
+    "people": ("fit_score", "company_context", "company_pages"),
+    "outreach_draft": ("fit_score", "company_context", "people"),
+    "email_draft": ("fit_score", "company_context", "people"),
+    "review": ("fit_score", "kit", "answers"),
+}
+
+_STEP_WORDING_SCOPE: dict[str, str] = {
+    "outreach_draft": "outreach",
+    "email_draft": "email",
+    "review": "all",
+}
+
+
+def _trim(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[:limit].rstrip() + "\n...[truncated for token budget]"
+
+
+def _scoped_outputs(ctx: StepContext, step_name: str) -> dict:
+    allowed = _STEP_OUTPUT_KEYS.get(step_name)
+    if allowed is None:
+        return ctx.outputs
+    return {k: ctx.outputs[k] for k in allowed if k in ctx.outputs}
+
+
+def _wording_feedback(step_name: str) -> str:
+    scope = _STEP_WORDING_SCOPE.get(step_name, "all")
+    try:
+        from app import wording
+        block = wording.prompt_block(scope)
+    except Exception:
+        block = ""
+    return block or "(none yet)"
+
 
 def template_source(step_name: str) -> str:
     if not re.fullmatch(r"[a-z_]+", step_name):
@@ -48,13 +101,13 @@ def _or_none(text: object) -> str:
     return value or "(none)"
 
 
-def _values(ctx: StepContext) -> dict[str, object]:
+def _values(ctx: StepContext, step_name: str = "") -> dict[str, object]:
     job = ctx.job
     if job is None:
         # A task run (mail sync) has no dossier: only the run and step outputs.
         return {
             "run_id": ctx.run.id,
-            "outputs": json.dumps(ctx.outputs, indent=2, sort_keys=True, default=str),
+            "outputs": json.dumps(_scoped_outputs(ctx, step_name), indent=2, sort_keys=True, default=str),
         }
     fields = [
         f"- {field.label} [{field.kind}{', required' if field.required else ''}]"
@@ -102,7 +155,7 @@ def _values(ctx: StepContext) -> dict[str, object]:
         "compensation": _or_none(job.compensation),
         "job_url": _or_none(job.job_url),
         "apply_url": _or_none(job.apply_url),
-        "jd_text": _or_none(job.jd_text),
+        "jd_text": _trim(_or_none(job.jd_text), _STEP_JD_LIMITS.get(step_name, _DEFAULT_JD_LIMIT)),
         "notes": _or_none(job.notes),
         "fit_score": _or_none(job.fit_score),
         "company_context": _or_none(job.company_context),
@@ -113,7 +166,8 @@ def _values(ctx: StepContext) -> dict[str, object]:
         "people": "\n".join(known_people) or "(none saved yet)",
         "company_size_tier": company_size_tier,
         "outreach_target_guidance": outreach_target_guidance,
-        "outputs": json.dumps(ctx.outputs, indent=2, sort_keys=True, default=str),
+        "wording_feedback": _wording_feedback(step_name),
+        "outputs": json.dumps(_scoped_outputs(ctx, step_name), indent=2, sort_keys=True, default=str),
         "company_pages": _company_pages(ctx),
     }
 
@@ -127,7 +181,7 @@ def _company_pages(ctx: StepContext) -> str:
 
 def render(step_name: str, ctx: StepContext, extra: dict | None = None) -> tuple[str, str]:
     source = template_source(step_name)
-    values = {**_values(ctx), **(extra or {})}
+    values = {**_values(ctx, step_name), **(extra or {})}
     names = set(_PLACEHOLDER.findall(source))
     if "ledger" in names and "ledger" not in values:
         values["ledger"] = _ledger()

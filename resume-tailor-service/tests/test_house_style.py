@@ -78,3 +78,19 @@ def test_voice_flags_three_tool_lists_too():
 
 def test_voice_allows_plain_word_lists():
     assert voice_errors("Scraping, parsing, and keeping up with layouts is hard.", "letter") == []
+
+
+@pytest.mark.parametrize("text", [
+    "This system serves as a bridge between search and analytics.",
+    "It is not just a tool, but a platform for teams.",
+    "We shipped the rewrite, highlighting our commitment to speed.",
+    "Caching plays a crucial role in keeping latency low.",
+    "In conclusion, I would be glad to help your team.",
+    "It is important to note that latency dropped by half.",
+    "Hello [your name], I applied to your role.",
+])
+def test_ai_tell_patterns_flag_strong_signals(text):
+    from app.house_style import ai_tell_errors
+
+    assert ai_tell_errors(text, "answer")
+    assert voice_errors(text, "answer")

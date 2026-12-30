@@ -241,7 +241,16 @@ class WorkerPool:
         except Exception:
             log.exception("could not read the pipeline config; keeping %s workers", self.active_workers)
             return None
-        self.active_workers = max(0, min(self.size, cfg.workers))
+        target = max(0, min(self.size, cfg.workers))
+        if cfg.adapters and os.environ.get("JM_DYNAMIC_PACING", "1").strip() != "0":
+            try:
+                from app.pipeline import watcher
+
+                rec = int(watcher.recommended_workers(cfg)["recommended"])
+                target = min(target, rec)
+            except Exception:
+                log.exception("dynamic pacing check failed; keeping %s workers", target)
+        self.active_workers = target
         return cfg
 
     def maintain(self) -> None:

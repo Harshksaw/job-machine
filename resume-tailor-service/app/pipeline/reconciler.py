@@ -318,7 +318,18 @@ def reconcile_once(
     cfg = config_module.load_config()
     can_run_models = _healthy_adapter_available(cfg)
 
-    from app.pipeline.pipelines import PACKET_PIPELINE
+    from app.pipeline import watcher
+    from app.pipeline.pipelines import OUTREACH_PIPELINE, PACKET_PIPELINE
+
+    pacing = watcher.recommended_workers(cfg)
+    effective_workers = min(int(cfg.workers), int(pacing["recommended"])) if cfg.adapters else int(cfg.workers)
+    pipeline_map = {"packet": PACKET_PIPELINE, "outreach": OUTREACH_PIPELINE}
+    step_caps = {
+        (p_name, spec.name): spec.capability
+        for p_name, p_obj in pipeline_map.items()
+        for spec in p_obj.steps
+        if spec.capability
+    }
 
     all_jobs = job_store.load_jobs()
     applied_companies = {
@@ -335,11 +346,17 @@ def reconcile_once(
         and not any(a.kind == "applied" for a in j.activities)
         and (j.company or "").strip().lower() not in applied_companies
     }
+    retryable_outreach_ids = {
+        j.id
+        for j in all_jobs
+        if j.status in OUTREACH_ELIGIBLE_STATUSES
+    }
 
     for run in all_runs:
-        if run.pipeline != "packet" or run.status != "failed" or run.job_id in active_job_ids:
+        if run.pipeline not in pipeline_map or run.status != "failed" or run.job_id in active_job_ids:
             continue
-        if run.job_id not in retryable_job_ids:
+        allowed_ids = retryable_job_ids if run.pipeline == "packet" else retryable_outreach_ids
+        if run.job_id not in allowed_ids:
             continue
         if is_quarantined(run.job_id, now=ts) is not None:
             continue
@@ -347,17 +364,58 @@ def reconcile_once(
         if not failed_steps:
             continue
         failed_step = failed_steps[0]
-        retry_key = f"{run.id}:{failed_step}"
         attempts = [a for a in store.list_attempts(run.id) if a.step == failed_step]
+        failure_kind = watcher.classify_failure(run, attempts)
+        p_obj = pipeline_map[run.pipeline]
+        reset = _downstream(p_obj, failed_step) | {
+            name for name, st in run.steps.items() if st.status in ("failed", "skipped", "running")
+        }
+
+        if failure_kind == "transient":
+            # Never burn retry_counts or quarantine a good dossier on a 429/503/timeout.
+            cap = step_caps.get((run.pipeline, failed_step), "reason")
+            wait_s = router_module.earliest_recovery_seconds(cfg, cap) if cfg.adapters else 0
+            if wait_s == 0 and can_run_models:
+                actions.append({
+                    "kind": "retry_transient",
+                    "pipeline": run.pipeline,
+                    "run_id": run.id,
+                    "job_id": run.job_id,
+                    "step": failed_step,
+                    "reset": [name for name in run.order if name in reset],
+                    "dry_run": dry_run,
+                })
+                if not dry_run:
+                    try:
+                        store.reset_for_retry(run.id, reset)
+                        active_job_ids.add(run.job_id)
+                        if run.pipeline == "packet":
+                            active_packet_count += 1
+                        else:
+                            active_outreach_count += 1
+                    except Exception:
+                        pass
+            else:
+                actions.append({
+                    "kind": "defer_transient",
+                    "pipeline": run.pipeline,
+                    "run_id": run.id,
+                    "job_id": run.job_id,
+                    "step": failed_step,
+                    "retry_in_seconds": wait_s,
+                    "reason": (run.terminal_reason or "adapter unavailable")[:160],
+                    "dry_run": dry_run,
+                })
+            continue
+
+        retry_key = f"{run.id}:{failed_step}"
         with _LOCK:
             state_retries = dict((_load_state().get("retry_counts") or {}))
         effective_attempts = max(len(attempts), int(state_retries.get(retry_key, 0)))
         if effective_attempts < max_retries and can_run_models:
-            reset = _downstream(PACKET_PIPELINE, failed_step) | {
-                name for name, st in run.steps.items() if st.status in ("failed", "skipped", "running")
-            }
             actions.append({
                 "kind": "retry_pipeline",
+                "pipeline": run.pipeline,
                 "run_id": run.id,
                 "job_id": run.job_id,
                 "step": failed_step,
@@ -373,12 +431,16 @@ def reconcile_once(
                         rc[retry_key] = effective_attempts + 1
                         _save_state(state)
                     active_job_ids.add(run.job_id)
-                    active_packet_count += 1
+                    if run.pipeline == "packet":
+                        active_packet_count += 1
+                    else:
+                        active_outreach_count += 1
                 except Exception:
                     quarantine(run.job_id, f"pipeline {failed_step}: {run.terminal_reason}", now=ts)
         elif effective_attempts >= max_retries:
             actions.append({
                 "kind": "quarantine_pipeline",
+                "pipeline": run.pipeline,
                 "run_id": run.id,
                 "job_id": run.job_id,
                 "reason": f"{failed_step} failed {effective_attempts} times",
@@ -388,7 +450,7 @@ def reconcile_once(
                 quarantine(run.job_id, f"pipeline {failed_step}: {run.terminal_reason}", now=ts)
 
     # 3. Auto-refill idle packet slots from top-ranked eligible dossiers.
-    free_slots = max(0, int(cfg.workers) - active_packet_count)
+    free_slots = max(0, effective_workers - active_packet_count)
     enqueued_count = 0
     processed_packet_job_ids = {
         r.job_id
@@ -447,7 +509,7 @@ def reconcile_once(
     # 4. Auto-refill remaining idle slots with high-touch outreach drafting.
     # Drafting only: never sends (AGENTS.md rule 3).
     outreach_enqueued = 0
-    remaining_slots = max(0, int(cfg.workers) - (active_packet_count + enqueued_count + active_outreach_count))
+    remaining_slots = max(0, effective_workers - (active_packet_count + enqueued_count + active_outreach_count))
     if auto_refill and auto_outreach and remaining_slots > 0 and can_run_models:
         processed_outreach_job_ids = {
             r.job_id
@@ -508,14 +570,18 @@ def reconcile_once(
                 except Exception:
                     pass
 
+    stuck = watcher.stuck_applying(all_jobs, now=datetime.fromtimestamp(ts, tz=timezone.utc))
     summary = {
         "at": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(),
         "dry_run": dry_run,
         "workers": int(cfg.workers),
+        "effective_workers": effective_workers,
+        "pacing": pacing,
         "active_packet_runs": active_packet_count + enqueued_count,
         "active_outreach_runs": active_outreach_count + outreach_enqueued,
         "free_slots": max(0, remaining_slots - outreach_enqueued),
         "healthy_adapter": can_run_models,
+        "stuck_applying_count": len(stuck),
         "actions": actions,
         "quarantined_count": len(active_quarantines(now=ts)),
     }

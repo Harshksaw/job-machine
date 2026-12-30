@@ -59,7 +59,8 @@ def test_lists_the_tools(server):
     names = {tool.name for tool in asyncio.run(server.list_tools())}
     assert names == {"get_dossier", "list_dossiers", "patch_dossier", "quick_fill", "enqueue_run", "run_status",
                      "preview_email", "send_email", "search_mail_events", "search_mail", "list_profiles",
-                     "profile_schema", "save_profile", "plan_profile", "run_profile", "profile_run_status"}
+                     "profile_schema", "save_profile", "plan_profile", "run_profile", "profile_run_status",
+                     "watcher_status", "list_wording_feedback", "add_wording_feedback"}
 
 
 def test_profile_tools_save_plan_and_never_dispatch_by_default(server):

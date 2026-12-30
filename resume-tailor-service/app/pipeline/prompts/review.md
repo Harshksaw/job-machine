@@ -19,6 +19,9 @@ Cover letter:
 Draft form answers:
 {{answers}}
 
+Candidate wording preferences and past corrections (follow strictly):
+{{wording_feedback}}
+
 Rubric:
 1. Does it read like a person wrote it? Casual, short and specific; no buzzwords, no
    tidy three part lists, no "I am excited to" opener, no tour of the resume. No em
@@ -28,6 +31,7 @@ Rubric:
 3. Does each answer actually answer what its form field asks?
 4. Is anything left that only the candidate can answer (pay, start date, work status,
    personal preferences)? Flag it; never fill it in.
+5. Does every draft follow the candidate's wording preferences and past corrections above?
 
 Output fields:
 - pass: true only when there are no issues that need fixing

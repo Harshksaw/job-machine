@@ -22,6 +22,9 @@ Known people on this dossier:
 Candidate facts (every claim about the candidate's work must trace to one of these):
 {{ledger}}
 
+Candidate wording preferences and past corrections (follow strictly):
+{{wording_feedback}}
+
 Rules for each outreach draft (under 300 characters):
 1. Every note (hiring manager, engineer on the team, recruiter, or small startup founder)
    says clearly why the candidate is writing:

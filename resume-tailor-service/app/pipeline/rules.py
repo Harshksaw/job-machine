@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from app.application_kit import _BANNED_COVER_PHRASES
-from app.house_style import AI_TELLS
+from app.house_style import AI_TELLS, ai_tell_errors
 from app.models import JobWorkspace
 
 EM_DASH = "\u2014"
@@ -87,6 +87,7 @@ def sendable_errors(text: str, label: str) -> list[str]:
         *em_dash_errors(text, label),
         *hyphen_compound_errors(text, label),
         *banned_phrase_errors(text, label),
+        *ai_tell_errors(text, label),
     ]
 
 
@@ -107,10 +108,38 @@ _STUDENT_FRAMING = re.compile(
     r"\b(?:student|new\s+grad|graduating|final\s+year|recent\s+grad|breaking\s+into|looking\s+for\s+a\s+role)\b",
     re.IGNORECASE,
 )
+# Explicit languages, frameworks, databases, infra, and model names disallowed in outreach
+# notes and cold emails (AGENTS.md rule 3). Omits ambiguous ordinary words like "go" or "rust".
+_TECH_STACK_RE = re.compile(
+    r"\b(?:"
+    r"python|typescript|javascript|golang|java|kotlin|swift|scala|elixir|clojure|ruby|"
+    r"react|next\.js|nextjs|vue\.js|vuejs|angular|svelte|node\.js|nodejs|express\.js|"
+    r"fastapi|django|flask|spring\s+boot|rails|graphql|grpc|tailwind|tailwindcss|"
+    r"postgresql|postgres|mysql|sqlite|mongodb|redis|dynamodb|cassandra|elasticsearch|supabase|"
+    r"kubernetes|k8s|docker|terraform|ansible|kafka|rabbitmq|airflow|"
+    r"aws|gcp|azure|cloudflare|vercel|netlify|"
+    r"pytorch|tensorflow|scikit-learn|langchain|llamaindex|hugging\s*face|"
+    r"openai|anthropic|chatgpt|gpt-?\d(?:\.\d+)?|claude|gemini|llama\s*\d|mistral"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def tech_stack_errors(text: str, label: str = "outreach message") -> list[str]:
+    """Flag explicit tech stack terms (languages, frameworks, DBs, clouds, models)."""
+    found: list[str] = []
+    for match in _TECH_STACK_RE.finditer(text or ""):
+        term = match.group(0)
+        if term.lower() not in {t.lower() for t in found}:
+            found.append(term)
+    if not found:
+        return []
+    return [f"{label} names tech stack ({', '.join(found[:4])}); keep it general (AGENTS.md rule 3)"]
 
 
 def outreach_errors(text: str) -> list[str]:
     errors = sendable_errors(text, "outreach message")
+    errors.extend(tech_stack_errors(text, "outreach message"))
     if len(text or "") > OUTREACH_MAX_CHARS:
         errors.append(f"outreach message must be at most {OUTREACH_MAX_CHARS} characters, got {len(text)}")
     if _STUDENT_FRAMING.search(text or ""):

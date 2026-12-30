@@ -22,6 +22,9 @@ Known people on this dossier (with any verified public email in angle brackets):
 Candidate facts (every claim about the candidate's work must trace to one of these):
 {{ledger}}
 
+Candidate wording preferences and past corrections (follow strictly):
+{{wording_feedback}}
+
 Rules for each cold email:
 1. Only draft for contacts listed above who already have a verified public email address.
    Never guess or fabricate an email address. If no contact has a verified email, return an

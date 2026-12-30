@@ -194,11 +194,72 @@ def _never_over_budget(family: str) -> bool:
     return False
 
 
+HIGH_VALUE_STEPS = frozenset({"fit_score", "kit", "answers", "review", "outreach_draft", "email_draft"})
+LOW_HEADROOM_THRESHOLD = 0.20
+
+
+def adapter_bucket(spec: AdapterSpec) -> str:
+    """The quota bucket key for an adapter (per-model for Gemini, family otherwise)."""
+    return quotas.bucket_for(spec.family, spec.model)
+
+
+def adapter_over_budget(spec: AdapterSpec) -> bool:
+    """True if this adapter's quota bucket or family budget is exhausted."""
+    if spec.family and spec.family in quotas.DEFAULT_LIMITS:
+        allowed, _ = quotas.can_use(adapter_bucket(spec))
+        if not allowed:
+            return True
+    return meter_over_budget(spec.family)
+
+
+def earliest_recovery_seconds(
+    cfg: PipelineConfig,
+    capability: str,
+    health: Health | None = None,
+) -> int | None:
+    """Minimum seconds until any enabled adapter with `capability` is available again.
+
+    Returns 0 when at least one is currently healthy/allowed, None when no enabled
+    adapter with a configured key offers `capability`.
+    """
+    h = health or HEALTH
+    blocked = h.blocked_families()
+    q_snap = quotas.snapshot()
+    now = h._clock()
+    waits: list[int] = []
+    for spec in cfg.adapters.values():
+        if not spec.enabled or capability not in spec.capabilities:
+            continue
+        if not config_module.key_set(spec):
+            continue
+        if spec.family and spec.family in blocked:
+            continue
+        wait = 0
+        with h._lock:
+            until, _ = h._until.get(spec.name, (0.0, ""))
+        if until > now:
+            wait = max(wait, int(until - now))
+        if spec.family and spec.family in quotas.DEFAULT_LIMITS:
+            bucket = adapter_bucket(spec)
+            q_row = q_snap.get(bucket) or q_snap.get(spec.family) or {}
+            cd = int(q_row.get("cooldown_seconds") or 0)
+            if cd > 0:
+                wait = max(wait, cd)
+            elif q_row and not q_row.get("allowed", True):
+                wait = max(wait, 60)
+        if wait == 0:
+            return 0
+        waits.append(wait)
+    return min(waits) if waits else None
+
+
 def resolve_chain(step, config: PipelineConfig, *, health: Health, ledger_stats: dict[str, Stats],
                   rng, over_budget: Callable[[str], bool] = _never_over_budget,
-                  exclude: tuple[str, ...] = ()) -> list[AdapterSpec]:
+                  exclude: tuple[str, ...] = (), priority: str = "standard",
+                  headroom_aware: bool = False) -> list[AdapterSpec]:
     """`exclude` names adapters that must not take this step, such as the author of the
-    work a review step checks."""
+    work a review step checks. When `headroom_aware=True`, per-model quota buckets,
+    remaining headroom and subscription reset-harvest windows steer ranking."""
     blocked = health.blocked_families()
     capable = [
         spec for spec in config.adapters.values()
@@ -208,17 +269,40 @@ def resolve_chain(step, config: PipelineConfig, *, health: Health, ledger_stats:
     prefs = config.steps.get(step.name)
     prefer = prefs.prefer if prefs else []
 
+    def _allowed(spec: AdapterSpec) -> bool:
+        if over_budget(spec.family):
+            return False
+        if headroom_aware and spec.family and spec.family in quotas.DEFAULT_LIMITS:
+            ok, _ = quotas.can_use(adapter_bucket(spec))
+            if not ok:
+                return False
+        return True
+
+    high_value = step.name in HIGH_VALUE_STEPS
+
     def rank(spec: AdapterSpec):
         stats = ledger_stats.get(spec.name)
-        return (
-            prefer.index(spec.name) if spec.name in prefer else len(prefer),
-            spec.cost_tier,
-            -(stats.pass_rate if stats else NO_HISTORY_PASS_RATE),
-            stats.median_ms if stats else float("inf"),
-            spec.name,
+        pass_rate = stats.pass_rate if stats else NO_HISTORY_PASS_RATE
+        median_ms = stats.median_ms if stats else float("inf")
+        prefer_idx = prefer.index(spec.name) if spec.name in prefer else len(prefer)
+        if not headroom_aware:
+            return (prefer_idx, spec.cost_tier, -pass_rate, median_ms, spec.name)
+        low_headroom = (
+            1
+            if (spec.family and spec.family in quotas.DEFAULT_LIMITS
+                and quotas.headroom(adapter_bucket(spec)) < LOW_HEADROOM_THRESHOLD)
+            else 0
         )
+        harvest = 0
+        if high_value and spec.family in plan_limits.PLAN_FAMILIES:
+            hr = plan_limits.headroom(spec.family)
+            if hr and hr.get("harvest_boost"):
+                harvest = -1
+        if priority == "high_touch" and high_value:
+            return (prefer_idx, low_headroom, harvest, -pass_rate, spec.cost_tier, median_ms, spec.name)
+        return (prefer_idx, low_headroom, harvest, spec.cost_tier, -pass_rate, median_ms, spec.name)
 
-    chain = sorted((spec for spec in capable if not over_budget(spec.family)), key=rank)
+    chain = sorted((spec for spec in capable if _allowed(spec)), key=rank)
     if prefs and prefs.canary and rng.random() < prefs.canary.share:
         canary = [spec for spec in chain if spec.name == prefs.canary.adapter]
         chain = canary + [spec for spec in chain if spec.name != prefs.canary.adapter]
@@ -245,16 +329,22 @@ class TrackedAdapter:
         return self._watch(self._adapter.call(*args, **kwargs))
 
     def _watch(self, result: AdapterResult) -> AdapterResult:
-        family = getattr(getattr(self._adapter, "spec", None), "family", "")
+        spec = getattr(self._adapter, "spec", None)
+        family = getattr(spec, "family", "")
+        bucket = adapter_bucket(spec) if spec is not None and family else family
         if family and family in quotas.DEFAULT_LIMITS:
-            quotas.record(family)
+            quotas.record(
+                bucket,
+                tokens_in=int(result.tokens_in or 0),
+                tokens_out=int(result.tokens_out or 0),
+            )
         if result.outcome == "unavailable":
             self._health.mark_unavailable(self.name, result.error)
             low = (result.error or "").lower()
             if family and family in quotas.DEFAULT_LIMITS and any(
                 tok in low for tok in ("429", "rate limit", "quota", "503")
             ):
-                quotas.mark_rate_limited(family, seconds=OVERLOAD_COOLDOWN if is_overload(result.error) else 900,
+                quotas.mark_rate_limited(bucket, seconds=OVERLOAD_COOLDOWN if is_overload(result.error) else 900,
                                          reason=result.error[:80])
         return result
 
@@ -270,7 +360,7 @@ def make_chain(load_config: Callable[[], PipelineConfig] = config_module.load_co
     def chain(step) -> list[TrackedAdapter]:
         specs = resolve_chain(step, load_config(), health=health,
                               ledger_stats=step_stats(step.name, load_attempts()),
-                              rng=rng, over_budget=over_budget)
+                              rng=rng, over_budget=over_budget, headroom_aware=True)
         return [TrackedAdapter(build(spec), health) for spec in specs]
 
     return chain

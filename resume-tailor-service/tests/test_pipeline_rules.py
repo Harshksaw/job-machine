@@ -92,3 +92,10 @@ def test_outreach_errors_cap_length_and_refuse_student_framing():
     assert rules.outreach_errors("Saw your search launch. How do you rank results for new sellers?") == []
     assert any("300" in e for e in rules.outreach_errors(_words(80)))
     assert any("rule 3" in e for e in rules.outreach_errors("I am a recent grad looking for a role on your team."))
+
+
+def test_outreach_errors_refuse_tech_stack_and_allow_plain_prose():
+    errs = rules.outreach_errors("Hi Maya, is Backend Engineer remote? I build APIs with Python and PostgreSQL.")
+    assert any("tech stack" in e for e in errs)
+    assert rules.tech_stack_errors("We help teams go fast and build trust without rusting.") == []
+    assert rules.outreach_errors("Hi Maya, is Backend Engineer remote? I build backend systems. Happy to share my resume.") == []

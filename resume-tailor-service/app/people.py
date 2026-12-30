@@ -1,12 +1,14 @@
 """Read/write API for outreach people. No auth (local-only service)."""
+import logging
 import re
 
 from fastapi import APIRouter, HTTPException
 
-from app import people_store
+from app import people_store, wording
 from app.models import Person, PersonInput
 
 _ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -71,6 +73,24 @@ def replace_person(person_id: str, data: PersonInput) -> Person:
     updated = people_store.update_person(person_id, data)
     if updated is None:
         raise HTTPException(status_code=404, detail="person not found")
+    if (
+        current is not None
+        and current.status in _PRE_SEND
+        and current.message.strip()
+        and data.message.strip() != current.message.strip()
+    ):
+        try:
+            wording.record_edit(
+                "outreach",
+                current.message,
+                data.message,
+                job_id=updated.job_id,
+                person_id=person_id,
+                company=updated.company,
+                role=updated.role,
+            )
+        except Exception:
+            logger.exception("failed to record outreach wording edit", extra={"person_id": person_id})
     return updated
 
 

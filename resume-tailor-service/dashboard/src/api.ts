@@ -29,6 +29,9 @@ import type {
   ResumeBank,
   TailoredResumeMeta,
   TailorResponse,
+  WatcherSnapshot,
+  WordingEntry,
+  WordingScope,
 } from "./types";
 
 export class ApiError extends Error {
@@ -1146,8 +1149,11 @@ export interface QuotaRow {
   rpm_limit: number | null;
   day_used: number;
   day_limit: number | null;
+  day_tokens_in?: number;
+  day_tokens_out?: number;
   month_used: number;
   month_limit: number | null;
+  headroom_pct?: number;
   cooldown_seconds: number;
   cooldown_reason: string;
   unlimited: boolean;
@@ -1155,6 +1161,71 @@ export interface QuotaRow {
 
 export function getPipelineQuotas(): Promise<Record<string, QuotaRow>> {
   return pipelineRequest("/api/pipeline/quotas", {}, "Failed to load provider quotas.");
+}
+
+export function getWatcherStatus(): Promise<WatcherSnapshot> {
+  return pipelineRequest("/api/pipeline/watcher", {}, "Failed to load watcher status.");
+}
+
+export function runWatcherCycle(dryRun = false, autoRefill = true): Promise<Record<string, unknown>> {
+  return pipelineRequest(
+    "/api/pipeline/watcher/run",
+    { ...DASHBOARD_POST, body: JSON.stringify({ dry_run: dryRun, auto_refill: autoRefill }) },
+    "Failed to run watcher cycle."
+  );
+}
+
+export function listWordingFeedback(params?: {
+  kind?: string;
+  scope?: string;
+  enabledOnly?: boolean;
+}): Promise<WordingEntry[]> {
+  const query = new URLSearchParams();
+  if (params?.kind) query.set("kind", params.kind);
+  if (params?.scope) query.set("scope", params.scope);
+  if (params?.enabledOnly) query.set("enabled_only", "true");
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return pipelineRequest(`/api/pipeline/wording${suffix}`, {}, "Failed to load wording feedback.");
+}
+
+export function addWordingRule(rule: string, scope: WordingScope, note = ""): Promise<WordingEntry> {
+  return pipelineRequest(
+    "/api/pipeline/wording/rules",
+    { ...DASHBOARD_POST, body: JSON.stringify({ rule, scope, note, source: "user", enabled: true }) },
+    "Failed to save wording rule."
+  );
+}
+
+export function updateWordingEntry(
+  id: string,
+  patch: { enabled?: boolean; rule?: string; note?: string; scope?: WordingScope }
+): Promise<WordingEntry> {
+  return pipelineRequest(
+    `/api/pipeline/wording/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      headers: DASHBOARD_WRITE,
+      body: JSON.stringify(patch),
+    },
+    "Failed to update wording entry."
+  );
+}
+
+export function deleteWordingEntry(id: string): Promise<void> {
+  return apiFetch(`/api/pipeline/wording/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: DASHBOARD_WRITE,
+  }).then(async (res) => {
+    if (!res.ok) throw new ApiError(await errorMessage(res, "Failed to delete wording entry."), res.status);
+  });
+}
+
+export function synthesizeWordingRules(): Promise<{ proposed: WordingEntry[] }> {
+  return pipelineRequest(
+    "/api/pipeline/wording/synthesize",
+    { ...DASHBOARD_POST, body: "{}" },
+    "Failed to synthesize wording rules."
+  );
 }
 
 export interface QuarantineRow {

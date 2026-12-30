@@ -73,13 +73,48 @@ def gemini_keys() -> str:
     return f"gemini: {row['label']}, {row['detail']}" if row else ""
 
 
+def watcher_snapshot() -> dict | None:
+    try:
+        data = get("/api/pipeline/watcher")
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
 def cycle(seen: dict[str, str]) -> list[str]:
     now = datetime.now().strftime("%H:%M")
+    snap = watcher_snapshot()
+    if snap is not None:
+        pacing = snap.get("pacing") or {}
+        pipes = snap.get("pipelines") or {}
+        wf = snap.get("workflows") or {}
+        wording = snap.get("wording") or {}
+        out = [
+            f"{now} WATCHER workers {pacing.get('recommended', '?')}/{pacing.get('configured', '?')} "
+            f"({pacing.get('reason', 'unknown')}) | pipelines {pipes.get('active', 0)} active, "
+            f"{pipes.get('transient_deferred_count', 0)} deferred | workflows {wf.get('active', 0)} active, "
+            f"{wf.get('stalled', 0)} stalled, {wf.get('blocked', 0)} blocked | "
+            f"stuck_applying={snap.get('stuck_applying_count', 0)} | "
+            f"wording_edits={wording.get('unsynthesized_edits', 0)}"
+        ]
+        for item in pipes.get("transient_deferred") or []:
+            wait = item.get("retry_in_seconds")
+            wait_str = f"{wait}s" if isinstance(wait, int) else "unknown"
+            out.append(
+                f"{now} DEFERRED {item.get('pipeline')}/{item.get('step')} "
+                f"job={item.get('job_id')} retry_in={wait_str}"
+            )
+    else:
+        out = []
+
     rows = runs()
-    active = [r for r in rows if r.get("status") in ACTIVE]
-    out = [f"{now} CHECK {len(active)} active, "
-           f"{sum(r.get('status') == 'blocked' for r in rows)} blocked, "
-           f"{sum(r.get('status') == 'completed' for r in rows)} completed. {gemini_keys()}"]
+    if not out:
+        active = [r for r in rows if r.get("status") in ACTIVE]
+        out.append(
+            f"{now} CHECK {len(active)} active, "
+            f"{sum(r.get('status') == 'blocked' for r in rows)} blocked, "
+            f"{sum(r.get('status') == 'completed' for r in rows)} completed. {gemini_keys()}"
+        )
     for run in rows:
         key, status = run.get("id", ""), run.get("status", "")
         label = f"{run.get('name') or run.get('company')} [{run.get('stage')}/{run.get('tool') or 'no worker'}]"

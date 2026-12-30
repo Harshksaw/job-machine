@@ -643,6 +643,9 @@ class ColdEmailDraft(BaseModel):
             raise ValueError("body must not contain dashes")
         if unhyphenate(cleaned) != cleaned:
             raise ValueError("body must not contain hyphenated words")
+        errors = rules.tech_stack_errors(cleaned, "email body")
+        if errors:
+            raise ValueError("; ".join(errors))
         return cleaned
 
 

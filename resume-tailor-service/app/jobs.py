@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Body, HTTPException, Query
 
-from app import application_kit, job_store, people_store, session_store
+from app import application_kit, job_store, people_store, session_store, wording
 from app.bank import load_bank
 from app.errors import (
     ClaudeCliError,
@@ -295,6 +295,18 @@ def replace_job(
     updated = job_store.update_job(job_id, data, session=session)
     if updated is None:
         raise HTTPException(status_code=404, detail="job dossier not found")
+    if not session.startswith("pipeline ") and current.cover_letter.strip() and updated.cover_letter.strip() != current.cover_letter.strip():
+        try:
+            wording.record_edit(
+                "cover_letter",
+                current.cover_letter,
+                updated.cover_letter,
+                job_id=job_id,
+                company=updated.company,
+                role=updated.role,
+            )
+        except Exception:
+            logger.exception("failed to record cover letter wording edit", extra={"job_id": job_id})
     return updated
 
 
@@ -305,7 +317,7 @@ def patch_job(
     fields: dict = Body(...),
     session: str = Query(default=""),
 ) -> JobWorkspace:
-    _get_job_or_404(job_id)
+    current = _get_job_or_404(job_id)
     if not fields:
         raise HTTPException(status_code=422, detail="no fields to change")
     try:
@@ -314,6 +326,23 @@ def patch_job(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if updated is None:
         raise HTTPException(status_code=404, detail="job dossier not found")
+    if (
+        "cover_letter" in fields
+        and not session.startswith("pipeline ")
+        and current.cover_letter.strip()
+        and updated.cover_letter.strip() != current.cover_letter.strip()
+    ):
+        try:
+            wording.record_edit(
+                "cover_letter",
+                current.cover_letter,
+                updated.cover_letter,
+                job_id=job_id,
+                company=updated.company,
+                role=updated.role,
+            )
+        except Exception:
+            logger.exception("failed to record cover letter wording edit", extra={"job_id": job_id})
     return updated
 
 @router.post("/api/jobs/{job_id}/decision", response_model=JobWorkspace)
@@ -462,11 +491,30 @@ def replace_answer(
     data: ApplicationAnswerInput,
     session: str = Query(default=""),
 ) -> JobWorkspace:
-    _get_job_or_404(job_id)
+    job = _get_job_or_404(job_id)
     _validate_id(answer_id, "answer")
+    old_answer = next((a for a in job.application_answers if a.id == answer_id), None)
     updated = job_store.replace_answer(job_id, answer_id, data, session=session)
     if updated is None:
         raise HTTPException(status_code=404, detail="application answer not found")
+    if (
+        old_answer is not None
+        and not session.startswith("pipeline ")
+        and old_answer.answer.strip()
+        and data.answer.strip() != old_answer.answer.strip()
+    ):
+        try:
+            wording.record_edit(
+                "answer",
+                old_answer.answer,
+                data.answer,
+                note=f"Question: {data.question}",
+                job_id=job_id,
+                company=job.company,
+                role=job.role,
+            )
+        except Exception:
+            logger.exception("failed to record answer wording edit", extra={"job_id": job_id, "answer_id": answer_id})
     return updated
 
 

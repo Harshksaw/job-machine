@@ -255,3 +255,48 @@ def test_overload_benches_briefly_and_a_rate_limit_benches_long():
     assert health._until["gemini_flash"][0] == 1000 + router.OVERLOAD_COOLDOWN
     health.mark_unavailable("gemini_lite", "Usage limit hit (HTTP 429)")
     assert health._until["gemini_lite"][0] == 1000 + router.COOLDOWN_SECONDS
+
+
+def test_headroom_aware_and_high_touch_routing_plus_recovery_seconds(monkeypatch, tmp_path):
+    from app.pipeline import quotas, router
+    from app.pipeline.router import Stats
+
+    monkeypatch.setattr(quotas, "DATA_DIR", tmp_path)
+    cfg = _cfg({
+        "cheap_weak": {"cost_tier": 1, "family": "gemini", "model": "gemini-3.5-flash-lite"},
+        "strong_mid": {"cost_tier": 2, "family": "gemini", "model": "gemini-3.5-flash"},
+    })
+    health = Health(blocked_families=lambda: set())
+    stats = {
+        "cheap_weak": Stats(attempts=10, pass_rate=0.5, median_ms=100),
+        "strong_mid": Stats(attempts=10, pass_rate=0.95, median_ms=200),
+    }
+
+    # Standard prefers cheapest first.
+    step = Step("fit_score", "reason")
+    std = router.resolve_chain(
+        step, cfg, health=health, ledger_stats=stats, rng=random.Random(0),
+        priority="standard", headroom_aware=True,
+    )
+    assert [s.name for s in std] == ["cheap_weak", "strong_mid"]
+
+    # High-touch on high-value step prioritizes proven pass rate ahead of cost tier.
+    ht = router.resolve_chain(
+        step, cfg, health=health, ledger_stats=stats, rng=random.Random(0),
+        priority="high_touch", headroom_aware=True,
+    )
+    assert [s.name for s in ht] == ["strong_mid", "cheap_weak"]
+
+    # Per-model rate limit drops ONLY that Gemini model from the chain.
+    quotas.mark_rate_limited("gemini:gemini-3.5-flash", seconds=300, reason="HTTP 429")
+    filtered = router.resolve_chain(
+        step, cfg, health=health, ledger_stats=stats, rng=random.Random(0),
+        priority="high_touch", headroom_aware=True,
+    )
+    assert [s.name for s in filtered] == ["cheap_weak"]
+    assert router.earliest_recovery_seconds(cfg, "reason", health=health) == 0
+
+    # Rate-limiting both reports positive recovery seconds.
+    quotas.mark_rate_limited("gemini:gemini-3.5-flash-lite", seconds=120, reason="HTTP 429")
+    wait = router.earliest_recovery_seconds(cfg, "reason", health=health)
+    assert wait is not None and 0 < wait <= 120

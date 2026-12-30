@@ -223,6 +223,40 @@ def build_server(api: Api | None = None) -> MCPServer:
                                  "attachments": attachments or [], "links": links or [],
                                  "job_id": job_id, "allow_repeat": allow_repeat, "confirm_token": confirm_token})
 
+    @server.tool()
+    def watcher_status() -> dict:
+        """Unified zero-token Watcher snapshot: credit pacing, per-model quotas, plan
+        headroom, active/deferred pipelines, legacy workflows, stuck applying dossiers,
+        and wording feedback counts."""
+        return api.request("GET", "/api/pipeline/watcher")
+
+    @server.tool()
+    def list_wording_feedback(scope: str = "", kind: str = "") -> list[dict]:
+        """List saved wording rules and captured before/after edits."""
+        params = {key: value for key, value in (("scope", scope), ("kind", kind)) if value}
+        return api.request("GET", "/api/pipeline/wording", params=params)
+
+    @server.tool()
+    def add_wording_feedback(rule: str = "", scope: str = "all", before: str = "",
+                             after: str = "", note: str = "") -> dict:
+        """Save an explicit wording rule OR a before/after phrasing correction so future
+        cover letters, answers, outreach notes, emails, and reviews follow your voice."""
+        if rule.strip():
+            return api.request(
+                "POST",
+                "/api/pipeline/wording/rules",
+                headers=_WRITE_HEADERS,
+                json={"rule": rule, "scope": scope or "all", "note": note, "source": "mcp", "enabled": True},
+            )
+        if before.strip() and after.strip():
+            return api.request(
+                "POST",
+                "/api/pipeline/wording/edits",
+                headers=_WRITE_HEADERS,
+                json={"scope": scope or "all", "before": before, "after": after, "note": note, "source": "mcp"},
+            )
+        raise ToolError("provide either rule or both before and after")
+
     # The name spec 13.3 uses, for clients built against the spec.
     server.tool(name="search_mail", description="Same as search_mail_events: stored mail sync results, "
                 "never the inbox.")(search_mail_events)
