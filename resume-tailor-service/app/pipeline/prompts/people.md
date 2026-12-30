@@ -18,6 +18,15 @@ company. Never guess a name, profile URL, or email address. Only fill `email` if
 exact address appears on a public page (team page, GitHub profile/commits, personal site,
 blog, or job post); otherwise leave `email` blank. Fewer than 3, or none, is fine.
 
+Email is the main outreach channel, so look for it before giving up, above all for a
+founder or engineering lead at a small company. Places that often list a real address:
+the person's personal site or blog (about or contact page), their GitHub user profile
+(`https://api.github.com/users/<login>` has a public `email` field), the company's YC page
+or launch post, a Hacker News "Who is hiring" post they wrote, podcast or talk show notes,
+and the company's own team, about or contact page. The address must belong to that person:
+the page ties it to them, or its name matches theirs. Never put a different person's
+address, or a shared inbox like jobs@ or info@, in someone's `email`.
+
 Output fields:
 - people: up to 3 entries, each with
   - name
