@@ -57,3 +57,12 @@ def test_free_mail_domain_does_not_block_other_companies():
     person = {"name": "Richard Gao", "email": "richgao547@gmail.com"}
     draft = _draft(to=["richgao547@gmail.com"], body="Hi Richard,\n\nx")
     assert mod.check(draft, JOB, person, {"gmail.com"}) == ""
+
+
+def test_unsupported_scale_claims_are_caught():
+    from scripts.email_autosend import unsupported_scale
+    assert unsupported_scale("I built a platform serving thousands of daily active users.")
+    assert unsupported_scale("It handled 5,000 users a day.")
+    assert unsupported_scale("used by hundreds of staff")
+    assert not unsupported_scale("campaigns across 30K+ users")
+    assert not unsupported_scale("I built the retrieval layer for OC Connect.")

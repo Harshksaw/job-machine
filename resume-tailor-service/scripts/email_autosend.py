@@ -78,6 +78,21 @@ def domain(email: str) -> str:
     return email.rsplit("@", 1)[-1].lower().strip()
 
 
+_SCALE = re.compile(
+    r"\b(thousands?|hundreds?|millions?|daily active|dau|mau)\b"
+    r"|\b\d[\d,.]*\s*(k|m)?\+?\s*(active\s+)?(users|customers|people|members|requests|students|staff)\b",
+    re.I,
+)
+
+
+def unsupported_scale(body: str) -> bool:
+    """True when the body claims reach the bank does not back. Only the 30K+ users figure is real."""
+    for m in _SCALE.finditer(body or ""):
+        if not re.fullmatch(r"30\s*k\+?\s*(active\s+)?users", m.group(0).strip(), re.I):
+            return True
+    return False
+
+
 def check(draft: dict, job: dict | None, person: dict | None, sent_domains: set[str]) -> str:
     """Empty string when the draft may go out, else the reason it is skipped."""
     to = [t.strip().lower() for t in draft.get("to") or [] if t.strip()]
@@ -100,6 +115,10 @@ def check(draft: dict, job: dict | None, person: dict | None, sent_domains: set[
         return "greeting does not use the contact's first name"
     if "\\n" in body:
         return "body has a literal backslash n"
+    if "\n\n" not in body.strip():
+        return "body has no paragraph breaks"
+    if unsupported_scale(body):
+        return "claims a scale or user count the resume bank does not support"
     dom = domain(addr)
     if dom.endswith((".edu", ".gov")) or ".edu." in dom or ".gov." in dom:
         return "university or government address"

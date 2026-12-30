@@ -22,6 +22,8 @@ Known people on this dossier (with any verified public email in angle brackets):
 Candidate facts (every claim about the candidate's work must trace to one of these):
 {{ledger}}
 
+Never state a user count, audience size or scale (no "thousands of users", no "daily active users", no "high traffic") unless that exact figure is in the facts above. The only real figure is 30K+ users on the marketing platform. Describe what was built, not how many people used it.
+
 Candidate wording preferences and past corrections (follow strictly):
 {{wording_feedback}}
 
