@@ -77,3 +77,19 @@ def test_auto_capture_stages_the_harvest_and_promotes_fits(stores):
     rerun = tasks.run_task(tasks.AUTO_CAPTURE, pipeline=tasks.auto_capture_pipeline(), resolve_chain=lambda step: [])
     assert rerun.steps["auto_capture"].output["staged"] == 0
     assert rerun.steps["auto_capture"].output["promoted"] == []
+
+
+def test_remote_only_boards_count_as_remote_even_when_the_location_says_just_usa():
+    """Jobicy, Remote OK, Himalayas, Remotive and Working Nomads list remote roles only
+    (2026-12-30: 152 listings saying "USA" or "US Only" were never picked)."""
+    items = [_item("Kairos", location="USA", source="Board harvest: Jobicy"),
+             _item("Nvidia2", location="US Only", source="Board harvest: Remote OK"),
+             _item("Onsite", location="USA", source="LinkedIn (browser sweep)")]
+    picked = [i["company"] for i in tasks.auto_capture_pick(items, set())]
+    assert picked == ["Kairos", "Nvidia2"]
+
+
+def test_a_company_that_is_a_number_or_the_title_is_never_picked():
+    items = [_item("2026", role="Software Developer"), _item("Software Engineer I", role="Software Engineer I"),
+             _item("Acme")]
+    assert [i["company"] for i in tasks.auto_capture_pick(items, set())] == ["Acme"]

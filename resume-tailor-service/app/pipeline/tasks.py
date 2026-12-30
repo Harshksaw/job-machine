@@ -73,6 +73,20 @@ _AC_NON_US = re.compile(
 # The careers watchlist stages only roles its board marks remote, even when the location
 # field says just "North America" or "Americas".
 _AC_REMOTE_SOURCES = frozenset({"Ashby", "Lever", "Greenhouse"})
+# These boards list remote roles only, so "USA" or "US Only" there still means remote
+# (2026-12-30: 152 such listings were never picked).
+_AC_REMOTE_BOARDS = re.compile(r"^Board harvest: (?:Jobicy|Remote OK|Remotive|Himalayas|Working Nomads)$")
+
+
+def _ac_remote_source(source: str) -> bool:
+    return source in _AC_REMOTE_SOURCES or bool(_AC_REMOTE_BOARDS.match(source or ""))
+
+
+def _ac_bad_company(company: str, role: str) -> bool:
+    """A company slot holding a number ("2026") or the job title is a card the LinkedIn
+    sweep misread; promoting it would make a dossier named after the title."""
+    name = (company or "").strip()
+    return bool(re.fullmatch(r"[\d\s,./-]+", name)) or name.lower() == (role or "").strip().lower()
 # A company whose only dossiers were skipped or archived can be looked at again for a new role.
 _AC_CLOSED = frozenset({"skipped", "archived"})
 
@@ -448,7 +462,8 @@ def auto_capture_pick(items: list[dict], tracked_companies: set[str], *, limit: 
         key = _company_key(item.get("company", ""))
         if (item.get("status") != "new" or item.get("tracked_dossier") or item.get("tier") not in AUTO_CAPTURE_TIERS
                 or not key or key in seen or not _AC_ROLE.search(role) or _AC_SKIP_ROLE.search(role)
-                or not (_AC_WHERE.search(where) or item.get("source") in _AC_REMOTE_SOURCES)
+                or _ac_bad_company(item.get("company", ""), role)
+                or not (_AC_WHERE.search(where) or _ac_remote_source(item.get("source") or ""))
                 or _AC_NOT_WHERE.search(f"{where} {role}") or _AC_NON_US.search(f"{where} {role}")
                 or is_blocked_company(item.get("company", ""))
                 or is_yc_listing(item.get("source", ""), item.get("company", ""), item.get("url", ""))):
