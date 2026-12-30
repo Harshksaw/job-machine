@@ -9,6 +9,7 @@ import {
   Mail,
   Save,
   Sparkles,
+  ListChecks,
   Trash2,
 } from "lucide-react";
 import type { JobWorkspace, JobWorkspaceInput } from "../types";
@@ -35,8 +36,9 @@ import JobLetter from "./JobLetter";
 import JobOverview from "./JobOverview";
 import JobProgress from "./JobProgress";
 import JobResume from "./JobResume";
+import JobSheet from "./JobSheet";
 
-type Tab = "overview" | "resume" | "letter" | "answers" | "activity";
+type Tab = "overview" | "sheet" | "resume" | "letter" | "answers" | "activity";
 
 interface Props {
   job: JobWorkspace;
@@ -49,6 +51,7 @@ interface Props {
 
 const tabs: { id: Tab; label: string; icon: typeof FileText }[] = [
   { id: "overview", label: "Overview", icon: FormInput },
+  { id: "sheet", label: "Sheet", icon: ListChecks },
   { id: "resume", label: "Resume", icon: FileText },
   { id: "letter", label: "Letter", icon: Mail },
   { id: "answers", label: "Answers", icon: FormInput },
@@ -403,6 +406,7 @@ export default function JobDetail({
             onPeopleChanged={onPeopleChanged}
           />
         )}
+        {tab === "sheet" && <JobSheet jobId={job.id} />}
         {tab === "resume" && (
           <JobResume
             job={job}

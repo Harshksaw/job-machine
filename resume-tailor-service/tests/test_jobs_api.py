@@ -614,3 +614,18 @@ def test_patch_fit_score_alone_takes_effect_on_a_dossier_with_an_analysis(monkey
 
     assert response.status_code == 200
     assert response.json()["fit_score"] == 3 and response.json()["fit_analysis"]["score"] == 3
+
+
+def test_apply_sheet_route_returns_markdown_and_keyword_split(monkeypatch, tmp_path):
+    bank = tmp_path / "bank.yaml"
+    bank.write_text("skills:\n  - Python\n  - FastAPI\n", encoding="utf-8")
+    monkeypatch.setattr(jobs, "BANK_PATH", bank)
+    client = _client(monkeypatch, tmp_path)
+    created = _create(client)
+    response = client.get(f"/api/jobs/{created['id']}/apply-sheet")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["markdown"].startswith("# Acme: Backend Engineer")
+    assert "## Cover letter" in body["markdown"]
+    assert body["keywords_on_resume"] == [] and body["keywords_not_on_bank"] == []
+    assert client.get("/api/jobs/missing/apply-sheet").status_code == 404

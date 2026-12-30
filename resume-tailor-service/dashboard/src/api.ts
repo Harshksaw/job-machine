@@ -191,6 +191,20 @@ export function listFollowUpNudges(): Promise<FollowUpNudge[]> {
   );
 }
 
+export interface ApplySheet {
+  markdown: string;
+  keywords_on_resume: string[];
+  keywords_not_on_bank: string[];
+}
+
+export function getApplySheet(id: string): Promise<ApplySheet> {
+  return jsonRequest<ApplySheet>(
+    `/api/jobs/${encodeURIComponent(id)}/apply-sheet`,
+    {},
+    "Failed to load the apply sheet."
+  );
+}
+
 export function getJob(id: string): Promise<JobWorkspace> {
   return jsonRequest<JobWorkspace>(
     `/api/jobs/${encodeURIComponent(id)}`,

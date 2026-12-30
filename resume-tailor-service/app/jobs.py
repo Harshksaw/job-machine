@@ -207,6 +207,24 @@ def list_job_people(job_id: str) -> list[Person]:
     return people_store.people_for_job(job.id, job.company, job.role)
 
 
+@router.get("/api/jobs/{job_id}/apply-sheet")
+def get_apply_sheet(job_id: str) -> dict:
+    """The apply sheet as markdown, plus the keyword split, for the dashboard Sheet tab."""
+    from app import apply_sheet
+
+    job = _get_job_or_404(job_id)
+    people = people_store.people_for_job(job.id, job.company, job.role)
+    text = apply_sheet.bank_text(BANK_PATH)
+    job_data = job.model_dump(mode="json")
+    keywords = (job_data.get("fit_analysis") or {}).get("keywords") or []
+    on_resume, not_on_bank = apply_sheet.split_keywords(keywords, text)
+    return {
+        "markdown": apply_sheet.sheet(job_data, [p.model_dump(mode="json") for p in people], text),
+        "keywords_on_resume": on_resume,
+        "keywords_not_on_bank": not_on_bank,
+    }
+
+
 @router.post("/api/jobs/{job_id}/people", response_model=Person, status_code=201)
 def add_job_person(
     job_id: str,
