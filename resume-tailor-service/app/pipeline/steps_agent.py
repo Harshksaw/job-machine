@@ -21,7 +21,7 @@ from app.house_style import strip_dashes
 from app.models import FormField, JobActivityInput, Link, PersonInput, ReviewIssue
 from app.pipeline import rules
 from app.pipeline.runner import StepContext, StepResult, StepSpec
-from app.ranking import effort_for, is_big_company, is_yc_listing
+from app.ranking import HARD_DROP_MIN_YEARS, effort_for, extract_min_years, is_big_company, is_yc_listing
 
 FIT_FLOOR = job_store.FIT_APPLY_FLOOR  # rule 2: below this the run ends "retained_for_review"
 TIER_A2_FIT_FLOOR = 7  # AGENTS.md discovery sources: Tier A2 needs fit 7+
@@ -83,6 +83,13 @@ class EligibilityOutput(BaseModel):
 
 
 def _finish_eligibility(out: EligibilityOutput, ctx: StepContext) -> StepResult:
+    # Backstop: the cheap model has passed postings that state "5+ years" outright
+    # (iHeartMedia, 2026-12-30). A stated minimum this high is never a fit, whatever it says.
+    years = extract_min_years(ctx.job.jd_text if ctx.job is not None else "")
+    if out.eligible and years is not None and years >= HARD_DROP_MIN_YEARS:
+        out = out.model_copy(update={
+            "eligible": False, "tier_a2": False, "tier_e": False,
+            "reason": f"The posting states a minimum of {years}+ years of experience, above the 3 year limit."})
     verdict = "eligible" if out.eligible else "ineligible"
     if out.eligible and out.tier_a2:
         verdict = "eligible (Tier A2)"

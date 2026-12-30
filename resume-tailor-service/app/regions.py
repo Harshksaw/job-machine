@@ -333,14 +333,15 @@ def reviewed_tier(*fields: str | None) -> str:
     return ""
 
 
-def work_priority_tier(tier: str, fit: int | None, work_mode: str, posted: str) -> str:
-    """Apply the fresh European role exception when the queue is read."""
+def work_priority_tier(tier: str, fit: int | None, work_mode: str, posted: str,
+                       today: date | None = None) -> str:
+    """Apply the fresh European role exception when the queue is read, as of `today`."""
     if tier != "E" or (fit or 0) < 8 or (work_mode or "").strip().lower() not in {
         "remote", "fully remote", "remote solely", "remote only",
     }:
         return tier
     try:
-        age = datetime.now(timezone.utc).date() - date.fromisoformat((posted or "")[:10])
+        age = (today or datetime.now(timezone.utc).date()) - date.fromisoformat((posted or "")[:10])
     except ValueError:
         return tier
     return "A2" if 0 <= age.days <= 14 else tier

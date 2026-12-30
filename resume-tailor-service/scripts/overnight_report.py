@@ -120,6 +120,15 @@ def collect(http: httpx.Client, since: datetime) -> list[dict]:
     return rows
 
 
+def _posting_key(row: dict) -> tuple[str, str]:
+    return (" ".join(str(row["company"]).lower().split()), " ".join(str(row["role"]).lower().split()))
+
+
+def _cell(text: str) -> str:
+    """A markdown table cell: a pipe inside a name such as "EA | Risk" would split it."""
+    return str(text).replace("|", "\\|")
+
+
 def render(rows: list[dict], terms: list[str], since: datetime) -> str:
     counts: dict[str, int] = defaultdict(int)
     for r in rows:
@@ -128,18 +137,36 @@ def render(rows: list[dict], terms: list[str], since: datetime) -> str:
              "Researched: " + (", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "nothing") + ".",
              "", "## Ranked (work top down)", "",
              "| # | Company | Role | Fit | Bucket | Priority | Effort | Run |", "|---|---|---|---|---|---|---|---|"]
-    for i, r in enumerate([r for r in rows if r["eligible"] is not False], 1):
+    ranked = [r for r in rows if r["eligible"] is not False and not r["rank"].drop_reason]
+    # One line per posting: LinkedIn lists a repost under a new id, so rows arrive in
+    # rank order and the first of each company and role is the best ranked copy.
+    copies: dict[tuple[str, str], int] = defaultdict(int)
+    for r in ranked:
+        copies[_posting_key(r)] += 1
+    shown: set[tuple[str, str]] = set()
+    i = 0
+    for r in ranked:
+        key = _posting_key(r)
+        if key in shown:
+            continue
+        shown.add(key)
+        i += 1
         fit = r["fit"] if r["fit"] is not None else "?"
-        lines.append(f"| {i} | {r['company']} | {r['role']} | {fit} | {r['rank'].bucket_label} | "
-                     f"{r['rank'].score} | {r['rank'].effort} | {r['run_status']} |")
+        run = r["run_status"] + (f" ({copies[key]} dossiers)" if copies[key] > 1 else "")
+        lines.append(f"| {i} | {_cell(r['company'])} | {_cell(r['role'])} | {fit} | {r['rank'].bucket_label} | "
+                     f"{r['rank'].score} | {r['rank'].effort} | {run} |")
     out = [r for r in rows if r["eligible"] is False]
     if out:
         lines += ["", "## Ineligible", ""] + [f"- {r['company']} ({r['role']}): {r['elig_reason']}" for r in out]
+    dropped = [r for r in rows if r["eligible"] is not False and r["rank"].drop_reason]
+    if dropped:
+        lines += ["", "## Filtered out (research passed them, the ranking filter did not)", ""]
+        lines += [f"- {r['company']} ({r['role']}): {r['rank'].drop_reason}" for r in dropped]
     stuck = [r for r in rows if r["failed_steps"]]
     if stuck:
         lines += ["", "## Unfinished (the reconciler retries these)", ""]
         lines += [f"- {r['company']}: {', '.join(r['failed_steps'])}" for r in stuck]
-    good = [r for r in rows if r["eligible"] is not False and (r["fit"] or 0) >= 6]
+    good = [r for r in ranked if (r["fit"] or 0) >= 6]
     have, real = suggestions(good, terms)
     lines += ["", "## Resume suggestions (fit 6+ eligible roles; suggestions only, nothing edited)", "",
               "### On your resume already, and the role asked for it: make it more visible", ""]

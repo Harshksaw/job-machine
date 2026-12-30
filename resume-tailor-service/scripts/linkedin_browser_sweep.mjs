@@ -116,17 +116,21 @@ for (const [i, query] of QUERIES.entries()) {
     id: c.getAttribute("componentkey").replace(/\D+/g, ""),
     lines: c.innerText.split("\n").map((s) => s.trim()).filter(Boolean),
   })), CARD);
-  for (const { id, lines } of cards) {
+  for (const { id, lines: raw } of cards) {
     // Layout: "<title>", "<company>", "<location>", then extras. A verified posting adds a
-    // first line "<title> (Verified job)" before the plain title, shifting the rest by one.
-    const start = /\(Verified job\)$/.test(lines[0] || "") ? 1 : 0;
-    const role = (lines[start] || "").replace(/\s*\(Verified job\)$/, "");
-    const company = lines[start + 1] || "";
-    const location = lines[start + 2] || "";
+    // "<title> (Verified job)" line, and some cards repeat the plain title; both pushed the
+    // title into the company slot (2026-12-30: Remote Hunter reposts saved as company
+    // "Software Engineer I"). Drop every repeat of the title before reading the slots.
+    const role = (raw[0] || "").replace(/\s*\(Verified job\)$/, "");
+    const lines = [role, ...raw.slice(1).filter((l) => l.replace(/\s*\(Verified job\)$/, "") !== role)];
+    const company = lines[1] || "";
+    const location = lines[2] || "";
     if (!id || !role || !company) continue;
     totals.cards += 1;
-    seen.push({ url: `https://www.linkedin.com/jobs/view/${id}`, company, role, location });
-    if (AGGREGATOR.test(company)) { totals.aggregators += 1; continue; }
+    seen.push({ url: `https://www.linkedin.com/jobs/view/${id}`, company, role, location, raw });
+    // A company slot holding a number or a date is a card layout this parser does not know.
+    if (/^[\d\s,./-]+$/.test(company)) { totals.unreadable = (totals.unreadable || 0) + 1; continue; }
+    if (AGGREGATOR.test(lines.slice(1, 4).join(" "))) { totals.aggregators += 1; continue; }
     const url = `https://www.linkedin.com/jobs/view/${id}`;
     const jd_text = knownUrls.has(url) ? "" : await fetchJd(id);
     if (jd_text.length >= JD_MIN_CHARS) totals.jd += 1;

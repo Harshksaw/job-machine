@@ -24,14 +24,14 @@ _refresh = {"at": 0.0, "running": False}
 _lock = threading.Lock()
 
 
-def _age(updated_at: str | None) -> float | None:
+def _age(updated_at: str | None, now: datetime | None = None) -> float | None:
     try:
         moment = datetime.fromisoformat(str(updated_at).replace("Z", "+00:00"))
     except ValueError:
         return None
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
-    return (datetime.now(timezone.utc) - moment).total_seconds()
+    return ((now or datetime.now(timezone.utc)) - moment).total_seconds()
 
 
 def snapshot(family: str) -> dict | None:
@@ -75,7 +75,7 @@ def headroom(family: str, snap: dict | None = None, *, now: datetime | None = No
     if not snap:
         return None
     current = now or datetime.now(timezone.utc)
-    age = _age(snap.get("updated_at"))
+    age = _age(snap.get("updated_at"), current)
     if age is None:
         return None
     max_used: float | None = None

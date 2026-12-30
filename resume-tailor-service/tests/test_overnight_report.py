@@ -60,3 +60,38 @@ def test_collect_requests_500_packet_runs_and_skips_deleted_dossiers():
 
     assert rows == []
     assert seen_params == [{"pipeline": "packet", "limit": "500"}]
+
+
+def _row(company, role, *, fit=8, score=90, effort="high_touch", drop="", status="packet_ready"):
+    from types import SimpleNamespace
+    rank = SimpleNamespace(bucket_label="Tier A2", score=score, effort=effort, drop_reason=drop)
+    return {"company": company, "role": role, "run_status": status, "fit": fit, "gaps": [],
+            "eligible": True, "elig_reason": "", "failed_steps": [], "rank": rank}
+
+
+def _table(text):
+    return [l for l in text.splitlines() if l.startswith("| ") and not l.startswith("| #")]
+
+
+def test_duplicate_postings_are_listed_once_with_a_count():
+    from datetime import datetime, timezone
+    rows = [_row("NCC", "AI Software Engineer II (Credit)"),
+            _row("ncc", "AI Software Engineer II (Credit)", fit=7, score=85)]
+    text = report.render(rows, [], datetime.now(timezone.utc))
+    table = _table(text)
+    assert len(table) == 1 and "2 dossiers" in table[0]
+
+
+def test_a_pipe_in_a_name_does_not_shift_the_table():
+    from datetime import datetime, timezone
+    text = report.render([_row("EA | Risk", "Software Engineer")], [], datetime.now(timezone.utc))
+    assert "EA \\| Risk" in _table(text)[0]
+
+
+def test_filtered_out_roles_leave_the_ranked_table_with_their_reason():
+    from datetime import datetime, timezone
+    rows = [_row("iHeartMedia", "Software Engineer", fit=7, effort="drop", drop="too_much_experience"),
+            _row("Mytra", "Software Engineer", fit=7)]
+    text = report.render(rows, [], datetime.now(timezone.utc))
+    assert [r for r in _table(text) if "iHeartMedia" in r] == []
+    assert "## Filtered out" in text and "iHeartMedia (Software Engineer): too_much_experience" in text

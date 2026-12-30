@@ -384,7 +384,7 @@ def rank_job(
     ) or _get(job, "tier", "") or where.tier
     if effective_tier == "drop":
         effective_tier = "unknown"
-    effective_tier = work_priority_tier(effective_tier, score_val, work_mode, posted_raw)
+    effective_tier = work_priority_tier(effective_tier, score_val, work_mode, posted_raw, today)
 
     yc = is_yc_listing(source, company, url)
     context_text = f"{_get(job, 'company_context', '') or ''} {_get(job, 'notes', '') or ''}"

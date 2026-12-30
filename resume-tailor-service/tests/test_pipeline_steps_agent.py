@@ -445,3 +445,22 @@ def test_fit_score_note_appends_at_write_time(monkeypatch):
 
     saved = job_store.get_job(job.id)
     assert saved.notes.splitlines()[:2] == ["keep", "late line"] and saved.fit_score == 8
+
+
+def test_eligible_verdict_is_overruled_when_the_jd_states_five_plus_years():
+    """The model passed iHeartMedia (2026-12-30) though its JD says "5+ years experience"."""
+    job = _job(jd_text="Requirements: 5+ years experience of designing and building web applications.")
+    after = _stub("after", {}, deps=("eligibility",))
+    result, _ = _run(job, [steps_agent.eligibility_step(), after],
+                     {"eligibility": [ok({"eligible": True, "reason": "Remote, mid level."})]})
+    assert result.status == "ineligible"
+    assert "5+ years" in result.terminal_reason or "5 years" in result.terminal_reason
+    assert result.steps["after"].status == "skipped"
+    assert result.steps["eligibility"].output["eligible"] is False
+
+
+def test_an_experience_band_starting_low_stays_eligible():
+    job = _job(jd_text="We want 2 to 5 years of experience with Python.")
+    result, _ = _run(job, [steps_agent.eligibility_step()],
+                     {"eligibility": [ok({"eligible": True, "reason": "Band starts at 2 years."})]})
+    assert result.status == "packet_ready"
