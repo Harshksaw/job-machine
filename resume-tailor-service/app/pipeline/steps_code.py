@@ -33,11 +33,12 @@ _APPLIED = "already applied"
 _OWN = "own claim"
 
 
-def _claim_conflict(job: JobWorkspace, session: str) -> str:
+def _claim_conflict(job: JobWorkspace, session: str, allow_applied: bool = False) -> str:
     """"" when the run may claim the dossier, else why not. The claim window and which
     claims count as released live in job_store.claim_conflict, shared with workflows and
-    quick fill."""
-    if job.status in _SUBMITTED_STATUSES or any(a.kind == "applied" for a in job.activities):
+    quick fill. `allow_applied` is for outreach: contacting a company after applying is
+    the follow up, so only the apply pipeline stops at an applied dossier."""
+    if not allow_applied and (job.status in _SUBMITTED_STATUSES or any(a.kind == "applied" for a in job.activities)):
         return _APPLIED
     blocking, own = job_store.claim_conflict(job, session)
     if blocking:
@@ -45,7 +46,7 @@ def _claim_conflict(job: JobWorkspace, session: str) -> str:
     return _OWN if own else ""
 
 
-def _claim(ctx: StepContext) -> StepResult:
+def _claim(ctx: StepContext, allow_applied: bool = False) -> StepResult:
     """Claim the dossier for this run, the way interactive agents do (AGENTS.md).
 
     The check runs on the dossier as it is inside the write transaction, not on the step
@@ -57,7 +58,7 @@ def _claim(ctx: StepContext) -> StepResult:
         ctx.job.id,
         JobActivityInput(kind="note", title=f"Claimed by {session}", session=session,
                          external_id=f"pipeline-claim-{ctx.run.id}"),
-        lambda current: _claim_conflict(current, session),
+        lambda current: _claim_conflict(current, session, allow_applied),
     )
     if job is None:
         raise StepFailed(f"dossier {ctx.job.id} no longer exists")
@@ -68,7 +69,9 @@ def _claim(ctx: StepContext) -> StepResult:
     return StepResult(output={"claimed": True})
 
 
-def claim_step(deps: tuple[str, ...] = ()) -> StepSpec:
+def claim_step(deps: tuple[str, ...] = (), allow_applied: bool = False) -> StepSpec:
+    if allow_applied:
+        return StepSpec("claim", "code", deps=deps, run=lambda ctx: _claim(ctx, allow_applied=True))
     return StepSpec("claim", "code", deps=deps, run=_claim)
 
 

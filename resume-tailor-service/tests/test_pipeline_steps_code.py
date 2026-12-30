@@ -83,6 +83,14 @@ def test_claim_cancels_an_applied_dossier():
     assert not any(t.startswith("Claimed by pipeline") for t in titles)
 
 
+def test_outreach_claim_accepts_an_applied_dossier():
+    job = _job()
+    _activity(job, "Applied via Ashby", kind="applied", occurred_at=_ago(days=10))
+    result = _run(job, steps_code.claim_step(allow_applied=True))
+    assert result.steps["claim"].output == {"claimed": True}
+    assert any(a.title.startswith("Claimed by pipeline") for a in job_store.get_job(job.id).activities)
+
+
 def test_claim_cancels_a_dossier_past_submission_by_status():
     job = _job(status="interview")
     result = _run(job, steps_code.claim_step())
