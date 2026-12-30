@@ -183,7 +183,10 @@ def is_blocked_company(company: str) -> bool:
     name = _company_norm(company)
     if not name:
         return False
-    return name in BLOCKED_COMPANIES or any(name.startswith(f"{b} ") for b in BLOCKED_COMPANIES)
+    # Any "... Staffing ..." name is a staffing firm reposting someone else's role
+    # (4 Staffing Corp, 2026-12-30), the same rule the LinkedIn sweep applies.
+    return (name in BLOCKED_COMPANIES or any(name.startswith(f"{b} ") for b in BLOCKED_COMPANIES)
+            or bool(re.search(r"\bstaffing\b", name)))
 
 
 def is_big_company(company: str, priority: str = "", context: str = "") -> bool:

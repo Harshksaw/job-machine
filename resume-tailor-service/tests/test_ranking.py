@@ -245,3 +245,9 @@ def test_yc_company_page_url_is_yc_but_hacker_news_is_not():
     assert is_yc_listing(url="https://www.ycombinator.com/companies/mixrank/jobs/Fnwsojk-j")
     assert not is_yc_listing(url="https://news.ycombinator.com/item?id=50339013")
     assert not is_yc_listing(source="Harsh file", company="MixRank", url="https://jobs.ashbyhq.com/mixrank/1")
+
+
+def test_any_staffing_firm_is_blocked():
+    from app.ranking import is_blocked_company
+    assert is_blocked_company("4 Staffing Corp") and is_blocked_company("Acme Staffing")
+    assert not is_blocked_company("Staffbase")
