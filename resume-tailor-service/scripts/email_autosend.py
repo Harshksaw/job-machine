@@ -43,6 +43,9 @@ LINKS = [
     {"label": "GitHub", "url": "https://github.com/Harshksaw"},
     {"label": "Portfolio", "url": "https://harshsaw.me"},
 ]
+# Personal mailboxes say nothing about the company, so they never count as "already emailed".
+FREE_MAIL = {"gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com",
+             "icloud.com", "me.com", "proton.me", "protonmail.com", "hey.com", "fastmail.com"}
 DEFAULT_RESUME = str(SERVICE / "data" / "Harsh_Saw_Resume.pdf")
 
 
@@ -103,7 +106,7 @@ def check(draft: dict, job: dict | None, person: dict | None, sent_domains: set[
     context = f"{job.get('company_context') or ''} {job.get('notes') or ''}"
     if is_big_company(job.get("company") or "", job.get("priority") or "", context):
         return "big company"
-    if dom in sent_domains:
+    if dom in sent_domains and dom not in FREE_MAIL:
         return "this company was already emailed"
     return ""
 

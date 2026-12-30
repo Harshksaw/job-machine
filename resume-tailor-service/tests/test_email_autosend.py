@@ -51,3 +51,9 @@ def test_draft_model_turns_literal_backslash_n_into_line_breaks():
 def test_clean_body_drops_repeated_subject_and_fixes_breaks():
     body = mod.clean_body("Junior Dev at Acquill\n\nHi Richard, question.\\n\\nHarsh", "Junior Dev at Acquill")
     assert body.startswith("Hi Richard,") and "\\n" not in body
+
+
+def test_free_mail_domain_does_not_block_other_companies():
+    person = {"name": "Richard Gao", "email": "richgao547@gmail.com"}
+    draft = _draft(to=["richgao547@gmail.com"], body="Hi Richard,\n\nx")
+    assert mod.check(draft, JOB, person, {"gmail.com"}) == ""
