@@ -63,7 +63,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--sheets-out", default="")
     args = ap.parse_args(argv)
-    with httpx.Client(base_url=service_url.api_url(), headers=service_url.api_headers({}), timeout=120) as http:
+    # Writes need the dashboard header (AGENTS.md dossier API contract), reads do not.
+    headers = {**service_url.api_headers({}), "X-Job-Machine": "dashboard"}
+    with httpx.Client(base_url=service_url.api_url(), headers=headers, timeout=120) as http:
         out = run_pass(http)
     if args.sheets_out:
         res = subprocess.run([sys.executable, str(SERVICE / "scripts" / "apply_sheets.py"), "--out", args.sheets_out],
