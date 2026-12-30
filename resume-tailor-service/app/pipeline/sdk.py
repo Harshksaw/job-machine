@@ -226,8 +226,23 @@ def github_org_people(org: str) -> str:
     return json.dumps(web_tools.github_org_people(org))
 
 
+def web_page(url: str) -> str:
+    """Fetch a public web page over http or https and return its text (read only). Renders
+    JavaScript pages such as careers sites in a headless browser when one is configured.
+
+    Args:
+        url: The full http or https URL of the page.
+    """
+    from app.pipeline import web_tools
+
+    res = web_tools.fetch_page(url)
+    return res["text"] if res.get("ok") else f"error: {res.get('error') or 'fetch failed'}"
+
+
+# The agent tool keeps the name web_fetch, but goes through fetch_page: self hosted Crawl4AI
+# (headless Chromium) first, then the direct SSRF checked web_fetch above, then Jina.
 TOOLS = {
-    "web_fetch": web_fetch,
+    "web_fetch": pydantic_ai.Tool(web_page, name="web_fetch"),
     "dossier_read": dossier_read,
     "web_search": web_search,
     "github_org_people": github_org_people,

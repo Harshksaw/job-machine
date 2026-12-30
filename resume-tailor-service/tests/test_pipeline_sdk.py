@@ -416,3 +416,17 @@ def test_sdk_run_fails_over_to_second_key_on_429_and_scrubs_all_keys(monkeypatch
     failed = sdk.run(spec, "Score it", output=Out, timeout=10)
     assert failed.outcome == "unavailable"
     assert key1 not in failed.error and key2 not in failed.error and "***" in failed.error
+
+
+def test_agent_web_fetch_tool_goes_through_the_headless_first_chain(monkeypatch):
+    from app.pipeline import web_tools
+
+    calls = []
+    monkeypatch.setattr(web_tools, "fetch_page", lambda url: calls.append(url) or
+                        {"ok": True, "provider": "crawl4ai", "text": "rendered", "error": ""})
+    tool = sdk.TOOLS["web_fetch"]
+    assert tool.name == "web_fetch"
+    assert tool.function("https://example.com/careers") == "rendered"
+    monkeypatch.setattr(web_tools, "fetch_page", lambda url: {"ok": False, "provider": "", "text": "", "error": "x"})
+    assert sdk.web_page("https://example.com/") == "error: x"
+    assert calls == ["https://example.com/careers"]
