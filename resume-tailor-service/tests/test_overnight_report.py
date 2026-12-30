@@ -95,3 +95,12 @@ def test_filtered_out_roles_leave_the_ranked_table_with_their_reason():
     text = report.render(rows, [], datetime.now(timezone.utc))
     assert [r for r in _table(text) if "iHeartMedia" in r] == []
     assert "## Filtered out" in text and "iHeartMedia (Software Engineer): too_much_experience" in text
+
+
+def test_skipped_dossiers_leave_the_ranked_table_with_their_skip_reason():
+    from datetime import datetime, timezone
+    row = _row("Software Engineer I/II", "Software Engineer I/II")
+    row.update(job_status="skipped", skip_reason="Remote Hunter repost")
+    text = report.render([row, _row("Mytra", "Software Engineer")], [], datetime.now(timezone.utc))
+    assert [r for r in _table(text) if "I/II" in r] == []
+    assert "Software Engineer I/II (Software Engineer I/II): skipped, Remote Hunter repost" in text

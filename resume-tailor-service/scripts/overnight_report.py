@@ -115,6 +115,7 @@ def collect(http: httpx.Client, since: datetime) -> list[dict]:
             "fit": fit.get("score", job.fit_score), "gaps": fit.get("gaps") or [],
             "eligible": elig.get("eligible"), "elig_reason": elig.get("reason", ""),
             "failed_steps": failed, "rank": ranking.rank_job(job),
+            "job_status": job.status, "skip_reason": job.skip_reason or "",
         })
     rows.sort(key=lambda r: r["rank"].sort_key)
     return rows
@@ -137,7 +138,12 @@ def render(rows: list[dict], terms: list[str], since: datetime) -> str:
              "Researched: " + (", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "nothing") + ".",
              "", "## Ranked (work top down)", "",
              "| # | Company | Role | Fit | Bucket | Priority | Effort | Run |", "|---|---|---|---|---|---|---|---|"]
-    ranked = [r for r in rows if r["eligible"] is not False and not r["rank"].drop_reason]
+    def set_aside(r: dict) -> str:
+        if r.get("job_status") == "skipped":
+            return f"skipped, {r.get('skip_reason') or 'no reason given'}"
+        return r["rank"].drop_reason
+
+    ranked = [r for r in rows if r["eligible"] is not False and not set_aside(r)]
     # One line per posting: LinkedIn lists a repost under a new id, so rows arrive in
     # rank order and the first of each company and role is the best ranked copy.
     copies: dict[tuple[str, str], int] = defaultdict(int)
@@ -158,10 +164,10 @@ def render(rows: list[dict], terms: list[str], since: datetime) -> str:
     out = [r for r in rows if r["eligible"] is False]
     if out:
         lines += ["", "## Ineligible", ""] + [f"- {r['company']} ({r['role']}): {r['elig_reason']}" for r in out]
-    dropped = [r for r in rows if r["eligible"] is not False and r["rank"].drop_reason]
+    dropped = [r for r in rows if r["eligible"] is not False and set_aside(r)]
     if dropped:
-        lines += ["", "## Filtered out (research passed them, the ranking filter did not)", ""]
-        lines += [f"- {r['company']} ({r['role']}): {r['rank'].drop_reason}" for r in dropped]
+        lines += ["", "## Filtered out (research passed them; skipped, or the ranking filter dropped them)", ""]
+        lines += [f"- {r['company']} ({r['role']}): {set_aside(r)}" for r in dropped]
     stuck = [r for r in rows if r["failed_steps"]]
     if stuck:
         lines += ["", "## Unfinished (the reconciler retries these)", ""]
