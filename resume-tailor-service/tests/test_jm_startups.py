@@ -27,3 +27,9 @@ def test_big_names_low_priority_and_large_headcount_do_not():
 def test_yc_and_staffing_firms_do_not():
     assert not jm.small_startup(_job("Tiny", source="YC Work at a Startup"))
     assert not jm.small_startup(_job("Acme Staffing"))
+
+
+def test_universities_institutes_and_big_brands_do_not():
+    for name in ("University of Rochester", "Buck Institute for Research on Aging", "Audible",
+                 "Motorola Solutions (Hyper)", "JPMorganChase", "24-MAG | Remote | Software Engineer"):
+        assert not jm.small_startup(_job(name)), name

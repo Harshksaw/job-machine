@@ -49,6 +49,7 @@ POLICY_VERSION = "2026-12-08"
 
 # Companies explicitly excluded by Harsh (AGENTS.md 2026-12-07) plus AI-trainer/rater spam.
 BLOCKED_COMPANIES = frozenset({
+    "the brixton group", "brixton group",  # IT staffing (2026-12-30)
     "canonical", "micro1",
     "welo global", "dataannotation", "data annotation", "outlier", "outlier ai",
     "alignerr", "remotasks",
@@ -67,6 +68,8 @@ BIG_NAMES = frozenset({
     "lumen technologies", "shi international", "sophos", "surescripts", "skydance", "relativity",
     "security benefit", "jeppesen foreflight", "jeppesen", "hagerty", "milliman", "hunter industries",
     "vercel", "huntington national bank", "truist", "the home depot", "elevenlabs",
+    "motorola solutions", "motorola", "audible", "jpmorganchase", "jpmorgan chase", "future plc",
+    "languageline solutions", "wiley", "john wiley & sons",
     "google", "alphabet", "amazon", "aws", "microsoft", "meta", "apple", "netflix", "oracle",
     "ibm", "salesforce", "adobe", "intel", "nvidia", "cisco", "sap", "dell", "vmware", "uber",
     "lyft", "airbnb", "stripe", "shopify", "paypal", "ebay", "linkedin", "tesla", "spotify",

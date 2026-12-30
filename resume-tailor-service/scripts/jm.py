@@ -96,6 +96,10 @@ def small_startup(job: dict) -> bool:
     source = job.get("source") or ""
     if any(big in f"{company.lower()} " for big in BIG_COMPANIES) or is_blocked_company(company):
         return False
+    # Universities, institutes and hospitals are not startups (outreach rule, 2026-12-27), and a
+    # "|" in the name is a job ad title read as the company.
+    if "|" in f"{company} {job.get('role') or ''}" or re.search(r"\b(?:university|college|institute|hospital|health system)\b", company, re.I):
+        return False
     if source.startswith(("YC", "Y Combinator")) or is_yc_listing(source, company, job.get("job_url") or ""):
         return False
     return not is_big_company(company, job.get("priority") or "", job.get("notes") or "")
