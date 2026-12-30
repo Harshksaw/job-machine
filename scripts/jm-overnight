@@ -48,6 +48,7 @@ case "$1" in
     echo "VPS is running on its own (4 workers, refill every 60s). Check with: jm-overnight status"
     status ;;
   status) status ;;
-  report) ssh "${JM_VPS_SSH:-ubuntu@job-machine-oracle}" '~/jm-morning-report.sh' >/dev/null && jm-report | tee ~/job-machine/logs/overnight-report-latest.md ;;
+  report) ssh "${JM_VPS_SSH:-ubuntu@job-machine-oracle}" '~/jm-morning-report.sh' >/dev/null && jm-report | tee ~/job-machine/logs/overnight-report-latest.md
+    (cd ~/job-machine/resume-tailor-service && .venv/bin/python scripts/apply_sheets.py) ;;
   *) sed -n 2,6p "$0" | sed 's/^# \{0,1\}//' ;;
 esac
