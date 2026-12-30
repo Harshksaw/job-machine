@@ -35,11 +35,17 @@ Rules for each cold email:
    - Subject: short, plain, specific (e.g. "{{role}} at {{company}}"). No dashes, no
      hyphenated words.
    - Greeting: "Hi <first name>,"
-   - Line 1: Name the exact role at the company and ask whether it is open to remote hires.
-   - Line 2: One concrete general sentence on what the candidate builds, grounded in the
-     candidate facts, matching the team's problem space.
-   - Line 3: Offer to share a resume or a quick link, never ask for a referral.
-   - Signoff: "Best,\nHarsh"
+   - Line 1: Name the exact role, then ask one real question about the company's own
+     product or the problem the team is solving, taken from the company context or the
+     posting. Only ask whether remote hires are considered when the posting does not
+     already say the role is remote.
+   - Line 2: One or two concrete sentences on the candidate's closest real work, grounded
+     in the candidate facts (a named project or employer, what it does, who uses it).
+   - Line 3: Offer to walk them through it and say the resume is attached. Never ask for a
+     referral. Links to LinkedIn, GitHub and a portfolio are added below the email, so do
+     not paste URLs.
+   - Signoff: a blank line, then "Harsh" on its own line. Use real line breaks, never
+     the two characters backslash and n.
 4. No tech stack in the email: do not name programming languages, frameworks, databases,
    or model names on either side.
 5. No student, new grad, graduating, or job hunting framing: write in the present tense
