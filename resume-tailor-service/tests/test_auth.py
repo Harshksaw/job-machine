@@ -121,3 +121,17 @@ def test_internal_callers_forward_bearer_token(monkeypatch):
             mod._send("POST", "/api/jobs", {"a": 1})
 
     assert seen_urllib == ["Bearer shared-secret", "Bearer shared-secret", "Bearer shared-secret"]
+
+
+def test_trusted_network_skips_token(monkeypatch):
+    monkeypatch.setenv("JOB_MACHINE_API_TOKEN", "s3cret")
+    monkeypatch.setenv("JOB_MACHINE_TRUSTED_NETS", "100.64.0.0/10, fd7a:115c:a1e0::/48, junk")
+    tailnet = TestClient(_app(), client=("100.72.86.58", 5000))
+    assert tailnet.get("/api/jobs").status_code == 200
+    v6 = TestClient(_app(), client=("fd7a:115c:a1e0::1", 5000))
+    assert v6.get("/api/jobs").status_code == 200
+    outside = TestClient(_app(), client=("8.8.8.8", 5000))
+    assert outside.get("/api/jobs").status_code == 401
+    spoof = outside.get("/api/jobs", headers={"X-Forwarded-For": "100.72.86.58"})
+    assert spoof.status_code == 401
+    assert outside.get("/api/jobs", headers={"Authorization": "Bearer s3cret"}).status_code == 200
