@@ -117,6 +117,8 @@ def run(http: httpx.Client, resume: str, dry_run: bool) -> dict:
     sent_domains = {domain(t) for d in drafts if d.get("status") == "sent" for t in d.get("to") or []}
     pending = sorted((d for d in drafts if d.get("status") == "draft"), key=lambda d: d.get("created_at") or "")
     for draft in pending:
+        # A literal backslash n is a formatting slip, not content: repair it before the checks.
+        draft["body"] = (draft.get("body") or "").replace("\\n", "\n")
         job_resp = http.get(f"/api/jobs/{draft.get('job_id')}") if draft.get("job_id") else None
         job = job_resp.json() if job_resp is not None and job_resp.status_code == 200 else None
         people = []

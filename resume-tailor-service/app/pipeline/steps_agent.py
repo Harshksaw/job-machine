@@ -643,7 +643,8 @@ class ColdEmailDraft(BaseModel):
     def _check_body(cls, value: str) -> str:
         from app.house_style import strip_dashes, unhyphenate
 
-        cleaned = (value or "").strip()
+        # Models often write the two characters backslash n for a line break; make them real.
+        cleaned = (value or "").replace("\\n", "\n").strip()
         if not cleaned:
             raise ValueError("body must not be blank")
         if strip_dashes(cleaned) != cleaned:

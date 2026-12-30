@@ -39,3 +39,10 @@ def test_name_matching():
     assert mod.email_matches_name("mhumelsine@isf.com", "Michael Humelsine")
     assert mod.email_matches_name("nasr@sarj.ai", "Nasr Maswood")
     assert not mod.email_matches_name("careers@sarj.ai", "Nasr Maswood")
+
+
+def test_draft_model_turns_literal_backslash_n_into_line_breaks():
+    from app.pipeline.steps_agent import ColdEmailDraft
+
+    d = ColdEmailDraft(name="Paul Li", title="Cofounder", to="paul@x.com", subject="Hi", body="Hi Paul,\\n\\nA question.\\n\\nHarsh", note="n")
+    assert "\\n" not in d.body and d.body.count("\n") == 4
