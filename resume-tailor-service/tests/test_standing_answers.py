@@ -150,3 +150,13 @@ def test_headcount_ignores_users_and_checks_known_big_companies(path):
     big_name = job(company="Stripe", company_context="")
     assert ask(q, path, big_name).answer == "100,000 USD, open to discuss"
 
+
+
+def test_salary_picks_a_negotiable_option_when_the_form_offers_one(path):
+    """Harsh, 2026-12-30: if the form has an open to discuss choice, take it."""
+    q = "What are your salary expectations?"
+    opts = ["$50,000 - $70,000", "$70,000 - $90,000", "Negotiable / open to discuss"]
+    assert ask(q, path, options=opts, kind="select").answer == "Negotiable / open to discuss"
+    assert ask(q, path, options=["Under 60k", "Prefer to discuss"], kind="select").answer == "Prefer to discuss"
+    banded = job(compensation="$100,000 - $150,000")
+    assert ask(q, path, banded, options=opts, kind="select").answer == "Negotiable / open to discuss"

@@ -246,9 +246,14 @@ def _no_band_value(job: JobWorkspace, question: str, rules: dict[str, str]) -> t
     return value, currency
 
 
-def _salary(job: JobWorkspace, question: str, optional: bool, kind: str, rules: dict[str, str]) -> Standing | None:
+def _salary(job: JobWorkspace, question: str, optional: bool, kind: str, rules: dict[str, str],
+            options=()) -> Standing | None:
     if not _SALARY.search(question) or _HOURLY.search(question):
         return None
+    # Harsh, 2026-12-30: a choice to discuss pay beats any number, band or not.
+    open_choice = _pick(options, r"negotiab", r"open to discuss|prefer to discuss|to be discussed|discuss", r"\bopen\b|flexible")
+    if open_choice:
+        return Standing(open_choice)
     band = _band(job)
     if band is not None:
         low, high, currency = band
@@ -311,7 +316,7 @@ def resolve(
         or _authorization(job, question, options)
         or _hear(question, options, optional)
         or _consent(question, options, optional)
-        or _salary(job, question, optional, kind, _rules(text))
+        or _salary(job, question, optional, kind, _rules(text), options)
         or _start(question, kind, options, today)
         or _link(question, _table(text))
     )
