@@ -11,13 +11,16 @@ contact:
 education:
   degree: "Bachelor of Computer Information Systems"
   school: "Okanagan College"
-  date: "Expected Dec 2026"
+  # Completed in 2026. Give the month (Dec 2026) only when a form asks for it.
+  date: "2026"
 
 profile_facts:
   - id: profile.experience
     text: "2+ years of software engineering experience shipping production AI and distributed systems."
   - id: profile.education_start
     text: "Started the Bachelor of Computer Information Systems at Okanagan College in 2022."
+  - id: profile.education_completed
+    text: "Completed the Bachelor of Computer Information Systems at Okanagan College in 2026."
   - id: profile.target_roles
     text: "Targeting Software Engineer, Full-Stack, Backend, applied AI engineering (LLM products, RAG, agents), and React Native Mobile roles at the new-grad or early-career level. Not model training or ML research roles."
   - id: profile.relocation

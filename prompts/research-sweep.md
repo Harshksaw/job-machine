@@ -7,7 +7,7 @@ the good ones from the dashboard Search tab.
 
 ## Who we are looking for
 
-Early career software engineer (about 2 years of professional work, graduating Dec 2026):
+Early career software engineer (about 2 years of professional work, degree completed in 2026):
 backend and full stack, applied AI (RAG, agents, LLM integration), forward deployed and
 platform roles. Full time. Read `resume-tailor-service/content/resume_bank.yaml` for the
 real experience before judging fit.

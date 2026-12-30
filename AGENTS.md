@@ -195,7 +195,7 @@ Numbers and personal specifics live in `docs/PERSONAL-ANSWERS.md`. The policy is
 - **Relocation:** remote roles only since 2026-12-07, so hybrid and on site roles are
   skipped. If a remote role's form still asks: relocation to the US or Canada only,
   "willing to relocate" = Yes, but "are you currently located in <city>" = No.
-- **Availability:** final-year student, grad Dec 2026, currently interning. Not available
+- **Availability:** degree completed in 2026 (say Dec 2026 only when a form asks for the month), currently interning. Not available
   for immediate, all-in, drop-everything roles.
 - **Working hours on forms:** Use the saved `profile.time_zone_flexibility` preference in
   the resume bank for questions about working the team's local hours or overlapping a
