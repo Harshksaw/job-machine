@@ -28,7 +28,9 @@ SEARCHES = ("remote_boards", "ats_watchlist", "auto_capture")
 
 
 def _items(data, key: str) -> list[dict]:
-    return data.get(key, data) if isinstance(data, dict) else data
+    """The list in a response, or [] for an error body such as {"detail": ...}."""
+    items = data.get(key, []) if isinstance(data, dict) else data
+    return [x for x in items if isinstance(x, dict)] if isinstance(items, list) else []
 
 
 def needs_outreach(ready: list[dict], runs: list[dict]) -> list[str]:
@@ -45,7 +47,7 @@ def run_pass(http: httpx.Client) -> dict:
     rec = http.post("/api/pipeline/reconciler/run", json={"dry_run": False})
     out["reconciler_enqueued"] = [a.get("company") for a in (rec.json().get("actions") or [])] if rec.is_success else rec.status_code
     ready = _items(http.get("/api/jobs", params={"status": "ready", "limit": 2000}).json(), "jobs")
-    runs = _items(http.get("/api/pipeline/runs", params={"pipeline": "outreach", "limit": 2000}).json(), "runs")
+    runs = _items(http.get("/api/pipeline/runs", params={"pipeline": "outreach", "limit": 500}).json(), "runs")
     todo = needs_outreach(ready, runs)
     if todo:
         r = http.post("/api/pipeline/runs", json={"pipeline": "outreach", "job_ids": todo, "dry_run": False})
