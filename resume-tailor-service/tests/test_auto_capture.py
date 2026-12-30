@@ -93,3 +93,13 @@ def test_a_company_that_is_a_number_or_the_title_is_never_picked():
     items = [_item("2026", role="Software Developer"), _item("Software Engineer I", role="Software Engineer I"),
              _item("Acme")]
     assert [i["company"] for i in tasks.auto_capture_pick(items, set())] == ["Acme"]
+
+
+def test_other_regions_and_senior_titles_on_remote_boards_stay_out():
+    items = [_item("Solv", location="Asia", source="Board harvest: Remote OK"),
+             _item("PP", location="Thailand", source="Board harvest: Himalayas"),
+             _item("AirA", location="United Arab Emirates", source="Board harvest: Himalayas"),
+             _item("Wm", role="(USA) Distinguished, Software Engineer"),
+             _item("RM", role="Team Leader, Engineering"), _item("At", role="Founding Engineer"),
+             _item("HII", role="Business Developer (Rep 4)"), _item("Ok", source="Board harvest: Jobicy", location="USA")]
+    assert [i["company"] for i in tasks.auto_capture_pick(items, set())] == ["Ok"]

@@ -54,7 +54,8 @@ AUTO_CAPTURE_LIMIT = 10
 AUTO_CAPTURE_TIERS = ("A", "A2")
 _AC_ROLE = re.compile(r"software|backend|back-end|full.?stack|frontend|front-end|developer|engineer", re.I)
 _AC_SKIP_ROLE = re.compile(r"senior|\bsr\.?\b|staff|principal|\blead\b|head of|manager|director|\bvp\b|vice president|"
-                           r"intern\b|architect|scientist|researcher|analyst|splunk|oracle|\bsap\b|mainframe|wordpress", re.I)
+                           r"intern\b|architect|scientist|researcher|analyst|splunk|oracle|\bsap\b|mainframe|wordpress|"
+                           r"distinguished|team leader|founding|business develop", re.I)
 # Remote only (AGENTS.md): the location must say so. A bare "United States" is often on site.
 _AC_WHERE = re.compile(r"remote|anywhere|global|worldwide|distributed", re.I)
 # Tier A2 already takes every country outside India and Europe (he said other countries too,
@@ -69,7 +70,8 @@ _AC_NON_US = re.compile(
     r"mexico|brazil|argentina|colombia|chile|peru|latam|latin america|emea|africa|nigeria|"
     r"kenya|egypt|israel|uae|dubai|saudi|turkey|germany|france|spain|portugal|italy|"
     r"netherlands|poland|romania|ukraine|sweden|norway|denmark|finland|switzerland|austria|"
-    r"belgium|czech|hungary|bulgaria|greece|serbia|croatia|estonia|lithuania|latvia)\b", re.I)
+    r"belgium|czech|hungary|bulgaria|greece|serbia|croatia|estonia|lithuania|latvia|"
+    r"asia|thailand|united arab emirates|sharjah|abu dhabi|qatar)\b", re.I)
 # The careers watchlist stages only roles its board marks remote, even when the location
 # field says just "North America" or "Americas".
 _AC_REMOTE_SOURCES = frozenset({"Ashby", "Lever", "Greenhouse"})
