@@ -46,3 +46,8 @@ def test_draft_model_turns_literal_backslash_n_into_line_breaks():
 
     d = ColdEmailDraft(name="Paul Li", title="Cofounder", to="paul@x.com", subject="Hi", body="Hi Paul,\\n\\nA question.\\n\\nHarsh", note="n")
     assert "\\n" not in d.body and d.body.count("\n") == 4
+
+
+def test_clean_body_drops_repeated_subject_and_fixes_breaks():
+    body = mod.clean_body("Junior Dev at Acquill\n\nHi Richard, question.\\n\\nHarsh", "Junior Dev at Acquill")
+    assert body.startswith("Hi Richard,") and "\\n" not in body

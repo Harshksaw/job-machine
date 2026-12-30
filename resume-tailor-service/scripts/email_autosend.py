@@ -62,6 +62,15 @@ def email_matches_name(email: str, name: str) -> bool:
     return local in {first[0] + last, first + last[0], first[0] + last[0]}
 
 
+def clean_body(body: str, subject: str) -> str:
+    """Mechanical repairs only: real line breaks, and drop a first line that repeats the subject."""
+    body = body.replace("\\n", "\n").strip()
+    lines = body.split("\n")
+    if subject.strip() and lines and lines[0].strip().lower() == subject.strip().lower():
+        body = "\n".join(lines[1:]).strip()
+    return body
+
+
 def domain(email: str) -> str:
     return email.rsplit("@", 1)[-1].lower().strip()
 
@@ -115,17 +124,29 @@ def run(http: httpx.Client, resume: str, dry_run: bool) -> dict:
     out: dict = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "skipped": {}}
     drafts = http.get("/api/pipeline/mail/drafts").json()
     sent_domains = {domain(t) for d in drafts if d.get("status") == "sent" for t in d.get("to") or []}
+    sent_jobs = {d.get("job_id") for d in drafts if d.get("status") == "sent" and d.get("job_id")}
+    sent_companies: set[str] = set()
     pending = sorted((d for d in drafts if d.get("status") == "draft"), key=lambda d: d.get("created_at") or "")
     for draft in pending:
         # A literal backslash n is a formatting slip, not content: repair it before the checks.
-        draft["body"] = (draft.get("body") or "").replace("\\n", "\n")
+        draft["body"] = clean_body(draft.get("body") or "", draft.get("subject") or "")
+        if draft.get("job_id") in sent_jobs:
+            out["skipped"][draft["id"]] = "this job's company was already emailed"
+            continue
         job_resp = http.get(f"/api/jobs/{draft.get('job_id')}") if draft.get("job_id") else None
         job = job_resp.json() if job_resp is not None and job_resp.status_code == 200 else None
         people = []
         if job:
             resp = http.get(f"/api/jobs/{job['id']}/people")
             people = resp.json() if resp.status_code == 200 else []
-        reason = check(draft, job, _person_for(draft, people), sent_domains)
+        company = (job or {}).get("company", "").strip().lower()
+        if not sent_companies and sent_jobs:
+            for jid in sent_jobs:
+                resp = http.get(f"/api/jobs/{jid}")
+                if resp.status_code == 200:
+                    sent_companies.add((resp.json().get("company") or "").strip().lower())
+        reason = "this company was already emailed" if company and company in sent_companies else ""
+        reason = reason or check(draft, job, _person_for(draft, people), sent_domains)
         if reason:
             out["skipped"][draft["id"]] = reason
             continue
