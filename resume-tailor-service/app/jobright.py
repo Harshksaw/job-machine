@@ -56,6 +56,28 @@ _REMOTE_MODE = re.compile(r"remote", re.I)
 _JOB_PATH = re.compile(r"/jobs/info/([A-Za-z0-9_-]+)")
 
 
+DEFAULT_QUERIES = ("software engineer", "backend engineer", "full stack engineer", "AI engineer",
+                   "junior software engineer", "entry level software engineer")
+MAX_QUERIES = 6
+MAX_SEARCH_PAGES = 3
+# Jobright's job search page. Checked 2026-12-31: the page reads `value`, `workModel=Remote` and
+# `daysAgo=1` from the URL into its search query (the page's own __NEXT_DATA__ shows them), and
+# ignores a sort parameter, so results are sorted newest first here. Override with
+# JM_JOBRIGHT_SEARCH_URL.
+SEARCH_URL = f"{BASE}/jobs/search?value={{q}}&workModel=Remote&daysAgo=1"
+
+
+def parse_queries(value) -> tuple:
+    """A comma or pipe separated list, deduped, at most MAX_QUERIES; empty means the defaults."""
+    seen, out = set(), []
+    for part in re.split(r"[,|\n]", str(value or "")):
+        part = " ".join(part.split())
+        if part and part.lower() not in seen:
+            seen.add(part.lower())
+            out.append(part)
+    return tuple(out[:MAX_QUERIES]) or DEFAULT_QUERIES
+
+
 @dataclass(frozen=True)
 class Settings:
     daily_cap: int = 50
@@ -63,6 +85,9 @@ class Settings:
     per_run: int = 25
     max_age_days: int = 21
     block_hours: float = 12.0
+    search: bool = True
+    queries: tuple = DEFAULT_QUERIES
+    search_pages: int = 1
 
     @classmethod
     def from_env(cls, env: dict | None = None) -> "Settings":
@@ -81,6 +106,9 @@ class Settings:
             per_run=max(1, num("JM_JOBRIGHT_PER_RUN", cls.per_run, int)),
             max_age_days=num("JM_JOBRIGHT_MAX_AGE_DAYS", cls.max_age_days, int),
             block_hours=num("JM_JOBRIGHT_BLOCK_HOURS", cls.block_hours, float),
+            search=str(env.get("JM_JOBRIGHT_SEARCH", "1")).strip().lower() not in {"0", "off", "false", "no", "n"},
+            queries=parse_queries(env.get("JM_JOBRIGHT_QUERIES")),
+            search_pages=min(MAX_SEARCH_PAGES, max(1, num("JM_JOBRIGHT_SEARCH_PAGES", cls.search_pages, int))),
         )
 
 
@@ -490,17 +518,22 @@ def _from_card(card: dict) -> dict:
 
 
 def jobs_from_dump(dump: dict, now: datetime) -> list[dict]:
-    """Clean listings from the browser dump, one per Jobright id, in feed order."""
+    """Clean listings from the browser dump, one per Jobright id. Feed listings come first in feed
+    order, then search listings, newest first. Each carries `source` ("feed" or "search"): a job
+    in both counts as feed, and `also_in_search` says so."""
     resolved = dump.get("resolved") or {}
     by_id: dict[str, dict] = {}
     order: list[str] = []
 
-    def add(record: dict) -> None:
+    def add(record: dict, source: str = "feed") -> None:
         jid = _job_id(record.get("jobResult") if isinstance(record.get("jobResult"), dict) else record)
         if not jid:
             return
         row = normalize(record, now, resolved=resolved.get(jid, ""))
+        row["source"] = source
         if jid in by_id:
+            if source == "search" and by_id[jid]["source"] == "feed":
+                by_id[jid]["also_in_search"] = True
             by_id[jid] = _merge(by_id[jid], row)
         else:
             by_id[jid] = row
@@ -511,24 +544,52 @@ def jobs_from_dump(dump: dict, now: datetime) -> list[dict]:
             add(record)
     for record in find_jobs(dump.get("next_data")):
         add(record)
+    # Search results, after the feed so a listing in both is a feed listing. Search cards are
+    # the last resort, as for the feed, and never override a JSON record.
+    for search in dump.get("searches") or []:
+        for response in search.get("api") or []:
+            for record in find_jobs(response.get("json")):
+                add(record, "search")
+        for record in find_jobs(search.get("next_data")):
+            add(record, "search")
+    card_source = {}
+    for search in dump.get("searches") or []:
+        for card in search.get("cards") or []:
+            card_source.setdefault(_from_card(card)["jobright_id"], "search")
+    for card in dump.get("cards") or []:
+        card_source[_from_card(card)["jobright_id"]] = "feed"
     for jid, detail in (dump.get("details") or {}).items():
         records = find_jobs(detail.get("page_props")) + find_jobs(json_objects_in(detail.get("flight") or ""))
         for record in records:
             inner = record.get("jobResult") if isinstance(record.get("jobResult"), dict) else record
             if _job_id(inner) == jid:
-                add(record)
+                add(record, by_id[jid]["source"] if jid in by_id else card_source.get(jid, "feed"))
         if jid in by_id and detail.get("text") and len(by_id[jid].get("jd_text") or "") < 200:
             by_id[jid]["jd_text"] = _text(detail["text"])[:20000]
     for card in dump.get("cards") or []:
         row = _from_card(card)
         jid = row["jobright_id"]
         if jid and jid not in by_id and row["role"]:
+            row["source"] = "feed"
             by_id[jid] = row
             order.append(jid)
+    for search in dump.get("searches") or []:
+        for card in search.get("cards") or []:
+            row = _from_card(card)
+            jid = row["jobright_id"]
+            if jid and row["role"] and jid not in by_id:
+                row["source"] = "search"
+                by_id[jid] = row
+                order.append(jid)
+            elif jid in by_id and by_id[jid]["source"] == "feed":
+                by_id[jid]["also_in_search"] = True
     for jid in order:  # a link resolved by the browser after the feed was read
         if resolved.get(jid) and not by_id[jid].get("apply_url"):
             by_id[jid]["apply_url"] = clean_apply_url(resolved[jid]) if not on_jobright(resolved[jid]) else ""
-    return [by_id[jid] for jid in order]
+    feed = [by_id[j] for j in order if by_id[j]["source"] == "feed"]
+    found = [by_id[j] for j in order if by_id[j]["source"] == "search"]
+    found.sort(key=lambda j: j.get("posted") or "", reverse=True)  # newest first, undated last
+    return feed + found
 
 
 # --- screening and dedupe -------------------------------------------------------------------
@@ -680,6 +741,7 @@ def research_body(job: dict, session: str) -> dict:
     bits = [f"Jobright match {job['match_score']}%" if job.get("match_score") is not None else "",
             f"Jobright page {job['jobright_url']}" if job.get("jobright_url") else "",
             "" if job.get("apply_url") else "employer apply link not resolved yet",
+            "found by Jobright search" if job.get("source") == "search" else "",
             f"seniority {job['seniority']}" if job.get("seniority") else "",
             f"company size {job['company_size']}" if job.get("company_size") else "",
             f"staged by jobright_collect ({session})"]

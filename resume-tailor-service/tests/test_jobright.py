@@ -301,3 +301,187 @@ def test_browser_script_has_no_placeholders_left():
 def test_parse_result_reads_the_last_result_line():
     assert collect.parse_result('noise\nRESULT{"kind":"ok","detail":"x"}\n[3 "jobright collector" finished]')["kind"] == "ok"
     assert collect.parse_result("Error: cannot connect")["kind"] == "ego_down"
+
+
+# --- search source ----------------------------------------------------------------------
+
+
+def sjob(jid, title="Backend Engineer", company="Nova Labs", posted="2026-12-27 15:00:00", **extra):
+    """One search result in the same JobResult/CompanyResult shape the feed uses (synthetic)."""
+    job = {"jobId": jid, "jobTitle": title, "jobLocation": "United States", "workModel": "Remote",
+           "jobSeniority": "Mid Level", "employmentType": "Full-time", "publishTime": posted,
+           "originalUrl": f"https://boards.greenhouse.io/{company.split()[0].lower()}/jobs/{jid}?gh_src=jobright",
+           "jobSummary": "Build and run the backend services.", **extra}
+    return {"jobResult": job, "companyResult": {"companyName": company, "companySize": "11-50 employees"}}
+
+
+def search_dump(*records, cards=(), next_data=None, query="backend engineer"):
+    api = [{"url": "/swan/search/jobs?position=0&count=20", "status": 200,
+            "json": {"success": True, "result": {"jobList": list(records)}}}] if records else []
+    return {"feed_api": [], "next_data": None, "cards": [], "details": {}, "resolved": {}, "errors": [],
+            "searches": [{"query": query, "url": "https://jobright.ai/jobs/search?value=x", "api": api,
+                          "next_data": next_data, "cards": list(cards), "resource_urls": []}]}
+
+
+def test_search_results_are_tagged_search_and_sorted_newest_first():
+    d = search_dump(sjob("s-old", company="Old Co", posted="2026-12-25 09:00:00"),
+                    sjob("s-new", company="New Co", posted="2026-12-27 16:00:00"),
+                    sjob("s-mid", company="Mid Co", posted="2026-12-26 12:00:00"))
+    d["feed_api"] = dump()["feed_api"][:1]
+    jobs = jb.jobs_from_dump(d, NOW)
+    assert [j["source"] for j in jobs[:-3]] == ["feed"] * (len(jobs) - 3)
+    assert [j["company"] for j in jobs[-3:]] == ["New Co", "Mid Co", "Old Co"]
+    assert {j["source"] for j in jobs[-3:]} == {"search"}
+    new = by_company(jobs, "New Co")
+    assert new["location"] == "Remote, United States" and new["posted"] == "2026-12-27"
+    assert new["apply_url"] == "https://boards.greenhouse.io/new/jobs/s-new"  # tracking stripped like feed items
+
+
+def test_a_listing_in_both_feed_and_search_counts_once_as_feed():
+    d = dump()
+    feed_id = d["feed_api"][0]["json"]["result"]["jobList"][0]["jobResult"]["jobId"]
+    twin = sjob(feed_id, title="Software Engineer", company="Acme Robotics")
+    d["searches"] = search_dump(twin, sjob("s-extra", company="Extra Co"))["searches"]
+    jobs = jb.jobs_from_dump(d, NOW)
+    assert sum(j["jobright_id"] == feed_id for j in jobs) == 1
+    both = next(j for j in jobs if j["jobright_id"] == feed_id)
+    assert both["source"] == "feed" and both["also_in_search"] is True
+    assert by_company(jobs, "Extra Co")["source"] == "search"
+
+
+def test_search_next_data_and_cards_are_read_when_there_is_no_search_api():
+    nd = {"pageProps": {"initialJobs": [sjob("s-next", company="Next Co")]}}
+    card = {"href": "https://jobright.ai/jobs/info/s-card", "id": "s-card",
+            "lines": ["Software Engineer", "Card Co", "Remote, United States", "92% match"]}
+    jobs = jb.jobs_from_dump(search_dump(next_data=nd, cards=[card]), NOW)
+    assert {(j["company"], j["source"], j["data_from"]) for j in jobs} == {
+        ("Next Co", "search", "json"), ("Card Co", "search", "card")}
+    # a card for an id the JSON already gave never overrides it
+    both = jb.jobs_from_dump(search_dump(sjob("s-card", company="Card Co"), cards=[card]), NOW)
+    assert len(both) == 1 and both[0]["data_from"] == "json"
+
+
+def test_search_page_with_an_empty_client_side_job_list_gives_nothing_and_does_not_crash():
+    # What the real search page shipped on 2026-12-31: the query, an empty jobList, results load later.
+    nd = {"pageProps": {"logined": True, "jobList": [], "searchQuery": {"searchType": "job_title", "value": "software engineer",
+                                                                          "workModel": ["Remote"], "daysAgo": 1}}}
+    d = search_dump(next_data=nd)
+    d["searches"][0]["attempts"] = [{"path": "/swan/recommend/search?position=0", "method": "POST", "status": 405, "head": "no"}]
+    assert jb.jobs_from_dump(d, NOW) == []
+
+
+def test_job_page_detail_for_a_search_find_keeps_the_search_tag_and_adds_the_description():
+    d = search_dump(cards=[{"href": "https://jobright.ai/jobs/info/s-card", "id": "s-card",
+                            "lines": ["Software Engineer", "Card Co", "Remote, United States"]}])
+    page_props = {"jobResult": {"jobId": "s-card", "jobTitle": "Software Engineer", "workModel": "Remote",
+                                "jobLocation": "United States", "publishTime": "2026-12-27 10:00:00",
+                                "jobSummary": "Full description " * 30},
+                  "companyResult": {"companyName": "Card Co"}}
+    d["details"] = {"s-card": {"status": 200, "page_props": page_props, "flight": "", "text": ""}}
+    [job] = jb.jobs_from_dump(d, NOW)
+    assert job["source"] == "search" and "Full description" in job["jd_text"]
+
+
+def test_search_results_get_the_same_screening_and_dedupe_as_the_feed():
+    records = [
+        sjob("s1", "Backend Engineer", "Good Co"),
+        sjob("s2", "Senior Backend Engineer", "Senior Co"),
+        sjob("s3", "Backend Engineer", "Hybrid Co", workModel="Hybrid"),
+        sjob("s4", "Backend Engineer", "Robert Half"),
+        sjob("s5", "Backend Engineer", "Ancient Co", posted="2026-11-01 10:00:00"),
+        sjob("s6", "Product Engineer", "Ember Labs"),                      # already tracked in DOSSIERS
+        sjob("s7", "Backend Engineer", "Good Co"),                         # second role, same company
+        sjob("s8", "Account Executive", "Sales Co"),
+        sjob("s9", "Backend Engineer", "Berlin Co", jobLocation="Berlin, Germany"),
+    ]
+    decisions = jb.plan(jb.jobs_from_dump(search_dump(*records), NOW), DOSSIERS, NOW, S, cap=50)
+    got = {d["job"]["company"]: (d["action"], d["reason"]) for d in decisions if d["job"]["jobright_id"] != "s7"}
+    assert got["Good Co"][0] == "capture"
+    assert got["Senior Co"][1].startswith(("senior", "seniority"))
+    assert got["Hybrid Co"][1] in {"hybrid", "title says hybrid or on site"}
+    assert got["Robert Half"][1] == "staffing firm or reseller"
+    assert got["Ancient Co"][1].startswith("posted ")
+    assert got["Ember Labs"][0] == "drop"
+    assert got["Sales Co"][1] == "not a software role"
+    assert got["Berlin Co"][0] == "drop"
+    assert [d["reason"] for d in decisions if d["job"]["jobright_id"] == "s7"] == ["second role at the same company this run"]
+    assert all(d["job"]["source"] == "search" for d in decisions)
+
+
+def test_search_and_feed_share_one_daily_cap():
+    d = dump()
+    d["searches"] = search_dump(sjob("s-a", company="Alpha Co"), sjob("s-b", company="Beta Co"))["searches"]
+    decisions = jb.plan(jb.jobs_from_dump(d, NOW), DOSSIERS, NOW, S, cap=4)
+    captured = [x for x in decisions if x["action"] == "capture"]
+    assert len(captured) == 4 and any(x["action"] == "over_cap" for x in decisions)
+    assert {x["job"]["source"] for x in captured} == {"feed", "search"}
+
+
+def test_search_settings_from_env():
+    s = jb.Settings.from_env({})
+    assert s.search is True and s.queries == jb.DEFAULT_QUERIES and s.search_pages == 1
+    s = jb.Settings.from_env({"JM_JOBRIGHT_SEARCH": "0", "JM_JOBRIGHT_QUERIES": " Rust Engineer, rust engineer |Data Engineer",
+                              "JM_JOBRIGHT_SEARCH_PAGES": "9"})
+    assert s.search is False and s.queries == ("Rust Engineer", "Data Engineer") and s.search_pages == 3
+    assert jb.Settings.from_env({"JM_JOBRIGHT_QUERIES": " , "}).queries == jb.DEFAULT_QUERIES
+    assert len(jb.parse_queries(",".join(f"q{i}" for i in range(20)))) == jb.MAX_QUERIES
+
+
+def test_browser_script_carries_the_search_config_and_is_empty_when_off():
+    on = collect.browser_script(Path("/tmp/x.json"), 10, [], Path("/tmp/s.png"), collect.search_config(S))
+    assert '"queries": ["software engineer", "backend engineer"' in on and '"enabled": true' in on
+    assert "https://jobright.ai/jobs/search?value={q}" in on and "__" not in on.replace("__NEXT_DATA__", "").replace("__next_f", "")
+    off = collect.browser_script(Path("/tmp/x.json"), 10, [], Path("/tmp/s.png"),
+                                 collect.search_config(jb.Settings.from_env({"JM_JOBRIGHT_SEARCH": "off"})))
+    assert '"enabled": false' in off and '"queries": []' in off
+    assert collect.search_config(S, {"JM_JOBRIGHT_SEARCH_URL": "https://evil.example/?q={q}"})["url"] == jb.SEARCH_URL
+    assert collect.search_config(S)["pages_total"] == 6  # a few page loads, never one per result
+
+
+def merged_dump():
+    d = dump()
+    d["searches"] = search_dump(sjob("s-ok", company="Searchable Inc"),
+                                sjob("s-sr", "Staff Backend Engineer", "Staffy Co"))["searches"]
+    return d
+
+
+def test_cycle_logs_feed_and_search_counts_per_source_and_tags_the_staged_note(paths):
+    fake = FakeAPI()
+
+    def run(script):
+        (paths / "merged.json").write_text(json.dumps(merged_dump()))
+        shutil.copy(paths / "merged.json", jb.DUMP_PATH)
+        return {"kind": "ok", "detail": "fake"}
+    out = collect.cycle(args(), S, NOW, http_factory=fake.client, browser=run)
+    assert out["captured"] == 4 and out["feed"] > 0 and out["search"] == 2 and out["search_queries"] == 1
+    assert out["sources"]["search"] == {"seen": 2, "capture": 1, "dropped": 1, "over_cap": 0}
+    assert out["sources"]["feed"]["capture"] == 3
+    row = json.loads(jb.EVENTS_PATH.read_text().splitlines()[-1])
+    assert row["feed"] == out["feed"] and row["search"] == 2 and row["sources"]["search"]["capture"] == 1
+    note = next(b for b in fake.research if b["company"] == "Searchable Inc")["notes"]
+    assert "found by Jobright search" in note
+    assert "found by Jobright search" not in next(b for b in fake.research if b["company"] == "Acme Robotics")["notes"]
+    last = json.loads(jb.LAST_PATH.read_text())
+    assert {r["source"] for r in last} == {"feed", "search"}
+    assert "s-ok" in jb.load_state()["seen_ids"]
+
+
+def test_replay_of_a_dump_with_searches_needs_no_browser(paths):
+    (paths / "merged.json").write_text(json.dumps(merged_dump()))
+    fake = FakeAPI()
+    out = collect.cycle(args(dry_run=True, from_file=str(paths / "merged.json")), S, NOW, http_factory=fake.client,
+                        browser=lambda s: pytest.fail("browser must not run"))
+    assert out["search"] == 2 and out["sources"]["search"]["capture"] == 1 and fake.research == []
+
+
+def test_search_off_script_still_runs_the_cycle_without_searches(paths):
+    seen = {}
+
+    def run(script):
+        seen["script"] = script
+        shutil.copy(FIXTURES / "dump.json", jb.DUMP_PATH)
+        return {"kind": "ok", "detail": "fake"}
+    off = jb.Settings.from_env({"JM_JOBRIGHT_SEARCH": "0"})
+    out = collect.cycle(args(dry_run=True), off, NOW, http_factory=FakeAPI().client, browser=run)
+    assert '"enabled": false' in seen["script"] and out["search"] == 0 and out["search_queries"] == 0
+    assert out["sources"]["feed"]["seen"] == out["feed"]

@@ -370,7 +370,8 @@ Company and people pages (`/company/<slug>`, `/company/<slug>/people`) return a 
 
 `resume-tailor-service/scripts/jobright_collect.py` reads Harsh's Jobright recommended feed
 (`jobright.ai/jobs/recommend`, his own saved filters, never changed) in Ego Lite, TaskSpace
-"jobright collector". It reads only: no Apply click, no filter edits. Cleaning rules live in
+"jobright collector", and also Jobright's job search for the newest remote postings (below).
+It reads only: no Apply click, no filter edits. Cleaning rules live in
 `app/jobright.py`, tested in `tests/test_jobright.py` with synthetic fixtures.
 
 - **What it captures per job:** title, company, location and work mode, salary, posted date,
@@ -383,6 +384,25 @@ Company and people pages (`/company/<slug>`, `/company/<slug>/people`) return a 
   within `JM_JOBRIGHT_MAX_AGE_DAYS` (21). Dedupe against dossiers on the Jobright id, the
   canonical apply URL, company plus normalized role, any company already applied to or still
   tracked, and one role per company per run.
+- **Search source (2026-12-31):** the feed went stale (runs of 240 items, all decided before), so
+  each run also opens `jobright.ai/jobs/search?value=<query>&workModel=Remote&daysAgo=1` for each
+  query in `JM_JOBRIGHT_QUERIES` (comma separated, at most 6; default software engineer, backend
+  engineer, full stack engineer, AI engineer, junior software engineer, entry level software
+  engineer). It only loads URLs and never touches a filter control. `JM_JOBRIGHT_SEARCH=0` turns it
+  off (default on), `JM_JOBRIGHT_SEARCH_PAGES` (1, max 3) is pages per query, and
+  `JM_JOBRIGHT_SEARCH_URL` overrides the URL template (must be on jobright.ai and contain `{q}`).
+  **Verified in a dry run:** the page takes `value`, `workModel` and `daysAgo` from the URL into
+  `pageProps.searchQuery` in `__NEXT_DATA__`, ignores a sort parameter, ships an empty `jobList`,
+  and loads results client side from `/swan/recommend/search?searchType=job_title&refresh=true&count=10&position=0&sortCondition=0`.
+  The collector reads that request from the page's resource timings and repeats it, first as a POST
+  of `searchQuery` (the body is a guess), then as a GET, paging with `position`; every attempt's
+  status and first bytes are in the dump (`searches[].attempts`) and, with the page text and links,
+  when nothing is found, so a wrong body is a one line fix from `--from-file`. Then `__NEXT_DATA__`,
+  then cards, as for the feed. Results are tagged `source: search`, sorted newest first after the feed
+  items, and pass through the same cleaning, eligibility, seniority, staffing firm, age and dedupe
+  rules and the same `JM_JOBRIGHT_DAILY_CAP`. Half of `JM_JOBRIGHT_PER_RUN` job page reads go to
+  search finds first. Each jsonl row has `feed`, `search`, `search_queries` and `sources` (seen,
+  capture, dropped and over cap per source).
 - **Capture:** `POST /api/research` with source `jobright` (the employer link is the URL when
   known, else the Jobright page), then `promote` to a `discovered` dossier, PATCH `apply_url`,
   and kick the VPS reconciler so research starts.
@@ -403,7 +423,8 @@ Company and people pages (`/company/<slug>`, `/company/<slug>/people`) return a 
 - **Logs:** `logs/jobright-collector.jsonl` (one row per run or stop), `logs/jobright-last.json`
   (every decision with its reason), `logs/jobright-raw-last.json` (what the browser saw, for
   repairing the parser), `logs/jobright-state.json`, `logs/jobright-shots/`.
-- **Unverified until the first live run:** the feed API path
+- **Unverified until the first live run:** whether the search request accepts the POST body or a
+  GET (the first dry run, which found the URL, stopped before this was tried), and the feed API path
   (`/swan/recommend/list/jobs?...position=N&count=20`), the `jobResult`/`companyResult`/
   `displayScore` field names, whether job pages ship `__NEXT_DATA__` or flight data, and how
   Jobright's apply redirect behaves without cookies. Fix the parser from the raw dump, then

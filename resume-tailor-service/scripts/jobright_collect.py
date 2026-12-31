@@ -1,9 +1,12 @@
-"""Collect jobs from Harsh's Jobright recommended feed in Ego Lite and capture the good ones.
+"""Collect jobs from Harsh's Jobright recommended feed, plus Jobright search for the newest remote
+postings, in Ego Lite, and capture the good ones.
 
 Run by step 7 of scripts/mac-autonomous-loop.sh, which calls it every cycle; the script paces
 itself (one run every JM_JOBRIGHT_INTERVAL_H hours, at most JM_JOBRIGHT_DAILY_CAP new dossiers a
-day). It reads the feed only: it never changes his Jobright filters, never applies, never
-clicks Apply. Rules for cleaning and dedupe live in app/jobright.py, all tested.
+day). It reads only: the feed, and search result pages opened by URL (JM_JOBRIGHT_SEARCH=0 turns
+search off, JM_JOBRIGHT_QUERIES lists the queries). It never changes his Jobright filters, never
+applies, never clicks Apply. Search results go through the same rules and the same daily cap as feed
+items, which live in app/jobright.py, all tested.
 
   .venv/bin/python scripts/jobright_collect.py --dry-run    read Jobright, log what it would capture
   .venv/bin/python scripts/jobright_collect.py              read Jobright, capture up to the cap
@@ -53,6 +56,7 @@ const DUMP = __DUMP__;
 const MAX = __MAX__;
 const KNOWN = new Set(__KNOWN__);
 const SHOT = __SHOT__;
+const SEARCH = __SEARCH__;
 const BASE = "https://jobright.ai";
 const FEED_PAGE = `${BASE}/jobs/recommend`;
 const FEED_APIS = [
@@ -65,7 +69,7 @@ const jitter = (a, b) => a + Math.floor(Math.random() * (b - a));
 const fs = await import("node:fs/promises");
 const out = { kind: "error", detail: "", counts: {} };
 const dump = { collected_at: new Date().toISOString(), feed_page: FEED_PAGE, feed_api: [], next_data: null,
-  cards: [], details: {}, resolved: {}, errors: [] };
+  cards: [], searches: [], details: {}, resolved: {}, errors: [] };
 const err = (where, e) => dump.errors.push(`${where}: ${String((e && e.message) || e).slice(0, 200)}`);
 let task, page, keep = [];
 
@@ -99,6 +103,17 @@ const blockers = () => page.evaluate(() => {
   if (!jobs && (wall || signInOnly)) return "login";
   return "";
 });
+// Search: the paging parameter of a search API URL the web app itself called, if it has one.
+const pagerOf = (u) => {
+  try {
+    const url = new URL(u, BASE);
+    for (const k of ["position", "offset", "start", "from"]) if (url.searchParams.has(k)) return { url, k, step: "found" };
+    for (const k of ["page", "pageNum", "pageNo", "pageNumber"]) if (url.searchParams.has(k)) return { url, k, step: 1 };
+  } catch {}
+  return null;
+};
+const relative = (u) => { try { const x = new URL(u, BASE); return x.origin === BASE ? x.pathname + x.search : ""; } catch { return ""; } };
+const SKIP_API = /track|log|event|click|apply|save|collect|analytic|report|recommend\/list\/jobs/i;
 const loginJson = (status, body) => status === 401 || status === 403
   || (body && body.success === false && /login|logged|auth|token|unauthor/i.test(JSON.stringify(body).slice(0, 400)));
 
@@ -160,13 +175,122 @@ try {
       if (!dump.cards.length) err("feed cards", 'no a[href*="/jobs/info/"] on the feed page');
     } catch (e) { err("feed cards", e); }
   }
-  out.counts.feed = ids.size;
+  const feedIds = new Set(ids);
+  out.counts.feed = feedIds.size;
 
-  // 4. Job pages: full description and the apply link, a few seconds apart.
+  // 3b. Read only search for the newest remote postings. The page is opened with a query in its
+  // URL (no filter control is touched, nothing saved). Its own JSON is found from the requests
+  // the page made, then __NEXT_DATA__, then cards. A few pages per run, a few seconds apart.
+  const searchIds = new Set();
+  if (SEARCH.enabled) {
+    let budget = SEARCH.pages_total;
+    for (const q of SEARCH.queries) {
+      if (budget <= 0) break;
+      const s = { query: q, url: SEARCH.url.split("{q}").join(encodeURIComponent(q)), api: [], next_data: null, cards: [], resource_urls: [] };
+      dump.searches.push(s);
+      try {
+        await sleep(jitter(2500, 5000));
+        try { await page.goto(s.url, { timeout: 45000 }); }
+        catch (e) { if (!/navigation committed|timed out|timeout/i.test(String((e && e.message) || e))) throw e; }
+        await page.waitForFunction(() => document.querySelector('a[href*="/jobs/info/"]') || document.getElementById("__NEXT_DATA__")
+          || /sign in|log in|verify you are|just a moment|no (more )?(jobs|results)/i.test((document.body && document.body.innerText) || ""), undefined, { timeout: 25000 }).catch(() => {});
+        await sleep(jitter(1500, 2500));
+        budget -= 1;
+        const wall = await blockers();
+        if (wall) throw { kind: wall, detail: `on the search page for "${q}" (${await page.url()})` };
+        // The search the page itself ran: its filters are in __NEXT_DATA__ (pageProps.searchQuery) and
+        // its request URL in the resource timings (2026-12-31: /swan/recommend/search?searchType=
+        // job_title&refresh=true&count=10&position=0&sortCondition=0). The page loads results
+        // client side, so the request is repeated here, as a POST of that same query first (the
+        // way the app sends it, unconfirmed), then as a GET, and paged with its own position.
+        try {
+          const nd = await page.evaluate(() => (document.getElementById("__NEXT_DATA__") || {}).textContent || "");
+          if (nd) { s.next_data = JSON.parse(nd).props || null; jobIds(s.next_data).forEach((id) => searchIds.add(id)); }
+        } catch (e) { err(`search "${q}" __NEXT_DATA__`, e); }
+        const sq = (((s.next_data || {}).pageProps || {}).searchQuery) || null;
+        let urls = [];
+        try { urls = await page.evaluate(() => performance.getEntriesByType("resource").map((e) => e.name).filter((n) => /\/swan\//.test(n))); }
+        catch (e) { err(`search "${q}" resource urls`, e); }
+        s.resource_urls = [...new Set(urls)].slice(0, 60).map((u) => relative(u) || u);
+        const rank = (u) => (/\/swan\/recommend\/search/.test(u) ? 0 : /search/i.test(u) ? 1 : 2);
+        const cands = [...new Set(urls)].filter((u) => !SKIP_API.test(u) && /\/swan\/(recommend|search|job)/i.test(u))
+          .sort((x, y) => rank(x) - rank(y)).slice(0, 4);
+        const call = async (path, att) => {
+          const res = await page.fetch(path, { timeout: 20000, method: att.method, headers: { accept: "application/json", "content-type": "application/json" },
+            ...(att.body ? { body: att.body } : {}) });
+          let body = null; try { body = JSON.parse(res.body); } catch {}
+          if (loginJson(res.status, body)) throw { kind: "login", detail: `search API answered ${res.status}` };
+          (s.attempts = s.attempts || []).push({ path, method: att.method, status: res.status, head: String(res.body || "").slice(0, 160) });
+          return { body, found: body ? [...jobIds(body)] : [] };
+        };
+        let used = null;
+        for (const u of cands) {
+          const path = relative(u);
+          if (!path) continue;
+          const attempts = [...(sq ? [{ method: "POST", body: JSON.stringify(sq) }] : []), { method: "GET" }];
+          for (const att of attempts) {
+            try {
+              const r = await call(path, att);
+              if (!r.found.length) continue;
+              s.api.push({ url: path, method: att.method, status: 200, json: r.body });
+              r.found.forEach((id) => searchIds.add(id));
+              used = { path, att, found: r.found.length };
+              break;
+            } catch (e) { if (e && e.kind) throw e; err(`search "${q}" ${att.method} ${path}`, e); }
+            await sleep(jitter(800, 1600));
+          }
+          if (used) break;
+        }
+        // More pages of the same call, only with a paging parameter and budget left.
+        const pager = used && pagerOf(used.path);
+        let seen = used ? used.found : 0;
+        for (let n = 1; pager && n < SEARCH.pages && budget > 0; n++) {
+          pager.url.searchParams.set(pager.k, String((Number(pager.url.searchParams.get(pager.k)) || 0) + (pager.step === 1 ? 1 : seen)));
+          const path = pager.url.pathname + pager.url.search;
+          await sleep(jitter(2500, 4500));
+          budget -= 1;
+          try {
+            const r = await call(path, used.att);
+            const fresh = r.found.filter((id) => !searchIds.has(id));
+            if (!fresh.length) break;
+            s.api.push({ url: path, method: used.att.method, status: 200, json: r.body });
+            fresh.forEach((id) => searchIds.add(id));
+            seen = r.found.length;
+          } catch (e) { if (e && e.kind) throw e; err(`search "${q}" page ${n + 1}`, e); break; }
+        }
+        if (!s.api.length && !(s.next_data && jobIds(s.next_data).size)) {
+          try {
+            await page.mouse.move(700, 500);
+            await page.mouse.wheel(0, jitter(700, 1100), { label: "scroll the search results" });
+            await sleep(jitter(1200, 2200));
+            s.cards = await page.evaluate(() => [...document.querySelectorAll('a[href*="/jobs/info/"]')].map((a) => {
+              const box = a.closest('[class*="card" i], [class*="item" i], li, article') || a;
+              return { href: a.href, id: (a.href.match(/\/jobs\/info\/([A-Za-z0-9_-]+)/) || [])[1] || "",
+                lines: (box.innerText || "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 25) };
+            }));
+            s.cards.forEach((c) => c.id && searchIds.add(c.id));
+            if (!s.cards.length) {
+              err(`search "${q}" cards`, 'no a[href*="/jobs/info/"] on the search page');
+              s.text = await page.evaluate(() => ((document.body && document.body.innerText) || "").slice(0, 1500));
+              s.hrefs = await page.evaluate(() => [...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")).filter((h) => /job/i.test(h)).slice(0, 15));
+            }
+          } catch (e) { err(`search "${q}" cards`, e); }
+        }
+      } catch (e) { if (e && e.kind) throw e; err(`search "${q}"`, e); }
+    }
+    searchIds.forEach((id) => ids.add(id));
+  }
+  out.counts.search = searchIds.size;
+
+  // 4. Job pages: full description and the apply link, a few seconds apart. Half the budget
+  // goes to search finds first, so a busy feed cannot starve them.
   let fetched = 0;
-  for (const id of ids) {
-    if (fetched >= MAX) break;
-    if (KNOWN.has(id)) continue;
+  const newSearch = [...searchIds].filter((id) => !feedIds.has(id) && !KNOWN.has(id));
+  const newFeed = [...feedIds].filter((id) => !KNOWN.has(id));
+  const quota = Math.min(newSearch.length, Math.floor(MAX / 2));
+  const queue = [...newSearch.slice(0, quota), ...newFeed.slice(0, MAX - quota)];
+  queue.push(...newSearch.slice(quota, quota + (MAX - queue.length)));
+  for (const id of queue) {
     fetched += 1;
     await sleep(jitter(2000, 4500));
     const d = { status: 0, page_props: null, flight: "", text: "" };
@@ -207,7 +331,7 @@ try {
     if (dump.errors.length || !/no (more )?(jobs|matches|results)|nothing (here|yet)/i.test(t)) {
       out.kind = "selector"; out.detail = "no jobs found through the feed API, __NEXT_DATA__ or cards";
     } else { out.kind = "empty"; out.detail = "the feed is empty"; }
-  } else { out.kind = "ok"; out.detail = `${ids.size} jobs in the feed, ${fetched} job pages read`; }
+  } else { out.kind = "ok"; out.detail = `${feedIds.size} jobs in the feed, ${searchIds.size} from search, ${fetched} job pages read`; }
 } catch (e) {
   if (e && e.kind) { out.kind = e.kind; out.detail = e.detail || ""; }
   else { out.kind = "error"; out.detail = String((e && e.message) || e).slice(0, 200); }
@@ -220,8 +344,22 @@ console.log("RESULT" + JSON.stringify(out));
 """
 
 
-def browser_script(dump: Path, max_jobs: int, known: list[str], shot: Path) -> str:
+def search_config(settings: jb.Settings | None, env: dict | None = None) -> dict:
+    """What the browser part needs to run the read only search; disabled when settings are off."""
+    if settings is None or not settings.search:
+        return {"enabled": False, "queries": [], "pages": 1, "pages_total": 0, "url": jb.SEARCH_URL}
+    env = os.environ if env is None else env
+    url = (env.get("JM_JOBRIGHT_SEARCH_URL") or "").strip()
+    if not url.startswith("https://jobright.ai/") or "{q}" not in url:
+        url = jb.SEARCH_URL
+    pages = settings.search_pages
+    total = len(settings.queries) + (pages - 1) * 2  # one page per query, plus a couple of second pages
+    return {"enabled": True, "queries": list(settings.queries), "pages": pages, "pages_total": total, "url": url}
+
+
+def browser_script(dump: Path, max_jobs: int, known: list[str], shot: Path, search: dict | None = None) -> str:
     return (JS.replace("__DUMP__", json.dumps(str(dump)))
+              .replace("__SEARCH__", json.dumps(search or search_config(None)))
               .replace("__MAX__", str(int(max_jobs)))
               .replace("__KNOWN__", json.dumps(sorted(known)))
               .replace("__SHOT__", json.dumps(str(shot)))
@@ -313,6 +451,14 @@ def kick_research(http: httpx.Client) -> None:
         pass
 
 
+def source_counts(decisions: list[dict], source: str) -> dict:
+    """Listings seen, to capture and dropped for one source, for the jsonl line."""
+    mine = [d for d in decisions if d["job"].get("source", "feed") == source]
+    return {"seen": len(mine), "capture": sum(d["action"] == "capture" for d in mine),
+            "dropped": sum(d["action"] == "drop" for d in mine),
+            "over_cap": sum(d["action"] == "over_cap" for d in mine)}
+
+
 def cycle(args, settings: jb.Settings, now: datetime, http_factory=api, browser=run_browser) -> dict:
     state = jb.load_state()
     session = f"jobright {now.astimezone().strftime('%Y-%m-%d')}"
@@ -341,7 +487,8 @@ def cycle(args, settings: jb.Settings, now: datetime, http_factory=api, browser=
         shot = jb.SHOTS_DIR / f"{now.strftime('%Y%m%d-%H%M%S')}.png"
         shot.parent.mkdir(parents=True, exist_ok=True)
         known = set(state.get("seen_ids") or []) | index.jobright_ids
-        res = browser(browser_script(dump_path, min(settings.per_run, max(cap, 1) * 2), sorted(known), shot))
+        res = browser(browser_script(dump_path, min(settings.per_run, max(cap, 1) * 2), sorted(known), shot,
+                                     search_config(settings)))
 
     kind = res.get("kind")
     if kind in jb.STOP:
@@ -398,7 +545,10 @@ def cycle(args, settings: jb.Settings, now: datetime, http_factory=api, browser=
                   f"{j.get('apply_url') or 'apply link not resolved'}")
     counts = Counter(d["action"] for d in decisions)
     reasons = Counter(d["reason"] for d in decisions if d["action"] == "drop")
-    summary = {"kind": kind, "action": "dry_run" if args.dry_run else "run", "feed": len(jobs),
+    sources = {name: source_counts(decisions, name) for name in ("feed", "search")}
+    summary = {"kind": kind, "action": "dry_run" if args.dry_run else "run",
+               "feed": sources["feed"]["seen"], "search": sources["search"]["seen"], "sources": sources,
+               "search_queries": len(dump.get("searches") or []),
                "capture": counts.get("capture", 0), "captured": captured, "dropped": counts.get("drop", 0),
                "over_cap": counts.get("over_cap", 0), "drop_reasons": dict(reasons.most_common()),
                "results": dict(Counter(results)), "errors": len(dump.get("errors") or [])}
@@ -416,7 +566,9 @@ def cycle(args, settings: jb.Settings, now: datetime, http_factory=api, browser=
         jb.save_state(jb.record_run(state, now))
     jb.log_event(summary)
     label = "[dry run] would capture" if args.dry_run else "captured"
-    print(f"jobright collector{' [dry run]' if args.dry_run else ''}: {len(jobs)} in feed, "
+    print(f"jobright collector{' [dry run]' if args.dry_run else ''}: {sources['feed']['seen']} in feed, "
+          f"{sources['search']['seen']} from search (capture {sources['feed']['capture']} feed, "
+          f"{sources['search']['capture']} search), "
           f"{label} {summary['capture'] if args.dry_run else captured}, dropped {summary['dropped']}, "
           f"over cap {summary['over_cap']}; top reasons {dict(reasons.most_common(4))}")
     return summary
