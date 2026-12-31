@@ -51,6 +51,22 @@ def test_classify_failure_transient_vs_deterministic():
     )
     assert watcher.classify_failure(r_det) == "deterministic"
 
+    r_limit = Run(
+        id="r4", job_id="j1", pipeline="outreach", status="failed",
+        order=["people"], steps={"people": StepState(status="failed", error="exit 1: limit · resets 10:20pm (UTC)")},
+        terminal_reason="people: every adapter failed; last: claude_web_b: invalid_output exit 1: limit · resets 10:20pm (UTC)",
+        created_at="t", updated_at="t",
+    )
+    assert watcher.classify_failure(r_limit) == "transient"
+
+    r_claim = Run(
+        id="r5", job_id="j1", pipeline="packet", status="failed",
+        order=["claim"], steps={"claim": StepState(status="failed", error="claimed by another session: Claimed by pipeline abc")},
+        terminal_reason="claim: claimed by another session: Claimed by pipeline abc",
+        created_at="t", updated_at="t",
+    )
+    assert watcher.classify_failure(r_claim) == "transient"
+
 
 def test_recommended_workers_pacing_and_harvest_boost(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "k1")

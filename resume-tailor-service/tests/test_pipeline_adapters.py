@@ -354,3 +354,38 @@ def test_claude_subscription_limit_is_unavailable_with_its_reset_time(bin_dir):
 
     assert result.outcome == "unavailable"
     assert result.error == "Usage limit hit (resets 3:00 AM)"
+
+
+def test_claude_json_envelope_five_hour_limit_is_unavailable_with_utc_reset(bin_dir):
+    _tool(bin_dir, "faketool", """
+        import json
+        print(json.dumps({
+            "type": "result",
+            "is_error": True,
+            "result": "You've hit your 5-hour limit \\u00b7 resets 10:20pm (UTC)",
+            "duration_ms": 231,
+            "uuid": "96263664-081c-46d5-86cb-e83053859973",
+            "credential_expires_at": "2027-01-19T04:25:04.980Z",
+        }))
+        sys.exit(1)
+    """)
+
+    result = _call(_cli())
+
+    assert result.outcome == "unavailable"
+    assert result.error == "Usage limit hit (resets 10:20 PM (UTC))"
+
+
+def test_claude_plain_five_hour_limit_exit_one_is_unavailable_not_invalid_output(bin_dir):
+    """The exact VPS failure: exit 1 with "You've hit your 5-hour limit · resets 10:30pm (UTC)".
+    It used to match no pattern, so it came back invalid_output, no login was benched, and
+    every dossier walked the whole chain and was quarantined."""
+    _tool(bin_dir, "faketool", """
+        print("You've hit your 5-hour limit \\u00b7 resets 10:30pm (UTC)")
+        sys.exit(1)
+    """)
+
+    result = _call(_cli())
+
+    assert result.outcome == "unavailable"
+    assert result.error == "Usage limit hit (resets 10:30 PM (UTC))"

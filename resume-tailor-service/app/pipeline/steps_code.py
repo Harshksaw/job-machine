@@ -450,7 +450,8 @@ def brief_step(deps: tuple[str, ...] = (), mark_ready: bool = True) -> StepSpec:
     def brief(ctx: StepContext) -> StepResult:
         writes: dict = {"research_brief": _brief_text(ctx)}
         status = ctx.job.status
-        if mark_ready and status in _BRIEF_FROM:
+        missing_jd = (ctx.outputs.get("kit") or {}).get("skipped") == "missing_jd"
+        if mark_ready and not missing_jd and status in _BRIEF_FROM:
             status = writes["status"] = "ready"
         return StepResult(output={"status": status}, writes=writes)
 

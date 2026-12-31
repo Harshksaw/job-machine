@@ -114,6 +114,12 @@ def _guarded_letter(letter: str, run_id: str) -> job_store.Merge:
 def kit_step(complete: Complete | None = None, *, bank_path: Path | None = None,
              deps: tuple[str, ...] = ()) -> StepSpec:
     def kit(ctx: StepContext) -> StepResult:
+        jd_len = len((ctx.job.jd_text or "").strip())
+        if jd_len < 80 and (ctx.outputs.get("fetch_jd") or {}).get("needs_agent"):
+            return StepResult(
+                output={"skipped": "missing_jd", "chars": jd_len},
+                writes={"next_action": "Needs full JD text (posting fetch blocked on VPS; open on Mac or paste JD)."},
+            )
         model = _model(ctx, complete, "kit", _kit_schema())
         generated = _draft_kit(ctx, _bank(bank_path), model)
         analysis = _pinned(generated.analysis, ctx)
@@ -133,7 +139,7 @@ def kit_step(complete: Complete | None = None, *, bank_path: Path | None = None,
             writes=writes,
         )
 
-    return StepSpec("kit", "service", deps=deps, owns=("fit_analysis", "cover_letter"),
+    return StepSpec("kit", "service", deps=deps, owns=("fit_analysis", "cover_letter", "next_action"),
                     capability="reason", run=kit)
 
 

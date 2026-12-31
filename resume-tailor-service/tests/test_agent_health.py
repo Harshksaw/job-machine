@@ -1,6 +1,6 @@
 import os
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timezone, timedelta
 
 from app import agent_health
 
@@ -100,3 +100,17 @@ def test_reset_text_and_epoch():
     assert at - now == 2 * 3600
     earlier = agent_health.reset_epoch("resets 12am", now)  # already passed today: tomorrow
     assert 22 * 3600 < earlier - now <= 23 * 3600
+
+
+def test_five_hour_limit_and_utc_timezone_reset():
+    msg = "You've hit your 5-hour limit · resets 10:20pm (UTC)"
+    assert agent_health.block_label(msg) == "Usage limit hit"
+    assert agent_health.reset_text(msg) == "10:20 PM"
+    assert agent_health.reset_with_tz(msg) == "10:20 PM (UTC)"
+    now_utc = datetime(2026, 12, 31, 18, 20, tzinfo=timezone.utc).timestamp()
+    at = agent_health.reset_epoch(msg, now_utc)
+    assert at is not None and abs((at - now_utc) - 4 * 3600) < 1
+
+    van_msg = "You've hit your 5-hour limit · resets 3:20pm (America/Vancouver)"
+    assert agent_health.reset_with_tz(van_msg) == "3:20 PM (America/Vancouver)"
+    assert agent_health.reset_epoch(van_msg, now_utc) is not None

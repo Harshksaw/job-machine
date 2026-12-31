@@ -41,6 +41,13 @@ _TRANSIENT_TOKENS = (
     "unavailable",
     "temporarily",
     "modelunavailable",
+    "usage limit",
+    "5-hour limit",
+    "hit your limit",
+    "limit · resets",
+    "limit ∙ resets",
+    "resets ",
+    "claimed by another session",
 )
 
 

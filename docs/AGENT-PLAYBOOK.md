@@ -830,6 +830,19 @@ runs one cli adapter per login, `claude_a` and `claude_b`, the same command as
   `docker compose ... exec -it job-machine env CLAUDE_CONFIG_DIR=/srv/app/data/claude-a claude`
   then `/login`. Until a folder is logged in its adapter reports "Signed out" and is skipped.
 
+**Gotcha: a limit message the patterns miss quarantines hundreds of dossiers (2026-12-31).** Claude Code
+prints `You've hit your 5-hour limit · resets 10:30pm (UTC)` and exits 1. That text matched no entry in `_BLOCKS`
+("hit your limit" does not match "hit your 5-hour limit"), so the adapter returned `invalid_output`, not
+`unavailable`. Nothing was benched, every dossier walked the whole adapter chain and failed, `classify_failure`
+called it deterministic, and the reconciler quarantined 222 dossiers for 6 hours, 186 of them at the people step.
+The terminal reason looks like `every adapter failed; last: claude_web_b: invalid_output exit 1: limit · resets 10:20`,
+so a bare `exit 1` with `limit · resets` in a run's error means a subscription limit, not bad model output. Fixes:
+`agent_health.block_label` matches the new wording (and `limit · resets`), `reset_epoch` honours a `(UTC)` or zone
+suffix, the CLI adapter checks the decoded envelope text as well as raw stdout, and `watcher._TRANSIENT_TOKENS`
+treats limit text as transient so the reconciler defers instead of burning retries. Releasing quarantined dossiers:
+`DELETE /api/pipeline/reconciler/quarantine/{job_id}`, or wait for the 6 hour expiry. When you add a new limit
+wording, add it to `_BLOCKS` and to the watcher tokens together.
+
 ### Workflows on the VPS (2026-12-23)
 
 - The workflow `claude` tool reads `JM_CLAUDE_CONFIG_DIR` (default `~/.claude-jm`, which is signed out in the

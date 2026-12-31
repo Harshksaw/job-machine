@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 TOOLS = ("claude", "codex", "cursor", "gemini", "antigravity")
 _ALIASES = {"cursor-ide": "cursor"}
@@ -20,11 +21,15 @@ _BLOCKS = [
     ("Insufficient balance", "Out of credits"),
     ("hit your usage limit", "Usage limit hit"),
     # Claude Code subscription limits: "Claude AI usage limit reached", "5-hour limit
-    # reached ∙ resets 3am", "Weekly limit reached", "You've hit your limit · resets 3am".
+    # reached ∙ resets 3am", "Weekly limit reached", "You've hit your limit · resets 3am",
+    # "You've hit your 5-hour limit · resets 10:20pm (UTC)".
     ("usage limit reached", "Usage limit hit"),
+    ("5-hour limit", "Usage limit hit"),
     ("hour limit reached", "Usage limit hit"),
     ("Weekly limit reached", "Usage limit hit"),
     ("hit your limit", "Usage limit hit"),
+    ("limit · resets", "Usage limit hit"),
+    ("limit ∙ resets", "Usage limit hit"),
     ("Not logged in", "Signed out"),
     ("Authentication required", "Signed out"),
     ("Invalid credential", "Bad key"),
@@ -39,8 +44,20 @@ _HINTS = {
 }
 _RESET = re.compile(r"try again at ([^.\n]{1,30})")
 _TIME_ONLY = re.compile(r"^(\d{1,2}):(\d{2})\s*(AM|PM)$", re.IGNORECASE)
-# "resets 3am", "resets 3:30pm", "try again at 4:47 PM": the clock time a limit lifts.
-_RESET_CLOCK = re.compile(r"(?:resets(?: at)?|try again at)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", re.IGNORECASE)
+# "resets 3am", "resets 3:30pm", "try again at 4:47 PM", "resets 10:20pm (UTC)".
+_RESET_CLOCK = re.compile(
+    r"(?:resets(?: at)?|try again at)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b(?:\s*\(([^)]+)\))?",
+    re.IGNORECASE,
+)
+
+
+def block_label(text: str) -> str | None:
+    """Case-insensitive match against `_BLOCKS` over the tail of `text`."""
+    tail = (text or "")[-_TAIL:].lower()
+    for needle, label in _BLOCKS:
+        if needle.lower() in tail:
+            return label
+    return None
 
 
 def reset_text(text: str) -> str:
@@ -51,16 +68,36 @@ def reset_text(text: str) -> str:
     return f"{int(match.group(1))}:{match.group(2) or '00'} {match.group(3).upper()}"
 
 
+def reset_with_tz(text: str) -> str:
+    """Normalized reset time, keeping an optional timezone like '10:20 PM (UTC)'."""
+    match = _RESET_CLOCK.search(text or "")
+    if not match:
+        return ""
+    clock = f"{int(match.group(1))}:{match.group(2) or '00'} {match.group(3).upper()}"
+    tz = (match.group(4) or "").strip()
+    return f"{clock} ({tz})" if tz else clock
+
+
 def reset_epoch(text: str, now: float) -> float | None:
-    """When the limit named in `text` lifts, as epoch seconds after `now` (local time), or None."""
-    shown = reset_text(text)
-    match = _TIME_ONLY.match(shown)
+    """When the limit named in `text` lifts, as epoch seconds after `now`, or None.
+    Respects an optional '(UTC)' or '(America/Vancouver)' timezone suffix."""
+    match = _RESET_CLOCK.search(text or "")
     if not match:
         return None
-    hour, minute = int(match.group(1)) % 12, int(match.group(2))
+    hour, minute = int(match.group(1)) % 12, int(match.group(2) or 0)
     if match.group(3).upper() == "PM":
         hour += 12
-    base = datetime.fromtimestamp(now).astimezone()
+    tz_name = (match.group(4) or "").strip()
+    tzinfo = None
+    if tz_name:
+        if tz_name.upper() == "UTC":
+            tzinfo = timezone.utc
+        else:
+            try:
+                tzinfo = ZoneInfo(tz_name)
+            except (ZoneInfoNotFoundError, ValueError):
+                tzinfo = None
+    base = datetime.fromtimestamp(now, tz=tzinfo) if tzinfo is not None else datetime.fromtimestamp(now).astimezone()
     at = base.replace(hour=hour, minute=minute, second=0, microsecond=0)
     if at <= base:
         at += timedelta(days=1)
@@ -118,22 +155,22 @@ def _row(tool: str, newest: tuple[float, Path] | None, now: float | None = None)
     now_ts = datetime.now(timezone.utc).timestamp() if now is None else now
     at = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()
     tail = path.read_text(errors="ignore")[-_TAIL:]
-    for needle, label in _BLOCKS:
-        if needle in tail:
-            detail = _HINTS[label]
-            reset = _RESET.search(tail) if label == "Usage limit hit" else None
-            if reset:
-                reset_str = reset.group(1).strip()
-                if _reset_passed(reset_str, mtime, now_ts):
-                    return {
-                        "tool": tool,
-                        "status": "idle",
-                        "label": "Limit reset",
-                        "detail": f"Reset at {reset_str}, ready to run",
-                        "at": at,
-                    }
-                detail = f"Resets {reset_str}"
-            return {"tool": tool, "status": "blocked", "label": label, "detail": detail, "at": at}
+    label = block_label(tail)
+    if label:
+        detail = _HINTS[label]
+        reset = _RESET.search(tail) if label == "Usage limit hit" else None
+        if reset:
+            reset_str = reset.group(1).strip()
+            if _reset_passed(reset_str, mtime, now_ts):
+                return {
+                    "tool": tool,
+                    "status": "idle",
+                    "label": "Limit reset",
+                    "detail": f"Reset at {reset_str}, ready to run",
+                    "at": at,
+                }
+            detail = f"Resets {reset_str}"
+        return {"tool": tool, "status": "blocked", "label": label, "detail": detail, "at": at}
     return {"tool": tool, "status": "ok", "label": "Last run fine", "detail": _readable_task(path.name, tool), "at": at}
 
 

@@ -62,7 +62,7 @@ def _fit(score):
 def test_kit_spec():
     step = steps_service.kit_step()
     assert (step.kind, step.capability) == ("service", "reason")
-    assert set(step.owns) == {"fit_analysis", "cover_letter"}
+    assert set(step.owns) == {"fit_analysis", "cover_letter", "next_action"}
 
 
 def test_kit_writes_analysis_and_letter():
@@ -545,3 +545,23 @@ def test_kit_does_not_overwrite_a_letter_saved_while_it_ran(monkeypatch):
     _run(job, steps_service.kit_step(complete=Script(_valid_kit_payload())))
 
     assert job_store.get_job(job.id).cover_letter == "Harsh's own letter to Acme Cloud."
+
+
+def test_kit_and_brief_skip_gracefully_when_jd_missing_and_needs_agent():
+    from app.pipeline import steps_code
+    from app.pipeline.runner import StepResult, StepSpec
+
+    job = job_store.add_job(JobWorkspaceInput(company="LinkedCo", role="SWE", status="discovered", jd_text=""))
+    fetch = StepSpec(
+        "fetch_jd", "code",
+        run=lambda ctx: StepResult(output={"source": "existing", "chars": 0, "needs_agent": True}),
+    )
+    kit = steps_service.kit_step(complete=Script(_valid_kit_payload()), deps=("fetch_jd",))
+    brief = steps_code.brief_step(deps=("kit",), mark_ready=True)
+    run = _run(job, fetch, kit, brief)
+
+    assert run.status == "packet_ready"
+    assert run.steps["kit"].output["skipped"] == "missing_jd"
+    updated = job_store.get_job(job.id)
+    assert updated.status == "discovered"
+    assert "Needs full JD text" in updated.next_action

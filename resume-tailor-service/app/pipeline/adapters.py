@@ -30,7 +30,7 @@ from pathlib import Path
 import httpx
 
 from app import telemetry
-from app.agent_health import _BLOCKS, _TAIL, reset_text
+from app.agent_health import _TAIL, block_label, reset_with_tz
 from app.claude_cli import _ISOLATION_FLAGS, _subprocess_env
 from app.pipeline.config import AdapterSpec, cool_key, key_set, mark_key_ok, ordered_keys
 from app.pipeline.models import AdapterResult
@@ -190,11 +190,7 @@ def _extract_cli_usage(stdout: str, stderr: str) -> dict:
 
 
 def _blocked(text: str) -> str | None:
-    tail = text[-_TAIL:]
-    for needle, label in _BLOCKS:
-        if needle in tail:
-            return label
-    return None
+    return block_label(text)
 
 
 def _paths(run_id: str, step: str) -> tuple[Path, Path]:
@@ -327,10 +323,13 @@ class CliAdapter(_Base):
             return self._result("ok", output=parsed, **usage, **ref)
         # Only a failed run is checked for health patterns: a good answer may quote a
         # job description that happens to contain one.
-        label = _blocked(stdout + "\n" + stderr)
+        # Check both extracted envelope result text and raw stdout/stderr so a long
+        # JSON envelope never hides a Claude usage limit message.
+        check_blob = f"{text}\n{stdout}\n{stderr}"
+        label = _blocked(text) or _blocked(stdout + "\n" + stderr)
         if label:
-            # Keep the reset time, so the router can bench this login until then and use another.
-            resets = reset_text((stdout + "\n" + stderr)[-_TAIL:]) if label == "Usage limit hit" else ""
+            # Keep the reset time (with optional timezone), so the router can bench this login until then.
+            resets = (reset_with_tz(text[-_TAIL:]) or reset_with_tz(check_blob[-_TAIL:])) if label == "Usage limit hit" else ""
             return self._result("unavailable", f"{label} (resets {resets})" if resets else label, **ref)
         if proc.returncode != 0:
             detail = (stderr.strip() or stdout.strip())[-200:]

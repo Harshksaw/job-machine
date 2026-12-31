@@ -246,6 +246,17 @@ def test_usage_limit_benches_until_the_reset_then_frees_the_adapter():
     assert health._until["claude_c"][0] == start + router.MIN_LIMIT_COOLDOWN
 
 
+def test_usage_limit_with_a_utc_reset_benches_until_that_utc_time():
+    from datetime import datetime, timezone
+
+    from app.pipeline import router
+
+    start = datetime(2026, 12, 31, 18, 0, tzinfo=timezone.utc).timestamp()
+    health = router.Health(clock=lambda: start, blocked_families=lambda: set())
+    health.mark_unavailable("claude_web_b", "Usage limit hit (resets 10:30 PM (UTC))")
+    assert health._until["claude_web_b"][0] == start + 4.5 * 3600 + 60
+
+
 def test_overload_benches_briefly_and_a_rate_limit_benches_long():
     from app.pipeline import router
 
