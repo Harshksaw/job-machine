@@ -144,6 +144,8 @@ run_step "mac_fill_worker" "$PY" scripts/mac_fill_worker.py --once --min-fit "$M
 # 4. Submit quick-filled forms that pass every gate, then mark applied on confirmation.
 if [ "$NO_SUBMIT" -eq 0 ] && [ -f "$SVC/scripts/submit_ready_fills.py" ]; then
   run_step "submit_ready_fills" "$PY" scripts/submit_ready_fills.py --limit "$SUBMIT_LIMIT"
+  # Forms filled by workflows live in "apply ..." spaces; queue the gated submit stage for them.
+  run_step "submit_workflow_fills" "$PY" scripts/submit_workflow_fills.py --limit 3
 fi
 
 # 5. Close finished Ego Lite spaces so tabs do not pile up.
