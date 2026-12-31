@@ -35,6 +35,12 @@ STAGES = {
 }
 ACTIVE = {"queued", "running"}
 LIMIT = 45 * 60
+# Form stages should take minutes; research may need longer (JM_FORM_STAGE_LIMIT_MIN overrides).
+FORM_LIMIT = int(os.environ.get("JM_FORM_STAGE_LIMIT_MIN", "15")) * 60
+
+
+def stage_limit(stage: str) -> int:
+    return FORM_LIMIT if stage in ("fill-application", "submit-application") else LIMIT
 SLOTS = int(os.environ.get("JM_WORKER_SLOTS", "6"))
 
 
@@ -202,14 +208,19 @@ def attempt(run, tool, session):
         run["log"] = path.name
         save(run, "running", "Worker started")
         try:
-            code = proc.wait(timeout=LIMIT)
+            code = proc.wait(timeout=stage_limit(stage))
         except subprocess.TimeoutExpired:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
             proc.wait()
-            raise ValueError("Worker timed out. Inspect the log and saved work before retrying.")
+            # Harsh 2026-12-31: a worker that runs too long is likely stuck or guessing. Hand the
+            # stage and its saved work to the next worker instead of stopping the assignment.
+            run.setdefault("unavailable", []).append(tool)
+            save(run, "running", f"{tool} ran past {stage_limit(stage) // 60} minutes on {stage}. "
+                 "Stopped it; passing saved work to the next worker.")
+            return False
     job = worker_dossier(job_id)
     done = report(job)
     if completed(done, job):
