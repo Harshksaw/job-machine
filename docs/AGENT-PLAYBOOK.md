@@ -1064,6 +1064,14 @@ assignment, since a timed out fill may leave a browser tab mid form. A stage mis
 `workflow_order` falls back to `tools/ai-meter/meter.py route heavy`. `exclude` accepts
 any worker name, including `opencode`.
 
+**`PUT /api/pipeline/config` replaces the whole config** (learned 2026-12-30). Sending only
+`{"workflow_order": ...}` saved a config with zero adapters, and every `generate-kit` then
+returned 502 "no healthy enabled adapter offers capability 'reason'". To change one key, GET
+the config, edit that key, drop `version` and `updated_at`, and PUT the whole body back. To
+recover, `GET /api/pipeline/config/versions`, `POST /api/pipeline/config/rollback/{version}`
+to the last good one, then reapply the edit. A running workflow keeps the `exclude` list it
+started with; only a retry of a blocked run takes a new one.
+
 ## Run profiles (since 2026-11-29)
 
 A run profile is a saved, versioned JSON recipe for one kind of day's work: which dossiers
