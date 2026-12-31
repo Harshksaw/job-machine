@@ -17,6 +17,7 @@ Usage: .venv/bin/python scripts/submit_workflow_fills.py [--dry-run] [--limit 3]
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -42,7 +43,9 @@ def blocker(job: dict) -> str:
     """Why this dossier must not go to the submit stage, or "" when it may."""
     if job.get("status") not in OPEN:
         return f"status {job.get('status')}"
-    if (job.get("fit_score") or 0) < MIN_FIT:
+    # Harsh 2026-12-31: fit 6 is enough when the role is open to Canada or worldwide (matches the submit gate).
+    open_loc = re.search(r"canada|worldwide|anywhere|global|americas|north america", job.get("location") or "", re.I)
+    if (job.get("fit_score") or 0) < (MIN_FIT - 1 if open_loc else MIN_FIT):
         return f"fit {job.get('fit_score')}"
     if (job.get("next_action") or "").startswith("Needs Harsh"):
         return "flagged for Harsh"
