@@ -28,7 +28,7 @@ from app.mail import send as mail_send
 from app.mail import store as mail_store
 from app.mail.gmail import GmailError, GmailNotConfigured
 from app.pipeline import adapters as adapters_module
-from app.pipeline import config, funnel, quotas, reconciler, stats, store, strategy, tasks, watcher, worker
+from app.pipeline import config, funnel, monitor, quotas, reconciler, stats, store, strategy, tasks, watcher, worker
 from app.pipeline.pipelines import OUTREACH_PIPELINE, PACKET_PIPELINE
 from app.pipeline.adapters import build_adapter
 from app.pipeline.config import PipelineConfig
@@ -632,6 +632,32 @@ def post_watcher_run(data: ReconcileRequest | None = None, x_job_machine: str | 
     opts = data or ReconcileRequest()
     cycle_report = reconciler.reconcile_once(dry_run=opts.dry_run, auto_refill=opts.auto_refill)
     return {**cycle_report, "watcher": watcher.inspect()}
+
+
+class HeartbeatRequest(BaseModel):
+    host: str = ""
+    cpu_pct: float | None = None
+    load_1m: float | None = None
+    ncpu: int | None = None
+    cpu_guard_paused: int = 0
+    linkedin_breaker: str = "unknown"
+    linkedin_reason: str = ""
+    last_step: str = ""
+    cycle_complete: bool = True
+    scrape_last_ok: str | None = None
+
+
+@router.get("/monitor")
+def get_monitor() -> dict:
+    """Unified zero-LLM Mission Control snapshot across workers, email, tasks, quotas, and Mac."""
+    return monitor.build_monitor()
+
+
+@router.post("/heartbeat")
+def post_heartbeat(data: HeartbeatRequest, x_job_machine: str | None = Header(default=None)) -> dict:
+    """Record a lightweight heartbeat from the Mac autonomous loop."""
+    _require_dashboard(x_job_machine)
+    return monitor.record_heartbeat(data.model_dump())
 
 
 class WordingRuleRequest(BaseModel):

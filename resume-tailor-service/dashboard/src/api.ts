@@ -29,6 +29,7 @@ import type {
   ResumeBank,
   TailoredResumeMeta,
   TailorResponse,
+  MonitorSnapshot,
   WatcherSnapshot,
   WordingEntry,
   WordingScope,
@@ -1179,6 +1180,10 @@ export function getPipelineQuotas(): Promise<Record<string, QuotaRow>> {
 
 export function getWatcherStatus(): Promise<WatcherSnapshot> {
   return pipelineRequest("/api/pipeline/watcher", {}, "Failed to load watcher status.");
+}
+
+export function getMonitorSnapshot(): Promise<MonitorSnapshot> {
+  return pipelineRequest("/api/pipeline/monitor", {}, "Failed to load mission control monitor.");
 }
 
 export function runWatcherCycle(dryRun = false, autoRefill = true): Promise<Record<string, unknown>> {

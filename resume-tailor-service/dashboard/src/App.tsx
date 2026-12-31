@@ -6,6 +6,7 @@ import {
   Columns3,
   Eye,
   EyeOff,
+  Gauge,
   GitFork,
   Inbox as InboxIcon,
   List,
@@ -31,11 +32,12 @@ import Pipeline from "./components/Pipeline";
 import Flow from "./components/Flow";
 import Activity from "./components/Activity";
 import Workers from "./components/Workers";
+import Monitor from "./components/Monitor";
 import Gaps from "./components/Gaps";
 import { toggleIds } from "./lib/selection";
 
-type View = "inbox" | "gaps" | "workspace" | "board" | "people" | "search" | "pipeline" | "flow" | "activity" | "workers" | "settings";
-type NavGroup = "inbox" | "gaps" | "jobs" | "people" | "search" | "automation" | "activity" | "settings";
+type View = "inbox" | "gaps" | "workspace" | "board" | "people" | "search" | "pipeline" | "flow" | "activity" | "workers" | "monitor" | "settings";
+type NavGroup = "inbox" | "gaps" | "jobs" | "people" | "search" | "automation" | "activity" | "monitor" | "settings";
 
 const CLOSED = new Set(["rejected", "skipped", "archived"]);
 
@@ -50,6 +52,7 @@ function viewFromHash(): View {
     head === "flow" ||
     head === "activity" ||
     head === "workers" ||
+    head === "monitor" ||
     head === "settings"
     ? head
     : "inbox";
@@ -192,7 +195,8 @@ export default function App() {
     { group: "people", target: "people", label: "People", icon: Users, count: counts.people },
     { group: "search", target: "search", label: "Discover", icon: SearchIcon, count: 0 },
     { group: "automation", target: "pipeline", label: "Automation", icon: Workflow, count: 0 },
-    { group: "activity", target: "activity", label: "Activity", icon: Radio, count: activeWorkers },
+    { group: "monitor", target: "monitor", label: "Monitor", icon: Gauge, count: activeWorkers },
+    { group: "activity", target: "activity", label: "Activity", icon: Radio, count: 0 },
   ];
 
   return (
@@ -438,6 +442,8 @@ export default function App() {
           <Activity onOpenDossier={openDossier} onOpenPipeline={() => go("pipeline")} />
         ) : view === "workers" ? (
           <Workers onOpenDossier={openDossier} />
+        ) : view === "monitor" ? (
+          <Monitor onOpenDossier={openDossier} onOpenPipeline={() => go("pipeline")} />
         ) : view === "settings" ? (
           <Settings />
         ) : (

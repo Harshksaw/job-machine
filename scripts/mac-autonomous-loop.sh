@@ -58,6 +58,17 @@ if [ -f "$HOME/.jm-remote" ]; then
   source "$HOME/.jm-remote"
 fi
 
+# Keep the Mac cool (Harsh, 2026-12-30): run at low priority, and skip the cycle when the
+# machine is already busy. Load is compared with cores, default cap 45% of all cores.
+renice -n 10 -p $$ >/dev/null 2>&1 || true
+NCPU="$(sysctl -n hw.ncpu 2>/dev/null || echo 8)"
+LOAD1="$(sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')"
+MAX_LOAD="${JM_MAX_LOAD:-$(awk -v n="$NCPU" 'BEGIN{printf "%.1f", n*0.45}')}"
+if [ "$DRY_RUN" -eq 0 ] && awk -v l="${LOAD1:-0}" -v m="$MAX_LOAD" 'BEGIN{exit !(l>m)}'; then
+  log "load $LOAD1 above cap $MAX_LOAD ($NCPU cores); skipping cycle to stay cool"
+  exit 0
+fi
+
 # Outreach sender settings (JM_OUTREACH_LIVE, JM_OUTREACH_HOURS, caps). Delete the file or set
 # JM_OUTREACH_LIVE=0 in it to go back to dry run.
 if [ -f "$HOME/.jm-outreach" ]; then
@@ -186,6 +197,54 @@ fi
 # 7. Refresh the Strategy & Needs Harsh daily digest.
 if [ -f "$SVC/scripts/strategy_digest.py" ]; then
   run_step "strategy_digest" "$PY" scripts/strategy_digest.py --days 14 --out "$LOG_DIR/strategy-digest-latest.md"
+fi
+
+# 9. Post lightweight heartbeat (CPU, cpu_guard, LinkedIn breaker) to the VPS monitor.
+if [ "$DRY_RUN" -eq 0 ] && [ -n "${JOB_MACHINE_API:-}" ]; then
+  "$PY" - "$REPO_ROOT" "$JOB_MACHINE_API" "${JOB_MACHINE_API_TOKEN:-}" <<'PY' >/dev/null 2>&1 || true
+import json, os, socket, sys, urllib.request
+from pathlib import Path
+
+repo, api, token = Path(sys.argv[1]), sys.argv[2].rstrip("/"), sys.argv[3]
+load_1m = os.getloadavg()[0]
+ncpu = os.cpu_count() or 1
+cpu_pct = round(min(100.0, (load_1m / ncpu) * 100.0), 1)
+
+def read_json(rel):
+    try:
+        return json.loads((repo / rel).read_text())
+    except (OSError, ValueError):
+        return {}
+
+guard = read_json("logs/cpu-guard-state.json")
+paused = len(guard.get("paused") or {}) if isinstance(guard, dict) else 0
+outreach = read_json("logs/outreach-sender-state.json")
+breaker = outreach.get("breaker") or {} if isinstance(outreach, dict) else {}
+scrape = read_json("logs/cursor-scrape/state.json")
+
+payload = {
+    "host": socket.gethostname()[:80],
+    "load_1m": round(load_1m, 2),
+    "ncpu": ncpu,
+    "cpu_pct": cpu_pct,
+    "cpu_guard_paused": paused,
+    "linkedin_breaker": str(breaker.get("state") or "unknown")[:40],
+    "linkedin_reason": str(breaker.get("reason") or "")[:240],
+    "last_step": "cycle complete",
+    "cycle_complete": True,
+    "scrape_last_ok": scrape.get("last_ok") if isinstance(scrape, dict) else None,
+}
+headers = {"Content-Type": "application/json", "X-Job-Machine": "dashboard"}
+if token:
+    headers["Authorization"] = f"Bearer {token}"
+req = urllib.request.Request(
+    f"{api}/api/pipeline/heartbeat",
+    data=json.dumps(payload).encode("utf-8"),
+    method="POST",
+    headers=headers,
+)
+urllib.request.urlopen(req, timeout=10).read()
+PY
 fi
 
 log "cycle complete"

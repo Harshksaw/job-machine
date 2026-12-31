@@ -231,6 +231,12 @@ def build_server(api: Api | None = None) -> MCPServer:
         return api.request("GET", "/api/pipeline/watcher")
 
     @server.tool()
+    def monitor_status() -> dict:
+        """Unified Mission Control snapshot across live steps, queue breakdown, email pacing,
+        mail_sync alerts, scheduled tasks, quotas, and Mac autonomous loop heartbeat."""
+        return api.request("GET", "/api/pipeline/monitor")
+
+    @server.tool()
     def list_wording_feedback(scope: str = "", kind: str = "") -> list[dict]:
         """List saved wording rules and captured before/after edits."""
         params = {key: value for key, value in (("scope", scope), ("kind", kind)) if value}

@@ -12,7 +12,7 @@ from app import job_store, jobs, people_store, session_store
 from app.mail import store as mail_store
 from app.mcp_server import Api, build_server
 from app.models import JobWorkspaceInput
-from app.pipeline import api, profiles, profiles_api, store
+from app.pipeline import api, monitor, profiles, profiles_api, store
 
 
 @pytest.fixture
@@ -26,6 +26,8 @@ def server(monkeypatch, tmp_path):
     monkeypatch.setattr(mail_store, "_JSON_BACKENDS", {})
     monkeypatch.setattr(profiles, "DATA_DIR", tmp_path)
     monkeypatch.setattr(profiles, "_JSON_BACKENDS", {})
+    monkeypatch.setattr(monitor, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(monitor, "_JSON_BACKENDS", {})
     app = FastAPI()
     app.include_router(jobs.router)
     app.include_router(api.router)
@@ -60,7 +62,7 @@ def test_lists_the_tools(server):
     assert names == {"get_dossier", "list_dossiers", "patch_dossier", "quick_fill", "enqueue_run", "run_status",
                      "preview_email", "send_email", "search_mail_events", "search_mail", "list_profiles",
                      "profile_schema", "save_profile", "plan_profile", "run_profile", "profile_run_status",
-                     "watcher_status", "list_wording_feedback", "add_wording_feedback"}
+                     "watcher_status", "monitor_status", "list_wording_feedback", "add_wording_feedback"}
 
 
 def test_profile_tools_save_plan_and_never_dispatch_by_default(server):

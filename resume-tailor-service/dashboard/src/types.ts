@@ -574,3 +574,142 @@ export interface WordingEntry {
   created_at: string;
   updated_at: string;
 }
+
+export interface MonitorLiveStep {
+  run_id: string;
+  job_id: string;
+  company: string;
+  role: string;
+  pipeline: string;
+  step: string;
+  adapter: string;
+  started_at: string;
+  elapsed_seconds: number | null;
+}
+
+export interface MonitorTaskStatus {
+  name: string;
+  enabled: boolean;
+  every_minutes: number | null;
+  last_status: string | null;
+  last_run_at: string | null;
+  last_error: string;
+  age_seconds: number | null;
+}
+
+export interface MonitorAlert {
+  severity: "critical" | "warn" | "info";
+  code: string;
+  title: string;
+  detail: string;
+  job_id?: string;
+}
+
+export interface MonitorMacState {
+  seen: boolean;
+  stale: boolean;
+  age_seconds: number | null;
+  host: string;
+  at: string | null;
+  cpu_pct: number | null;
+  load_1m: number | null;
+  ncpu: number | null;
+  cpu_guard_paused: number;
+  linkedin_breaker: string;
+  linkedin_reason: string;
+  last_step: string;
+  cycle_complete: boolean;
+  scrape_last_ok: string | null;
+}
+
+export interface MonitorEmailState {
+  pacing: {
+    sent_today: number;
+    daily_cap: number;
+    wait_seconds: number;
+    blocked: string;
+  };
+  drafts: {
+    draft: number;
+    sent: number;
+    total: number;
+    [status: string]: number;
+  };
+  mail_sync: {
+    state: Record<string, unknown>;
+    latest_run: {
+      id: string;
+      status: string;
+      created_at: string;
+      terminal_reason: string;
+      report: Record<string, unknown> | null;
+    } | null;
+    interviews: number;
+    held: number;
+    waiting_on_harsh: number;
+    recent_needs_harsh: {
+      id: string;
+      job_id: string;
+      company: string;
+      role: string;
+      outcome: string;
+      status: string;
+      subject: string;
+      received_at: string;
+    }[];
+  };
+}
+
+export interface MonitorQuotaRow {
+  provider: string;
+  allowed: boolean;
+  reason: string;
+  rpm_used: number;
+  rpm_limit: number | null;
+  day_used: number;
+  day_limit: number | null;
+  day_tokens_in?: number;
+  day_tokens_out?: number;
+  month_used: number;
+  month_limit: number | null;
+  headroom_pct?: number;
+  cooldown_seconds: number;
+  cooldown_reason: string;
+  unlimited: boolean;
+}
+
+export interface MonitorSnapshot {
+  at: string;
+  worker_pool: {
+    running: boolean;
+    workers: number;
+    max_workers: number;
+  };
+  live: {
+    running: MonitorLiveStep[];
+    queued_total: number;
+    queued_by_pipeline: {
+      task: number;
+      packet: number;
+      outreach: number;
+      other: number;
+    };
+  };
+  watcher: WatcherSnapshot & { quotas?: Record<string, MonitorQuotaRow> };
+  reconciler: {
+    enabled: boolean;
+    interval_seconds: number;
+    last: Record<string, unknown> | null;
+    quarantined?: { job_id: string; reason?: string }[];
+  };
+  email: MonitorEmailState;
+  tasks: MonitorTaskStatus[];
+  mac: MonitorMacState;
+  alerts: MonitorAlert[];
+  alert_counts: {
+    critical: number;
+    warn: number;
+    info: number;
+    total: number;
+  };
+}
