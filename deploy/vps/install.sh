@@ -13,4 +13,4 @@ done
 [ -f /mnt/data/backups/job-machine/backup.log ] && { cat /mnt/data/backups/job-machine/backup.log >> "$logs/backup.log"; rm /mnt/data/backups/job-machine/backup.log; }
 sudo install -m 644 "$here/logrotate.conf" /etc/logrotate.d/job-machine
 crontab "$here/crontab"
-echo "installed: $(crontab -l | grep -c deploy/vps) cron jobs, logs in $logs"
+echo "installed: $(crontab -l | grep -c "^[^#].*\$JM/") cron jobs, logs in $logs"
