@@ -182,6 +182,8 @@ cycles.
 
 - **Update:** `git pull && jmc up -d --build`. Never push from the VPS.
 - **Logs:** `jmc logs --tail 200 job-machine`.
+- **Cron jobs** (watchdog, email autosend, discovery, morning report, backup) live in
+  `deploy/vps/`; see its README. Logs: `/mnt/data/logs/job-machine/`.
 - **Backup:** run nightly from cron, keep 14 days, and never put the dumps in the repo:
   ```bash
   jmc exec -T postgres pg_dump -Fc -U jobmachine jobmachine > ~/jm-backups/jm-$(date +%F).dump

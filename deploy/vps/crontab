@@ -1,0 +1,8 @@
+# Job Machine VPS cron (installed by deploy/vps/install.sh). Times are UTC.
+# Logs: /mnt/data/logs/job-machine/<job>.log
+JM=/home/ubuntu/job-machine/deploy/vps
+*/5  * * * * $JM/watchdog.sh
+*/5  * * * * $JM/email-autosend.sh
+*/45 * * * * $JM/overnight-discovery.sh
+0   14 * * * $JM/morning-report.sh
+30   3 * * * $JM/backup.sh
