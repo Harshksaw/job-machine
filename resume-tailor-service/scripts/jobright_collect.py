@@ -60,7 +60,7 @@ const SEARCH = __SEARCH__;
 const BASE = "https://jobright.ai";
 const FEED_PAGE = `${BASE}/jobs/recommend`;
 const FEED_APIS = [
-  (pos) => `/swan/recommend/list/jobs?refresh=false&sortCondition=0&position=${pos}&count=20`,
+  (pos) => `/swan/recommend/list/jobs?refresh=${pos === 0}&sortCondition=0&position=${pos}&count=20`,
   (pos) => `/swan/recommend/list/jobs?position=${pos}&count=20`,
 ];
 const FEED_PAGES = 12;
@@ -227,7 +227,8 @@ try {
         for (const u of cands) {
           const path = relative(u);
           if (!path) continue;
-          const attempts = [...(sq ? [{ method: "POST", body: JSON.stringify(sq) }] : []), { method: "GET" }];
+          const attempts = [...(SEARCH.body ? [{ method: "POST", body: JSON.stringify(SEARCH.body) }] : []),
+            ...(sq ? [{ method: "POST", body: JSON.stringify(sq) }] : []), { method: "GET" }];
           for (const att of attempts) {
             try {
               const r = await call(path, att);
@@ -354,7 +355,14 @@ def search_config(settings: jb.Settings | None, env: dict | None = None) -> dict
         url = jb.SEARCH_URL
     pages = settings.search_pages
     total = len(settings.queries) + (pages - 1) * 2  # one page per query, plus a couple of second pages
-    return {"enabled": True, "queries": list(settings.queries), "pages": pages, "pages_total": total, "url": url}
+    # Harsh's own Jobright filter, as the app sends it to /swan/recommend/search (pasted 2026-12-31).
+    body = None
+    fpath = Path(env.get("JM_JOBRIGHT_FILTER") or Path.home() / ".jm-jobright-filter.json")
+    try:
+        body = json.loads(fpath.read_text())
+    except (OSError, ValueError):
+        body = None
+    return {"enabled": True, "queries": list(settings.queries), "pages": pages, "pages_total": total, "url": url, "body": body}
 
 
 def browser_script(dump: Path, max_jobs: int, known: list[str], shot: Path, search: dict | None = None) -> str:
