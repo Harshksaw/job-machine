@@ -700,6 +700,7 @@ export interface MonitorSnapshot {
     enabled: boolean;
     interval_seconds: number;
     last: Record<string, unknown> | null;
+    quarantines?: { job_id: string; reason?: string }[];
     quarantined?: { job_id: string; reason?: string }[];
   };
   email: MonitorEmailState;

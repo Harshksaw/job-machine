@@ -155,3 +155,54 @@ def test_internal_tools_and_distinct_specializations_survive_a_thin_feed():
     kept, _ = remote_boards.harvest([("Board", lambda: rows)], since="2026-01-01", known_jobs=[])
     assert [row["role"] for row in kept] == [row["role"] for row in rows]
     assert all(row["needs_full_jd"] for row in kept)
+
+
+def test_linkedin_removed_from_default_sources():
+    names = [name for name, _ in remote_boards.SOURCES]
+    assert "LinkedIn" not in names
+    assert "Workable" in names
+    assert "Hacker News" in names
+    assert "We Work Remotely" in names
+
+
+def test_workable_hn_and_wwr_parsers(monkeypatch):
+    monkeypatch.setattr(remote_boards, "fetch_json", lambda url: (
+        {"jobs": [{
+            "id": "w1", "title": "Software Engineer",
+            "company": {"title": "Acme"}, "url": "https://jobs.workable.com/view/w1",
+            "locations": ["TELECOMMUTE", "United States"],
+            "location": {"countryName": "United States"},
+            "created": "2026-12-20T00:00:00Z",
+            "description": "<p>Build backend services.</p>",
+        }]} if "workable.com" in url else
+        {"hits": [{"objectID": "999"}]} if "search_by_date" in url else
+        {"children": [{
+            "id": 123, "created_at": "2026-12-01T17:00:00Z",
+            "text": "BetaCo | Full Stack Engineer | REMOTE (US/Canada)<p>Apply at https://betaco.example/jobs/1</p>",
+        }]}
+    ))
+    monkeypatch.setattr(remote_boards, "fetch_text", lambda url: """<?xml version="1.0"?>
+        <rss><channel>
+          <item>
+            <title>Proxify AB: Senior Python Dev</title>
+            <region>Anywhere in the World</region>
+            <guid>https://weworkremotely.com/remote-jobs/proxify</guid>
+            <description>&lt;p&gt;Skip marketplace&lt;/p&gt;</description>
+          </item>
+          <item>
+            <title>GammaCo: Backend Engineer</title>
+            <region>Anywhere in the World</region>
+            <pubDate>Wed, 30 Dec 2026 11:57:29 +0000</pubDate>
+            <guid>https://weworkremotely.com/remote-jobs/gammaco-backend?utm_source=rss</guid>
+            <description>&lt;p&gt;Ship APIs.&lt;/p&gt;</description>
+          </item>
+        </channel></rss>""")
+
+    w_rows = remote_boards.workable()
+    assert len(w_rows) == 1 and w_rows[0]["company"] == "Acme" and w_rows[0]["location"] == "United States"
+
+    hn_rows = remote_boards.hacker_news()
+    assert len(hn_rows) == 1 and hn_rows[0]["company"] == "BetaCo" and hn_rows[0]["job_url"] == "https://betaco.example/jobs/1"
+
+    wwr_rows = remote_boards.we_work_remotely()
+    assert len(wwr_rows) == 1 and wwr_rows[0]["company"] == "GammaCo" and "?utm_" not in wwr_rows[0]["job_url"]

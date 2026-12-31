@@ -199,3 +199,17 @@ def test_jm_top_render_snapshot(env):
     empty = jm_top.render_snapshot({}, target="http://127.0.0.1:8420", width=80, color=False)
     assert "JOB MACHINE MONITOR" in empty
     assert "all clear" in empty
+
+
+def test_monitor_reads_quarantines_key(env, monkeypatch):
+    _client, _tmp = env
+    monkeypatch.setattr(reconciler, "status", lambda: {
+        "enabled": True,
+        "interval_seconds": 60,
+        "last": None,
+        "quarantines": [{"job_id": "j1", "reason": "test"}, {"job_id": "j2", "reason": "test"}],
+    })
+    snap = monitor.build_monitor()
+    q_alert = next((a for a in snap["alerts"] if a["code"] == "quarantined"), None)
+    assert q_alert is not None
+    assert "2 quarantined dossiers" in q_alert["title"]

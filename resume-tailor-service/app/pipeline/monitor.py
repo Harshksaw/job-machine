@@ -394,7 +394,7 @@ def _build_alerts(
             "job_id": first_stuck.get("job_id") or "",
         })
 
-    quarantined = rec_status.get("quarantined") or []
+    quarantined = rec_status.get("quarantines") or rec_status.get("quarantined") or []
     if len(quarantined) > 0:
         alerts.append({
             "severity": "info",

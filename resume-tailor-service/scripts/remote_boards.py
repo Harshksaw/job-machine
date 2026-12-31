@@ -40,7 +40,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 SERVICE = Path(__file__).resolve().parent.parent
@@ -62,6 +64,12 @@ def fetch_json(url: str):
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.loads(response.read())
+
+
+def fetch_text(url: str) -> str:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return response.read().decode("utf-8", errors="replace")
 
 
 def strip_html(text: str) -> str:
@@ -294,8 +302,161 @@ def keep(row: dict, since: str) -> str:
     return ""
 
 
-SOURCES = (("Himalayas", himalayas), ("Remotive", remotive), ("Jobicy", jobicy),
-           ("Working Nomads", working_nomads), ("Remote OK", remote_ok), ("LinkedIn", linkedin))
+_WORKABLE_QUERIES = ("software engineer", "full stack engineer", "backend engineer", "ai engineer")
+_WWR_FEEDS = (
+    "remote-full-stack-programming-jobs",
+    "remote-back-end-programming-jobs",
+    "remote-devops-sysadmin-jobs",
+)
+_MARKETPLACE_SKIP = ("lemon.io", "proxify", "a.team", "toptal", "turing", "bairesdev")
+_URL_IN_TEXT = re.compile(r"https?://[^\s<>\"')\]]+")
+
+
+def workable() -> list[dict]:
+    """Public Workable remote board API (zero auth, direct employer apply links)."""
+    rows: list[dict] = []
+    seen: set[str] = set()
+    for query in _WORKABLE_QUERIES:
+        params = urllib.parse.urlencode({"query": query, "workplace": "remote"})
+        data = fetch_json(f"https://jobs.workable.com/api/v1/jobs?{params}")
+        for job in data.get("jobs") or []:
+            url = (job.get("url") or "").strip()
+            jid = str(job.get("id") or url)
+            if not url or jid in seen:
+                continue
+            seen.add(jid)
+            company_obj = job.get("company") or {}
+            company = company_obj.get("title", "") if isinstance(company_obj, dict) else str(company_obj)
+            loc_obj = job.get("location") or {}
+            country = loc_obj.get("countryName", "") if isinstance(loc_obj, dict) else ""
+            raw_locs = [str(x).strip() for x in (job.get("locations") or []) if str(x).strip() and str(x).upper() != "TELECOMMUTE"]
+            location = ", ".join(dict.fromkeys(raw_locs)) or country or "Worldwide"
+            desc = " ".join(
+                strip_html(str(job.get(part) or ""))
+                for part in ("description", "requirementsSection", "benefitsSection")
+                if job.get(part)
+            ).strip()
+            rows.append({
+                "source": "Workable",
+                "company": company.strip(),
+                "role": (job.get("title") or "").strip(),
+                "job_url": url,
+                "location": location,
+                "remote_scope": "remote",
+                "seniority": "",
+                "salary": "",
+                "posted": str(job.get("created") or "")[:10],
+                "jd_text": desc,
+            })
+    return rows
+
+
+def _parse_hn_comment(comment: dict) -> dict | None:
+    raw = comment.get("text") or ""
+    if not raw or "remote" not in raw.lower():
+        return None
+    text = strip_html(raw)
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines:
+        return None
+    header = lines[0]
+    parts = [p.strip() for p in header.split("|") if p.strip()]
+    if len(parts) < 2:
+        return None
+    company = parts[0][:80]
+    role = parts[1][:120]
+    location = " | ".join(p for p in parts[2:] if any(k in p.lower() for k in ("remote", "us", "usa", "canada", "uk", "eu", "global", "worldwide", "anywhere"))) or header
+    hn_url = f"https://news.ycombinator.com/item?id={comment.get('id')}"
+    urls = [u.rstrip(".,;:") for u in _URL_IN_TEXT.findall(raw)]
+    job_url = next((u for u in urls if "news.ycombinator.com" not in u), hn_url)
+    return {
+        "source": "Hacker News (Who is hiring)",
+        "company": company,
+        "role": role,
+        "job_url": job_url,
+        "location": location[:120],
+        "remote_scope": "remote",
+        "seniority": "",
+        "salary": "",
+        "posted": str(comment.get("created_at") or "")[:10],
+        "jd_text": text,
+    }
+
+
+def hacker_news() -> list[dict]:
+    """Latest HN 'Who is hiring' thread via Algolia API (zero auth, direct hiring contacts)."""
+    search = fetch_json("https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=1")
+    hits = search.get("hits") or []
+    if not hits:
+        return []
+    story_id = hits[0].get("objectID")
+    if not story_id:
+        return []
+    item = fetch_json(f"https://hn.algolia.com/api/v1/items/{story_id}")
+    rows: list[dict] = []
+    for child in item.get("children") or []:
+        row = _parse_hn_comment(child)
+        if row is not None:
+            rows.append(row)
+    return rows
+
+
+def we_work_remotely() -> list[dict]:
+    """Public We Work Remotely RSS categories, skipping talent marketplaces."""
+    rows: list[dict] = []
+    seen: set[str] = set()
+    for category in _WWR_FEEDS:
+        xml_text = fetch_text(f"https://weworkremotely.com/categories/{category}.rss")
+        root = ET.fromstring(xml_text)
+        for item in root.findall("./channel/item"):
+            title = (item.findtext("title") or "").strip()
+            if ":" in title:
+                company, role = (part.strip() for part in title.split(":", 1))
+            else:
+                company, role = "", title
+            if any(bad in company.lower() for bad in _MARKETPLACE_SKIP):
+                continue
+            link = (item.findtext("guid") or item.findtext("link") or "").strip()
+            if link:
+                link = link.split("?utm_")[0]
+            if not link or link in seen:
+                continue
+            seen.add(link)
+            region = (item.findtext("region") or "").strip()
+            country = (item.findtext("country") or "").strip()
+            location = ", ".join(p for p in (region, country) if p) or "Worldwide"
+            posted = ""
+            pub_date = (item.findtext("pubDate") or "").strip()
+            if pub_date:
+                try:
+                    posted = parsedate_to_datetime(pub_date).date().isoformat()
+                except (TypeError, ValueError):
+                    posted = ""
+            rows.append({
+                "source": "We Work Remotely",
+                "company": company,
+                "role": role,
+                "job_url": link,
+                "location": location,
+                "remote_scope": "remote",
+                "seniority": "",
+                "salary": "",
+                "posted": posted,
+                "jd_text": strip_html(item.findtext("description") or ""),
+            })
+    return rows
+
+
+SOURCES = (
+    ("Workable", workable),
+    ("Hacker News", hacker_news),
+    ("We Work Remotely", we_work_remotely),
+    ("Himalayas", himalayas),
+    ("Remotive", remotive),
+    ("Jobicy", jobicy),
+    ("Working Nomads", working_nomads),
+    ("Remote OK", remote_ok),
+)
 
 
 def harvest(sources=None, since: str | None = None, known_jobs=None, *, days: int = 21,

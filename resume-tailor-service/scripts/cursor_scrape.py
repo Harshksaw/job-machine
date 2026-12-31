@@ -40,11 +40,11 @@ QUOTA_WORDS = ("prepaid balance", "usage limit", "rate limit", "quota", "not log
 # Boards that need a browser. No LinkedIn. Public API boards are covered by remote_boards.py and
 # the ATS watchlist on the VPS, so this lane spends its browser time where an API does not reach.
 SLICES = [
+    ("a16z and Sequoia", "jobs.a16z.com and jobs.sequoiacap.com portfolio boards: remote early career software, backend, full stack and applied AI roles (read only)."),
     ("Wellfound", "Wellfound remote software engineer, backend, full stack and AI roles (Harsh is logged in; read only)."),
     ("YC Work at a Startup", "workatastartup.com engineer roles, remote anywhere or open to Canada, entry level to 2 years only (AGENTS.md rule 9)."),
-    ("Built In and Canada friendly", "builtin.com/jobs/remote/dev-engineering/entry-level, letsworkremotely, DailyRemote, NoDesk, RemoteLeaf, Jobgether."),
+    ("Built In and RemoteLeaf", "builtin.com/jobs/remote/dev-engineering/entry-level, remoteleaf.com, letsworkremotely.com, DailyRemote, NoDesk (read only)."),
     ("Jobright", "jobright.ai recommendations for Harsh (he is logged in in Ego Lite); read only, stage the remote ones."),
-    ("Company career pages", "career pages of small remote first startups in applied AI, developer tools and infrastructure; use Ashby, Greenhouse and Lever boards you can reach in the browser."),
 ]
 
 

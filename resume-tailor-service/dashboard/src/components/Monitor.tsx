@@ -287,7 +287,7 @@ export default function Monitor({ onOpenDossier, onOpenPipeline }: MonitorProps)
           </div>
           <div className="mt-0.5 text-[11px] tabular-nums text-zinc-400">
             {snap
-              ? `edits ${snap.watcher.wording.unsynthesized_edits} · quar ${snap.reconciler.quarantined?.length ?? 0}`
+              ? `edits ${snap.watcher.wording.unsynthesized_edits} · quar ${(snap.reconciler.quarantines ?? snap.reconciler.quarantined)?.length ?? 0}`
               : "loading"}
           </div>
         </div>
