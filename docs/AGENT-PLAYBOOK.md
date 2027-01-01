@@ -1310,3 +1310,16 @@ One list of everything Harsh still types into a filled form before he submits it
 - **Fill spaces left under agent control (2026-12-31).** Some fill workers end without `task.handOff()`, so the space stays `agent` and the submit stage stops at Gate 2. A submit that stops at a CAPTCHA also leaves the space taken over. `~/bin/jm-handoff-spaces` (run by the apply agent every 10 min, only when no prepare or submit is active) hands every `apply *` space still owned by `agent` to Harsh.
 
 - **Verify with real mail, and use 1Password (Harsh 2027-01-01).** `scripts/mail_lookup.py --company "<name>"` searches the application inbox through the Gmail API (token `data/gmail_token.json`) and flags confirmations and rejections; `--code` prints the newest verification code from the last 15 minutes. It exits 2 when the API fails: then open `mail.google.com/mail/u/1` in Ego Lite. The stored `search_mail_events` tool only holds what mail sync saved, so it misses fresh confirmations (Nutrient and Hightouch, 2027-01-01). When the 1Password extension in Ego Lite is unlocked, use its autofill for contact fields and for accounts Harsh already has; never create an account or a password.
+
+## Notifications for Harsh (since 2027-01-01)
+
+`resume-tailor-service/scripts/jm_notify.py` runs every minute under launchd
+(`com.jobmachine.notify`, template in `scripts/com.jobmachine.notify.plist.template`, log
+`logs/notify.log`, state `logs/notify-state.json`). It pings the Mac through terminal-notifier
+when an Ego Lite space turns `agentDelegatedToUser` (click brings Ego Lite forward; the space id
+and the "Harsh must" sentence are in the text) and when the newest workflow of an open dossier
+is blocked on him (needs_user_input, CAPTCHA, code, account), which opens the dashboard. Dead
+ends (closed posting, 503, in office) and applied dossiers stay quiet. Each item pings once; a
+summary reminder repeats every `JM_NOTIFY_REMIND_H` hours (3) while spaces wait.
+`touch ~/.jm-notify-off` silences it. So: **hand off with `task.handOff()` and put a clear
+"Harsh must ..." sentence in the workflow detail**, since that sentence is what he reads.
