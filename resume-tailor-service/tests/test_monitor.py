@@ -41,6 +41,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(monitor, "DATA_DIR", tmp_path)
     monkeypatch.setattr(monitor, "_JSON_BACKENDS", {})
     monkeypatch.setattr(monitor, "_BACKEND_OVERRIDE", None)
+    monitor.clear_cache()
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     monkeypatch.setattr(config, "_JSON_BACKENDS", {})
     monkeypatch.setattr(wording, "STORE_PATH", tmp_path / "wording_feedback.json")
@@ -213,3 +214,15 @@ def test_monitor_reads_quarantines_key(env, monkeypatch):
     q_alert = next((a for a in snap["alerts"] if a["code"] == "quarantined"), None)
     assert q_alert is not None
     assert "2 quarantined dossiers" in q_alert["title"]
+
+
+def test_monitor_cache_invalidates_on_heartbeat(env):
+    _client, _tmp = env
+    first = monitor.build_monitor()
+    second = monitor.build_monitor()
+    assert first is second
+
+    monitor.record_heartbeat({"host": "fresh-mac", "cpu_pct": 12.0})
+    third = monitor.build_monitor()
+    assert third is not first
+    assert third["mac"]["host"] == "fresh-mac"

@@ -49,7 +49,7 @@ def load_target(cli_url: str = "") -> tuple[str, str]:
     return base, token
 
 
-def fetch_monitor(base: str, token: str, timeout: float = 10.0) -> dict:
+def fetch_monitor(base: str, token: str, timeout: float = 35.0) -> dict:
     headers = {"Accept": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"

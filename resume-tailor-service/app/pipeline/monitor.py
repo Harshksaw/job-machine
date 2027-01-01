@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -34,6 +35,17 @@ TRACKED_TASKS = (
 _LOCK = threading.RLock()
 _JSON_BACKENDS: dict[Path, doc_store.JsonFileBackend] = {}
 _BACKEND_OVERRIDE = None
+
+_CACHE_TTL = 5.0
+_CACHE_LOCK = threading.Lock()
+_CACHE: tuple[float, dict] | None = None
+
+
+def clear_cache() -> None:
+    """Drop any cached monitor snapshot."""
+    global _CACHE
+    with _CACHE_LOCK:
+        _CACHE = None
 
 
 def _read(path: Path) -> list[dict]:
@@ -116,6 +128,7 @@ def record_heartbeat(payload: dict) -> dict:
     }
     with _store().transaction(COLLECTION) as tx:
         tx.put(doc, {"sort_key": at})
+    clear_cache()
     return doc
 
 
@@ -418,7 +431,16 @@ def _build_alerts(
 
 
 def build_monitor(*, now: float | None = None) -> dict:
-    """Build the unified Mission Control snapshot with zero LLM calls."""
+    """Build the unified Mission Control snapshot with zero LLM calls.
+    Uses a short TTL cache when `now` is omitted so concurrent dashboard/CLI
+    polls share one snapshot without overloading Postgres."""
+    global _CACHE
+    if now is None:
+        mono = time.monotonic()
+        with _CACHE_LOCK:
+            if _CACHE is not None and (mono - _CACHE[0]) < _CACHE_TTL:
+                return _CACHE[1]
+
     ts = now if now is not None else datetime.now(timezone.utc).timestamp()
     dt = datetime.fromtimestamp(ts, tz=timezone.utc)
     cfg = config_module.load_config()
@@ -445,7 +467,7 @@ def build_monitor(*, now: float | None = None) -> dict:
         if sev in counts:
             counts[sev] += 1
 
-    return {
+    snapshot = {
         "at": dt.isoformat(),
         "worker_pool": worker_pool,
         "live": live,
@@ -457,3 +479,7 @@ def build_monitor(*, now: float | None = None) -> dict:
         "alerts": alerts,
         "alert_counts": counts,
     }
+    if now is None:
+        with _CACHE_LOCK:
+            _CACHE = (time.monotonic(), snapshot)
+    return snapshot
