@@ -75,6 +75,9 @@ if [ -f "$HOME/.jm-outreach" ]; then
   # shellcheck disable=SC1091
   source "$HOME/.jm-outreach"
 fi
+# JM_LINKEDIN_BROWSE=off skips the LinkedIn page visits (apply link check and discovery sweep)
+# and keeps only the paced invite sender. Set after the 2026-12-30 restriction.
+LINKEDIN_BROWSE="${JM_LINKEDIN_BROWSE:-on}"
 
 # Jobright collector settings (JM_JOBRIGHT=off|dry|live, JM_JOBRIGHT_DAILY_CAP, JM_JOBRIGHT_INTERVAL_H).
 if [ -f "$HOME/.jm-jobright" ]; then
@@ -134,7 +137,7 @@ if [ -f "$SVC/scripts/outreach_send.py" ] && ! "$PY" "$SVC/scripts/outreach_send
 fi
 
 # 2. Resolve LinkedIn ready links to external ATS forms in Ego Lite.
-if [ "$LINKEDIN_OK" -eq 1 ] && [ -f "$SVC/scripts/linkedin_apply_links.mjs" ] && command -v ego-browser >/dev/null 2>&1; then
+if [ "$LINKEDIN_OK" -eq 1 ] && [ "$LINKEDIN_BROWSE" != off ] && [ -f "$SVC/scripts/linkedin_apply_links.mjs" ] && command -v ego-browser >/dev/null 2>&1; then
   run_ego_script "linkedin_apply_links" "$SVC/scripts/linkedin_apply_links.mjs"
 fi
 
@@ -154,7 +157,7 @@ if [ -f "$SVC/scripts/close_done_spaces.py" ]; then
 fi
 
 # 6. Throttled LinkedIn discovery sweep (default every 4 hours, residential IP).
-if [ "$NO_LINKEDIN" -eq 0 ] && [ "$LINKEDIN_OK" -eq 1 ] && [ -f "$SVC/scripts/linkedin_browser_sweep.mjs" ] && command -v ego-browser >/dev/null 2>&1; then
+if [ "$NO_LINKEDIN" -eq 0 ] && [ "$LINKEDIN_OK" -eq 1 ] && [ "$LINKEDIN_BROWSE" != off ] && [ -f "$SVC/scripts/linkedin_browser_sweep.mjs" ] && command -v ego-browser >/dev/null 2>&1; then
   NOW_S="$(date +%s)"
   LAST_S=0
   if [ -f "$LINKEDIN_STAMP" ]; then
