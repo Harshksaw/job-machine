@@ -300,7 +300,8 @@ full record, and the webhook no longer opens from the browser.
 
 ## Automation browser
 
-**Default since 2026-11-07: Ego Lite.** Run `ego-browser skill` first and follow the guide
+**Always Ego Lite, never Chrome (Harsh, 2027-01-01).** No Chrome, no claude-in-chrome or
+chrome-devtools tools, no Playwright on Chrome, for any browser task. Run `ego-browser skill` first and follow the guide
 it prints. Use one named TaskSpace per run, print its `spaceId`, and never reuse a space
 that was handed to Harsh. Ego Lite carries his logins, so sign in only if he asks. Gotchas
 per ATS are in `docs/AGENT-PLAYBOOK.md` under "Ego Lite is the apply browser". Read only
