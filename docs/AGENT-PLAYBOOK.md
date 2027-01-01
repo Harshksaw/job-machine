@@ -1306,3 +1306,5 @@ One list of everything Harsh still types into a filled form before he submits it
   `fill()` by `name` selector, `setInputFiles("css=input[name='resume']", [...])` for the
   resume (refs go stale after the layout changes), and Lever's location needs a click on the
   autocomplete suggestion. Leave anti bot codes, captchas and puzzle links blank for Harsh.
+
+- **Fill spaces left under agent control (2026-12-31).** Some fill workers end without `task.handOff()`, so the space stays `agent` and the submit stage stops at Gate 2. A submit that stops at a CAPTCHA also leaves the space taken over. `~/bin/jm-handoff-spaces` (run by the apply agent every 10 min, only when no prepare or submit is active) hands every `apply *` space still owned by `agent` to Harsh.
